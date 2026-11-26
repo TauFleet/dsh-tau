@@ -1,0 +1,114 @@
+# Installing dsh-tau
+
+dsh-tau runs beside fleet's gateway, which keeps the boxes, and with tau's
+command, `tau`:
+
+- fleet's gateway, `fleet serve`
+  (https://github.com/TauFleet/fleet/blob/main/docs/install.md);
+- dsh-tau, a dsh bundle in a profile with dsh's web app, such as dsh's
+  own `web` profile, whose sessions stay as dsh has them: the tau backend,
+  each run of a tau a dsh session in a box of the gateway's, served as the
+  gateway's tau service (docs/dsh-tau/index.md);
+- tau's command, `tau`, whose fleet adaptor runs taus on dsh-tau's backend,
+  through the gateway.
+
+On linux, with Docker and pnpm on the PATH:
+
+1. dsh, at the version dsh-tau names as its peer, which dsh does not
+   check:
+
+   ```
+   npm install --global @deepseek-ai/dsh@0.2.1-rc.4
+   ```
+
+   With pnpm, `pnpm add --global @deepseek-ai/dsh@0.2.1-rc.4`, then
+   `pnpm approve-builds --global` for dsh's native dependencies.
+
+2. fleet's gateway, installed and running as fleet's install says
+   (https://github.com/TauFleet/fleet/blob/main/docs/install.md); it must
+   be running whenever dsh-tau is.
+
+3. tau's command, `tau`:
+
+   ```
+   npm install --global @sleepymug/tau
+   ```
+
+4. dsh-tau, which dsh makes the `web` profile for from its template if it
+   has none yet:
+
+   ```
+   dsh plugin --profile web add @sleepymug/dsh-tau
+   ```
+
+   Optionally, dsh-tau's opinionated default, one basic agent preset with no
+   multi-agent tools, so sessions run taus instead (docs/dsh-tau-basic/index.md):
+
+   ```
+   dsh plugin --profile web add @sleepymug/dsh-tau-basic
+   ```
+
+   A profile of its own works the same, made from dsh's web template
+   first, and named after its main bundle without `dsh-`, as `pi-signin`
+   is below: `tau`, made with `dsh --profile tau --from-default-profile web
+   --dump-config > /dev/null`, the commands above then given `--profile
+   tau`, and started as `dsh tau`.
+
+5. tau's config file, `~/.config/tau/config.yaml`
+   (https://github.com/TauFleet/tau/blob/main/docs/spec/client.md#the-config-file),
+   so that `tau` runs taus on dsh-tau's backend by default, through tau's
+   fleet adaptor, which fleet takes to the gateway's tau service, at the
+   gateway's address:
+
+   ```yaml
+   adaptor: fleet
+   ```
+
+6. Signing in to a model provider from a terminal, if wanted, is a profile
+   of its own (docs/dsh-pi-signin/index.md):
+
+   ```
+   dsh plugin --profile pi-signin add @sleepymug/dsh-pi-signin
+   dsh pi-signin
+   ```
+
+Then, with `fleet serve` running, `dsh web` starts dsh with the web UI and
+the tau backend, and `tau run <tau-dir> --call <call.json>` runs a tau,
+as tau's config file says, or with `--adaptor fleet`. Each session the web
+UI makes has `tau_run`, which runs one too, where its sandbox lets it write
+(docs/dsh-tau/tools/index.md); and in each tau's box, the `tau` command, of
+the tau dsh-tau is installed with, runs one, as the box's run's.
+
+dsh-tau finds the gateway at its address, `$FLEET_SOCKET`, or
+`~/.fleet/fleet.sock`. A profile names the image of a run's box, an
+admitted one's name, with a row of its own for `tau-runs` in its
+`cordis.patch.yml`, `~/.dsh/profiles/web/cordis.patch.yml` for the `web`
+profile, which replaces the row's whole config, so it states the dsh home
+too (docs/dsh-tau/tau/index.md):
+
+```yaml
+- id: tau-runs
+  config:
+    dshHome: !!js dshHomePath()
+    image: default
+    idleStopMs: 60000
+```
+
+A tau's session starts on dsh's default model, which the web UI's model
+picker sets, as any session does, unless the profile names one for every
+tau's session: on the web UI's Plugins page, dsh-tau's "Tau model"
+(docs/dsh-tau/client/index.md), or in its `cordis.patch.yml`
+(docs/dsh-tau/tau/index.md). Either way, a session's model can be
+switched in its chat box, as any session's:
+
+```yaml
+- id: tau-model
+  config: { provider: openai-codex, model: gpt-6-astra, reasoningEffort: high }
+```
+
+A tau that relies on a service, such as notes, says so in its prompt, and
+runs only where the gateway has the service registered
+(https://github.com/TauFleet/tau/blob/main/docs/spec/running.md).
+
+- dsh's sandbox, which confines the sessions the web UI makes, needs
+  bubblewrap or Landlock on linux (dsh's sandbox-local).

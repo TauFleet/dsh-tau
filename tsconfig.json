@@ -1,0 +1,8 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/dsh-tau" },
+    { "path": "packages/dsh-pi-signin" },
+    { "path": "packages/fleet-trace" }
+  ]
+}

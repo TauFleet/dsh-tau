@@ -1,0 +1,35 @@
+{
+  "name": "dsh-tau-repository",
+  "version": "0.0.0",
+  "private": true,
+  "license": "ISC",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "watch": "tsc -b --watch",
+    "clean": "tsc -b --clean",
+    "test": "pnpm -r test",
+    "lint": "eslint .",
+    "fix": "eslint --fix ."
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.6.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.6.0",
+  "devDependencies": {
+    "@deepseek-ai/dsh": "0.2.1-rc.4",
+    "@sleepymug/fleet-trace": "workspace:*",
+    "@types/node": "26.6.2",
+    "eslint": "9.39.5",
+    "eslint-plugin-jsdoc": "65.5.0",
+    "globals": "15.15.0",
+    "gts": "7.0.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0"
+  }
+}

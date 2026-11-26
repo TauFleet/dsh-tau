@@ -1,0 +1,44 @@
+{
+  "tau": "../../../examples/notebook",
+  "files": {
+    "list.txt": "buy milk #shop\ncall mum #family\neggs #shop,breakfast\n"
+  },
+  "call": {
+    "files": {
+      "list": "list.txt",
+      "report": "out/report.txt"
+    },
+    "args": {
+      "tag": "shop"
+    }
+  },
+  "steps": [
+    {
+      "tool": "read",
+      "args": {
+        "file_path": "/fleet/README.md"
+      }
+    },
+    {
+      "tool": "read",
+      "args": {
+        "file_path": "/fleet/node_modules/@fleet/notes/index.d.ts"
+      }
+    },
+    {
+      "tool": "write",
+      "args": {
+        "file_path": "/fleet/programs/notebook.mjs",
+        "content": "import { readFileSync, writeFileSync } from 'node:fs'\nimport { notes } from '@fleet/notes'\n\nfor (const line of readFileSync('/tau/in/list.txt', 'utf8').split('\\n').filter(Boolean)) {\n  const [text = '', tags = ''] = line.split('#')\n  await notes.add({ text: text.trim(), tags: tags.split(',').map(tag => tag.trim()).filter(Boolean) })\n}\nconst texts = (await notes.tagged({ tag: 'shop' })).notes.map(note => note.text)\nwriteFileSync('/tau/out/report.txt', texts.join('\\n') + '\\n')\nconsole.log(texts)\n"
+      }
+    },
+    {
+      "tool": "bash",
+      "args": {
+        "command": "node /fleet/programs/notebook.mjs",
+        "description": "Save the notes and write the shop ones to the report"
+      }
+    }
+  ],
+  "final": "Saved the three notes, and wrote the two tagged shop, oldest first, to the report."
+}

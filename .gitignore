@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+# but those an example agent carries, as a compiled tau holds what it uses
+!/examples/*/node_modules/
+
+# Build output of each package (tsc -b)
+/packages/*/lib/
+*.tsbuildinfo
+
+# pnpm pack output
+*.tgz
+
+# Claude Code's local state
+.claude/*.lock
+.claude/settings.local.json
+
+# Editor backups
+*~

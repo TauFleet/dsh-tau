@@ -1,0 +1,16 @@
+packages:
+  - packages/*
+allowBuilds:
+  # dsh's.
+  '@deepseek-ai/dsh-subprocess-local': true
+  '@google/genai': true
+  koffi: true
+  node-pty: true
+  protobufjs: true
+  # dsh-tau's client bundle; its binary is its platform package, which needs no script.
+  esbuild: false
+  # buf's binary is its platform package, which needs no script.
+  '@bufbuild/buf': false
+# dsh is a release candidate, newer than the release age pnpm waits for.
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/*'

@@ -1,0 +1,37 @@
+{
+  "name": "@sleepymug/fleet-trace",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Run a tau against a scripted model on a scratch gateway and dsh, and dump what the model was sent",
+  "type": "module",
+  "bin": {
+    "fleet-trace": "./lib/cli.js"
+  },
+  "exports": {
+    "./driver": {
+      "types": "./lib/driver.d.ts",
+      "default": "./lib/driver.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "!lib/**/*.test.*",
+    "scenarios"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "tsc -b",
+    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node --test \"lib/**/*.test.js\""
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.1-rc.4",
+    "@sleepymug/dsh-tau": "workspace:*",
+    "@sleepymug/fleet": "0.0.1",
+    "@sleepymug/fleet-notes": "0.0.1",
+    "@sleepymug/fleet-protocol": "0.0.1",
+    "@sleepymug/fleet-sdk": "0.0.1",
+    "@sleepymug/fleet-service-client": "0.0.1",
+    "@sleepymug/tau": "0.1.0"
+  }
+}
