@@ -79,7 +79,7 @@ told so after the prompt, defines the term.
   its own image `$FLEET_TRACE_IMAGE`, or `node:26.9.0-trixie`, which Docker
   must have, so build first, `pnpm build`, and pull it; and, once the
   gateway listens, the notes service, `fleet-notes`
-  (https://github.com/TauFleet/fleet/blob/main/docs/fleet-notes/index.md),
+  (https://github.com/TauFleet/notes),
   registered there. What they write is `fleet.log`.
 - **A scratch dsh.** Each run makes a dsh home in the same folder, whose
   profile, `fleet`, links fleet-trace's dsh-tau, after dsh's base and web

@@ -16,3 +16,7 @@ node_modules/
 
 # Editor backups
 *~
+
+# No lockfile until the fleet packages it depends on are published: pnpm
+# records only itself without them.
+/pnpm-lock.yaml
