@@ -14,3 +14,6 @@ allowBuilds:
 # dsh is a release candidate, newer than the release age pnpm waits for.
 minimumReleaseAgeExclude:
   - '@deepseek-ai/*'
+# Run its scripts on what is installed, by the workspace this repository may be
+# a part of, too, and install only when asked.
+verifyDepsBeforeRun: false

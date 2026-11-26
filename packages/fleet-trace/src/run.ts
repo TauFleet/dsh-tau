@@ -4,10 +4,10 @@
  * registered, each of the fleet fleet-trace is installed with; a dsh home of
  * its own, whose profile links the dsh-tau fleet-trace is installed with, and
  * fleet-trace's driver (./driver.ts), and routes the model to the scripted
- * one (./model.ts); dsh itself, fleet-trace's, started on a free port; there, a run of the tau, through the
- * gateway's tau service, which dsh-tau serves, as `tau run --adaptor fleet`
- * does it on the host, or a session given a prompt, as the web UI makes
- * one, through the driver's; and, once
+ * one (./model.ts); dsh itself, fleet-trace's, started on a free port;
+ * there, a run of the tau, through the gateway's tau service, which dsh-tau
+ * serves, as `tau run --adaptor fleet` does it on the host, or a session
+ * given a prompt, as the web UI makes one, through the driver's; and, once
  * it has ended, every run released, every box removed, dsh and the gateway
  * stopped and the temporary folder removed. What the model was sent is
  * left in the output folder: every request, and the last of the scenario's
