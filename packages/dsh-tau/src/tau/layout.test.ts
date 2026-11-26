@@ -16,7 +16,7 @@ test('each file goes in the folder of its mode, under its base name', () => {
   assert.deepEqual(
     places([
       ['notes', 'in', '/a/notes.md'],
-      ['site', 'inout', '/b/site'],
+      ['site', 'replace', '/b/site'],
       ['report', 'out', '/c/out/report.md'],
     ]),
     ['/tau/in/notes.md', '/tau/workspace/site', '/tau/out/report.md'],

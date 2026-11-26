@@ -79,7 +79,7 @@ async function fixture(t: {after(fn: () => Promise<void>): void}): Promise<{
     JSON.stringify({
       files: {
         notes: {kind: 'file', mode: 'in', description: 'What to add.'},
-        site: {kind: 'dir', mode: 'inout', description: 'The pages.'},
+        site: {kind: 'dir', mode: 'replace', description: 'The pages.'},
         report: {kind: 'file', mode: 'out', description: 'What changed.'},
         pages: {kind: 'dir', mode: 'out', description: 'New pages.'},
       },
@@ -109,7 +109,7 @@ async function fixture(t: {after(fn: () => Promise<void>): void}): Promise<{
 /**
  * What the agent leaves in the box, by path: a file's text, or null for a
  * folder. By default, what the fixture's tau declares at the places of its
- * `out` and `inout` files.
+ * `out` and `replace` files.
  */
 type Left = Record<string, string | null>;
 
@@ -426,7 +426,7 @@ test("setting up a run's box makes it with the gateway, with every service regis
       place: '/tau/in/notes.md',
     },
     site: {
-      mode: 'inout',
+      mode: 'replace',
       kind: 'dir',
       base: 'site',
       description: 'The pages.',
@@ -636,7 +636,7 @@ test('a run that succeeded gives back what its agent left, got back from its box
     result: 1,
     ok: true,
   });
-  // Its out and inout files alone are got back.
+  // Its out and replace files alone are got back.
   assert.deepEqual(
     boxes.calls.filter(
       call => call.startsWith('put') || call.startsWith('get'),

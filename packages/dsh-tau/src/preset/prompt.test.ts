@@ -123,7 +123,7 @@ test("a tau's prompt lists the run's files, each with what to do with it, its ki
         place: '/tau/in/list.txt',
       },
       site: {
-        mode: 'inout',
+        mode: 'replace',
         kind: 'dir',
         base: 'site',
         description: 'The pages.',
@@ -144,8 +144,8 @@ test("a tau's prompt lists the run's files, each with what to do with it, its ki
       '- `site`, a directory to change, at /tau/workspace/site: The pages.',
       '- `extra`, a file or directory to leave at /tau/out/extra',
       '',
-      'The run fails unless each out and inout path holds what its line says when you stop. ' +
-        "A directory you leave merges into your caller's: what you remove from it stays there.",
+      'The run fails unless each out and replace path holds what its line says when you stop. ' +
+        "A directory you leave replaces your caller's whole: what you remove from it is removed there too.",
     ].join('\n'),
   );
   // Only the rules of the modes the run has.

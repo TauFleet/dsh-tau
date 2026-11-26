@@ -382,7 +382,7 @@ export class BoxFileSystem extends FileSystem {
     return {
       session,
       path: plain(path),
-      cwd: cwd === undefined ? FOLDERS.inout : plain(cwd),
+      cwd: cwd === undefined ? FOLDERS.replace : plain(cwd),
     };
   }
 

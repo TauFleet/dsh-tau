@@ -48,12 +48,12 @@ to load `tau` before running one and `tau-dev` before making one:
 - **Its description says what a call is in `TAU.md`'s terms**, and what
   dsh-tau does that `TAU.md` leaves to a runtime: the run's agent is in a
   container of its own, with copies of the files, and cannot ask anything;
-  its session is archived; a file it gave back replaces one at the path,
-  and a directory merges into one there, so what the agent removed from it
-  stays; a failed run changes none of the paths, though what the commands
+  its session is archived; what it gave back replaces what is at the path
+  whole, so what the agent removed from a directory is removed there too;
+  a failed run changes none of the paths, though what the commands
   of its container's services did stands; and calls in one message run at
   once, so each needs its own `out`
-  and `inout` paths. Its parameters say what the `tau` skill does of the
+  and `replace` paths. Its parameters say what the `tau` skill does of the
   call's parts: the tau's directory, whose `PROMPT.md` and `tau.json` to
   read first; each file's path, an `out`'s folder existing; and that an
   arg names a file only by its placeholder, the agent seeing none of the
@@ -72,7 +72,7 @@ to load `tau` before running one and `tau-dev` before making one:
 - **It writes where the session's sandbox lets it,** as dsh's sandbox
   policy has it for the session (`ctx.sandboxPolicy.resolve`), which is
   what dsh's file tools fence a write by: under `danger-full-access`,
-  anywhere; under `read-only`, nowhere, so a call with an `out` or `inout`
+  anywhere; under `read-only`, nowhere, so a call with an `out` or `replace`
   file, or `trace`, is refused; under `workspace-write`, under its
   writable roots, the session's folder and the temporary folders, as
   dsh's `writableRoots` has them. Each path is compared as far as it is

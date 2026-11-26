@@ -79,10 +79,10 @@ export function apply(ctx: Context): void {
         'Run a TAU, as its caller, with a call: its files and its args (the `tau` skill). Its agent does the task in a container ' +
         'of its own, with copies of the files you give, and cannot ask you anything; a run may take minutes. Waits until the run ends, ' +
         'and returns { sessionId, ok, text, failure? }: its archived session, which you cannot continue, whether it succeeded, ' +
-        "its agent's final text, and why it failed. If it succeeded, what its agent left at each out and inout file is put at your path: " +
-        'a file replaces one there, and a directory merges into one there, so what the agent removed from it stays. ' +
+        "its agent's final text, and why it failed. If it succeeded, what its agent left at each out and replace file is put at your path: " +
+        'it replaces what is there whole, so what the agent removed from a directory is removed there too. ' +
         "A failed run changes none of your paths, whatever its text says, but what the commands of its container's services did stands. " +
-        'Calls in one message run at once: give each its own out and inout paths.',
+        'Calls in one message run at once: give each its own out and replace paths.',
       parameters: {
         tau: {
           type: 'string',
@@ -97,7 +97,7 @@ export function apply(ctx: Context): void {
             "The call's files: for each file tau.json declares, by its name, a path of yours, relative to your working directory " +
             "or absolute. An in file may be given a list of paths, which its agent sees as one directory. An out file's directory must exist. " +
             'An extra file, one tau.json does not declare, for the args to name, is given with its mode: { "mode": "in", "path": "notes.md" }, ' +
-            '"out" or "inout", with "kind", "file" or "dir", if it must be one. None for a TAU that takes no files.',
+            '"out" or "replace", with "kind", "file" or "dir", if it must be one. None for a TAU that takes no files.',
         },
         args: {
           type: 'json',

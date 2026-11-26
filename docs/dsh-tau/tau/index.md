@@ -4,7 +4,7 @@ The tau backend, the backend of tau's rpc adaptor (https://github.com/TauFleet/t
 runs, and the backend runs each as a box on fleet's gateway
 (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md) and a dsh session, watches it until its agent is
 done, then gives back how it ended, with what it left at its `out` and
-`inout` files, and releases runs. It runs in dsh's process, in the profile
+`replace` files, and releases runs. It runs in dsh's process, in the profile
 dsh-tau is installed in, such as dsh's `web` (docs/install.md), beside the
 gateway, which runs on its own. It is built on tau's backend SDK (https://github.com/TauFleet/tau/blob/main/docs/spec/backend.md). A run comes as a **call** and goes back as a
 **result**, the archives of https://github.com/TauFleet/tau/blob/main/docs/spec/serialization.md: the caller's
@@ -239,7 +239,7 @@ their boxes:
   `unpackCall` into a scratch folder of the session's, as the box will
   have it at its root: it places the tau, admits the call against it
   (`admit`), gives each file its place (`layout.ts`), places the content of
-  the `in` and `inout` files there, and checks them (`place`); then it
+  the `in` and `replace` files there, and checks them (`place`); then it
   expands the args, the prompt, and the tau's init, if it has one, with the
   places (`expand`), makes each `out` folder that is a `dir`, writes the
   run's context, `/tau/context.json` (https://github.com/TauFleet/tau/blob/main/docs/spec/context.md), and puts
@@ -265,7 +265,7 @@ their boxes:
   | What | Where in the box |
   |---|---|
   | an `in` file | `/tau/in/<base name>` |
-  | an `inout` file | `/tau/workspace/<base name>` |
+  | a `replace` file | `/tau/workspace/<base name>` |
   | an `out` file | `/tau/out/<base name>` |
   | the tau's own directory, `${self}` | `/tau/self` |
   | the run's context, which `TAU_CONTEXT` names | `/tau/context.json` |
@@ -361,13 +361,13 @@ their boxes:
   and records nothing.
 - **What a run gives back**, once its last turn completed, is got back
   from its box, on the host (`packIn`, `placement.ts`): for each `out` and
-  `inout` file, only what is at its place, `Box.Stat`, then `Box.Get`, into
+  `replace` file, only what is at its place, `Box.Stat`, then `Box.Get`, into
   a scratch folder of the session's, at the same path there. tau's
   `checkOutputs` checks it against the run's files, and `packResult` packs
   it into the session's folder, a symlink packed as a symlink, never
   followed; then the backend reads it again, `decodeResult`, which checks
   each output's content as it comes, and checks its report against the
-  run's files, `checkReport`: an output for each `out` and `inout` file, of
+  run's files, `checkReport`: an output for each `out` and `replace` file, of
   its kind, and the agent's own text. One that does not fit, or that the
   box cannot give, fails the run, its failure naming the box's paths, such
   as `/tau/out/report.md`, not the scratch folder's. A run that failed gives
@@ -515,7 +515,7 @@ their boxes:
   working directory, `/tau/workspace`; and the tau's own directory,
   `/tau/self`, which it reads but does not change. It says how the run
   ends: no one answers the model, its last message is the run's text, and
-  its caller gets that and its `out` and `inout` files, and nothing else
+  its caller gets that and its `out` and `replace` files, and nothing else
   it writes in the box. And it says to read tau's `TAU.md`, what it says,
   before running a TAU, and `TAU_DEV.md` before making or changing one,
   and that the box README, `/fleet/README.md`, says what the box runs and
@@ -525,9 +525,9 @@ their boxes:
   entry, after it, a section, `tau:files`, lists the run's files,
   each with what to do with it, to read, to leave or to change, its kind,
   its place and what `tau.json` says it is, and says that the run fails
-  unless each `out` and `inout` path holds what its line says when the
-  model stops, and, for a directory one, that a directory merges into the
-  caller's. The tau's descriptions are not interpolated, as dsh's prompt
+  unless each `out` and `replace` path holds what its line says when the
+  model stops, and, for a directory one, that a directory replaces the
+  caller's whole. The tau's descriptions are not interpolated, as dsh's prompt
   variables would be.
 
   The assembly (the `system-prompt/assemble` waterfall) leaves out by name
@@ -594,7 +594,7 @@ their boxes:
   since its root is no host path. Its catalog is kept per agent, so each
   session sees its own tau's.
 - **The working directory** of a tau's session is `/tau/workspace` in its
-  box, where its `inout` files are, as the layout gave it. dsh runs
+  box, where its `replace` files are, as the layout gave it. dsh runs
   a session's work in its workspace's folder, the project, a host path the
   box does not have; the runs' `boxPath` puts that folder, and any path in
   it, in the working directory instead, for every process, terminal and file call the
@@ -635,8 +635,7 @@ their boxes:
 ## Not yet
 
 - A call and a result are kept whole, however large, in the session's
-  folder; and an `inout` file merges into the caller's folder, so what
-  the agent removed there stays, which the agent and the caller are told.
+  folder.
 - A bash command in a box has no timeout of its own: one that waits for
   input, or serves, holds the run until it is cancelled, through dsh. A
   later design of limits may bound it.

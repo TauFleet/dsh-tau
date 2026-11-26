@@ -466,7 +466,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
   /**
    * Keep the result of a session's run, which ended as `outcome` says, in
    * the session's folder: for a run that succeeded, what the agent left at
-   * the places of its `out` and `inout` files, got back from its box and
+   * the places of its `out` and `replace` files, got back from its box and
    * checked against the run (./placement.ts); a run that failed gives back
    * nothing.
    * @returns how the run ended, as its result has it.

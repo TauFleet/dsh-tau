@@ -5,7 +5,7 @@
  * backend runs in it. The run's things are placed in a folder here as the
  * box will have them, with tau's backend SDK, and put in the box as one
  * tree; once the run ended, what the agent left at the places of its `out`
- * and `inout` files is got back from the box into a folder here, and
+ * and `replace` files is got back from the box into a folder here, and
  * packed and checked as tau's backend SDK collects a result.
  * @module @sleepymug/dsh-tau/tau/placement
  */
@@ -118,7 +118,7 @@ export async function layOut(
   }
   return {
     prompt: run.prompt,
-    cwd: FOLDERS.inout,
+    cwd: FOLDERS.replace,
     places,
     ...(run.init === undefined ? {} : {init: run.init}),
   };
@@ -127,7 +127,7 @@ export async function layOut(
 /**
  * Keep the result of a run, which ended as `outcome` says, in `file`: for a
  * run that succeeded, what the agent left at the place of each `out` and
- * `inout` file, got back from the box into `scratch`, checked as tau's
+ * `replace` file, got back from the box into `scratch`, checked as tau's
  * backend SDK checks it, failing the run when it does not fit the run's
  * files, or the box cannot give it; a run that failed gives back nothing.
  * @param box - gives the run's box, asked for only when a run succeeded.
@@ -217,7 +217,7 @@ async function fetch(
 /**
  * The result's archive of a run that ended as `outcome` says, as tau's
  * backend SDK collects it: if it succeeded, what is at each `out` and
- * `inout` file's place, `at`, checked; if that does not fit, a run that
+ * `replace` file's place, `at`, checked; if that does not fit, a run that
  * failed, giving back nothing.
  */
 function collect(

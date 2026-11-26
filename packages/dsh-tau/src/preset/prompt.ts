@@ -70,11 +70,11 @@ export const WORKING_DIRECTORY_CONTEXT = 'working-directory:current';
  */
 export const WHERE: string =
   'You work in a container of your own, as root, with network access, which has Node.js and bash: the bash and file tools ' +
-  `act on it. Your working directory is ${FOLDERS.inout}. The TAU's own directory, ${SELF}, ` +
+  `act on it. Your working directory is ${FOLDERS.replace}. The TAU's own directory, ${SELF}, ` +
   'holds its tau.json and what else it brings: read it, but do not change it.\n\n' +
   'No one answers you during the run, so finish the task on your own. When you stop, the run ends, and your last message is the text ' +
   'your caller gets: make it your answer, and say there if you could not do the task. Your caller gets that text and your out and ' +
-  'inout files; anything else you write in the container is discarded.\n\n' +
+  'replace files; anything else you write in the container is discarded.\n\n' +
   `Before you run a TAU, read ${PRIMER}, which says what a TAU takes, and what a run of one promises; before you make or change one, ` +
   `${DEV_PRIMER}. ${BOX_LAYOUT.readme} says what your container runs and has beside, what services it has, their commands, ` +
   'such as `tau`, which runs TAUs, and how your programs use them.';
@@ -92,7 +92,7 @@ export const READ_FIRST: string =
  */
 export const BASH: string =
   'Run a bash command (`bash -c`) in your container, and return its stdout and stderr. Each call runs in a fresh shell, ' +
-  `in ${FOLDERS.inout} unless you pass \`workdir\`, so a \`cd\` lasts for its call alone. A command runs until it ends, so do not run ` +
+  `in ${FOLDERS.replace} unless you pass \`workdir\`, so a \`cd\` lasts for its call alone. A command runs until it ends, so do not run ` +
   'one that waits for input or serves, or pass `timeoutMs`. Long output is truncated to its tail: write it to a file and read that ' +
   'instead. Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a ' +
   'computed path you have not checked. An unset variable expands to an empty string, so guard variables in such paths with `${VAR:?}`.';
@@ -111,18 +111,22 @@ export function files({files}: Pick<Entry, 'files'>): string {
     return '';
   }
   const kinds = {file: 'a file', dir: 'a directory'};
-  const does = {in: 'to read, at', out: 'to leave at', inout: 'to change, at'};
+  const does = {
+    in: 'to read, at',
+    out: 'to leave at',
+    replace: 'to change, at',
+  };
   const has = (test: (file: Entry['files'][string]) => boolean): boolean =>
     all.some(([, file]) => test(file));
   const rules = [
     ...(has(file => file.mode !== 'in')
       ? [
-          'The run fails unless each out and inout path holds what its line says when you stop.',
+          'The run fails unless each out and replace path holds what its line says when you stop.',
         ]
       : []),
     ...(has(file => file.mode !== 'in' && file.kind !== 'file')
       ? [
-          "A directory you leave merges into your caller's: what you remove from it stays there.",
+          "A directory you leave replaces your caller's whole: what you remove from it is removed there too.",
         ]
       : []),
   ];

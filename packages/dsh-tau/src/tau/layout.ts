@@ -1,6 +1,6 @@
 /**
  * Where a run of a tau has its things in its box, which dsh-tau lays out
- * (./placement.ts): each `in` file in /tau/in, each `inout` file in
+ * (./placement.ts): each `in` file in /tau/in, each `replace` file in
  * /tau/workspace, the working directory, and each `out` file in /tau/out, under
  * the base name its place keeps, as tau's backend SDK asks, and the tau's own
  * directory at /tau/self. A file whose base name is taken in its folder is in a
@@ -19,7 +19,7 @@ import type {CallFile, Mode} from '@sleepymug/tau/core';
 /** The folder for the files of each mode. */
 export const FOLDERS: {readonly [M in Mode]: string} = {
   in: '/tau/in',
-  inout: '/tau/workspace',
+  replace: '/tau/workspace',
   out: '/tau/out',
 };
 

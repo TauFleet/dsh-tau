@@ -171,7 +171,7 @@ export class Registry {
       return {
         ...entry,
         title: entry.title ?? basename(entry.tauDir ?? 'tau'),
-        cwd: entry.cwd ?? FOLDERS.inout,
+        cwd: entry.cwd ?? FOLDERS.replace,
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;

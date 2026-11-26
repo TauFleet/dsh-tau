@@ -58,7 +58,7 @@ export const inject: string[] = ['tauRuns', 'sessionProjections'];
 /** What the model is told of a box set up again. */
 export const NOTICE: string =
   `Your container was set up again, as it was when your run began, before any init: ${SELF}, ${FOLDERS.in}, ` +
-  `${FOLDERS.inout} and ${FOLDERS.out} hold again what they held then, and whatever else you changed or installed there is gone. ` +
+  `${FOLDERS.replace} and ${FOLDERS.out} hold again what they held then, and whatever else you changed or installed there is gone. ` +
   "What your container's services did stands, so do not do it again.";
 
 /**

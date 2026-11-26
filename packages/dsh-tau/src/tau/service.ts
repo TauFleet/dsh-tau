@@ -216,7 +216,7 @@ export class TauService {
 
   /**
    * A run's result, at once: its number, 1, a run having one, and its
-   * archive, how it ended, and what it gave back for its `out` and `inout`
+   * archive, how it ended, and what it gave back for its `out` and `replace`
    * files, the same each time. A run that has not ended has none yet.
    */
   async result(
