@@ -3,8 +3,8 @@
  * own, for its bash, which runs its session's processes in its box, and
  * nothing else.
  *
- * A process is a tau's session's when that session's work starts it
- * (./caller.ts). Its box runs it in a process group of its own, `Box.Spawn`,
+ * A process is a tau's session's when that session's agent's turn starts
+ * it. Its box runs it in a process group of its own, `Box.Spawn`,
  * one call for as long as it runs, in the folder dsh names, and sends what it
  * writes, which is collected here into dsh's in-memory tails, as dsh's bash
  * asks: stdin ignored or given as data, stdout and stderr collected.
@@ -49,7 +49,6 @@ import {
 import type {Held, Occupant, TauBoxes} from '../tau/ports.ts';
 import type {} from '../services.ts';
 import {Pushed} from '../util/stream.ts';
-import {callerSession} from './caller.ts';
 
 /**
  * What dsh gives a process that tells of the host, and is false in a box, whose
@@ -61,10 +60,7 @@ const HOST_ONLY: ReadonlySet<string> = new Set(['PATH', 'HOME']);
 export class BoxSubprocessRuntime extends SubprocessRuntime {
   static inject: string[] = ['tauRuns', 'agents'];
 
-  /**
-   * The service's own context; `this.ctx` is the context each call reaches it
-   * through.
-   */
+  /** The service's own context, whose agents say whose turn makes a call. */
   protected readonly self: Context;
   /** Which sessions are a tau's, and their boxes. */
   protected readonly runs: TauBoxes;
@@ -163,7 +159,7 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
 
   /** The tau's session the call is for, whose box serves it. */
   private boxSession(): string {
-    const session = callerSession(this.self, this.ctx);
+    const session = this.self.agents.currentInitiator()?.session.header.id;
     if (session === undefined || !this.runs.isTau(session)) {
       throw new Error(
         "dsh-tau: this subprocess runtime runs only the processes of a tau's session, in its box",
@@ -174,9 +170,7 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
 }
 
 function noTerminal(): Error {
-  return new Error(
-    "dsh-tau: a tau's session has no terminal here; open one in its box with `fleet box sh <box>`",
-  );
+  return new Error('dsh-tau: a box has no terminals');
 }
 
 /**

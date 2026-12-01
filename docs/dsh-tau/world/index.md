@@ -28,11 +28,13 @@ dsh-base's `spill-local`, which it disables:
 
 ## Design
 
-- **Whose call it is** (`caller.ts`): the session of the agent whose turn
-  makes the call (`ctx.agents.currentInitiator()`), or else of the agent
-  whose scoped context the caller reached the service through. A call is a
-  box's when that session is a tau's, which the runs of taus know at once
-  (`ctx.tauRuns.isTau`, docs/dsh-tau/tau/index.md).
+- **Whose call it is:** the session of the agent whose turn makes the
+  call (`ctx.agents.currentInitiator()`), and no other. A call is a box's
+  when that session is a tau's, which the runs of taus know at once
+  (`ctx.tauRuns.isTau`, docs/dsh-tau/tau/index.md). A call outside every
+  turn is no box's, such as the web UI's list of a session's skills, which
+  dsh serves from the catalog the session's turns read; before its first
+  turn, a tau's session lists none of its tau's skills there.
 - **Only the boxes.** A path that is no box's is `FS_NOT_FOUND`, and a
   process of a session that is not a tau's is refused. So a session a
   person gives the `tau` preset in the web UI reaches nothing of the host
@@ -125,8 +127,7 @@ dsh-base's `spill-local`, which it disables:
   `@deepseek-ai/dsh-spill`, whose `SpillStore` the spill service extends,
   and `@deepseek-ai/dsh-spill-local`, which it mounts for the sessions
   that are not a tau's.
-- `@deepseek-ai/dsh-agent` and `@deepseek-ai/dsh-scope`, for whose call it
-  is.
+- `@deepseek-ai/dsh-agent`, for whose call it is.
 - `ctx.tauRuns` (dsh-tau/tau), and the boxes of fleet's gateway
   through it, with their API, `fleet.box.v1.Box`, of
   `@sleepymug/fleet-protocol/box`, over `@connectrpc/connect` and

@@ -3,8 +3,8 @@
  * its tools, which work on their session's box, and on nothing else.
  *
  * A call that names a path, `resolve` and `lstat`, goes to the box of the
- * session whose work makes it (./caller.ts), whose API serves it as dsh's
- * local file system would there (./box-files.ts): a path in the session's
+ * session whose agent's turn makes it, whose API serves it as dsh's local
+ * file system would there (./box-files.ts): a path in the session's
  * project is in its working directory there, `/tau/workspace`, and a
  * relative path without a `cwd` is that folder's. The targets a box gives are
  * keyed by its session, written `tau-box://<session><path>`, while their
@@ -51,7 +51,6 @@ import {
   statIn,
   writeTextIn,
 } from './box-files.ts';
-import {callerSession} from './caller.ts';
 
 /**
  * How a box's target key begins; the session and the path in its box follow.
@@ -68,10 +67,7 @@ interface InBox {
 export class BoxFileSystem extends FileSystem {
   static inject: string[] = ['tauRuns', 'agents'];
 
-  /**
-   * The service's own context; `this.ctx` is the context each call reaches it
-   * through.
-   */
+  /** The service's own context, whose agents say whose turn makes a call. */
   protected readonly self: Context;
   /** Which sessions are a tau's, and their boxes. */
   protected readonly runs: TauBoxes;
@@ -209,7 +205,7 @@ export class BoxFileSystem extends FileSystem {
 
   /** The session the call is for, if it is a tau's. */
   protected tauCaller(): string | undefined {
-    const caller = callerSession(this.self, this.ctx);
+    const caller = this.self.agents.currentInitiator()?.session.header.id;
     return caller !== undefined && this.runs.isTau(caller) ? caller : undefined;
   }
 
