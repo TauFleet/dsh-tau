@@ -65,7 +65,7 @@ On linux, with Docker and pnpm on the PATH:
    ```
 
 6. Signing in to a model provider from a terminal, if wanted, is a profile
-   of its own (docs/dsh-pi-signin/index.md):
+   of its own, dsh-pi-signin's (https://github.com/TauFleet/dsh-pi-signin):
 
    ```
    dsh plugin --profile pi-signin add @sleepymug/dsh-pi-signin
