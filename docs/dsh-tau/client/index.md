@@ -4,13 +4,16 @@ dsh-tau's browser half: what dsh's web client loads of it. It has two
 pages: the tau model page, which sets the model every tau's session starts
 on, `tau-model`'s config (docs/dsh-tau/tau/index.md), from the models the
 chat box's model picker offers; and the tau lanes page, which sets how
-many of the taus' model calls stream at once, `tau-lanes`' config.
+many of the taus' model calls stream at once, `tau-lanes`' config. And
+the box terminal's tab, a shell in a tau's box, whose own page says what
+it does (docs/dsh-tau/shell/index.md).
 
 ## Provides
 
 - `@sleepymug/dsh-tau/client`, `lib/client.js`, the bundle dsh's web
   client loads for the package (`dsh.client` in its `package.json`), whose
-  plugin puts the page on the Plugins page.
+  plugin puts the pages on the Plugins page, and the box terminal's tab
+  type in the right sidebar.
 - `dsh-tau` (`@sleepymug/dsh-tau`), the row the bundle is loaded
   for, which does nothing on the host: dsh loads a package's `./client`
   only for a row that names the package itself, and every other row of
@@ -77,8 +80,11 @@ take or give back a lane.
   bundled by esbuild as CommonJS, in the wrapper dsh's module loader
   takes: `window.__ModuleLoader__.load({ id, factory })`. It leaves to the
   page only what the shell's module table has, React, cordis and dsh's
-  static UI libraries; any other import fails the build, since the page
-  has no copy to share. Another plugin's services, such as
+  static UI libraries; the libraries that keep nothing a page shares,
+  xterm and its fit add-on, `BUNDLED`, it carries a copy of, and xterm's
+  stylesheet as text, which the plugin adds as a style element of its
+  own; any other import fails the build, since the page has no copy to
+  share. Another plugin's services, such as
   `ctx.configForms`, are reached through cordis, as `inject` names them,
   and their types alone imported.
 - **The client sources** (`src/client/`) import nothing of dsh-tau's
@@ -94,5 +100,8 @@ take or give back a lane.
   (`dsh-client-ui-renderer`, `dsh-client-ui-slots`) and the Plugins page's
   `plugins.row.config` (`dsh-client-ui-plugin-manager`), `ctx.locale`
   (`dsh-client-locale`) and `ctx.remote` (`dsh-api-remotes`), whose types
-  are dsh-tau's dev dependencies.
-- esbuild, to bundle.
+  are dsh-tau's dev dependencies; for the box terminal, the right
+  sidebar's (`dsh-client-ui-sidebar-right`) and the theme's
+  (`dsh-client-ui-theme`).
+- esbuild, to bundle, and `@xterm/xterm` and `@xterm/addon-fit`, which
+  the bundle carries.

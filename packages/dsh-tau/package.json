@@ -54,6 +54,10 @@
       "types": "./lib/tau/runs-plugin.d.ts",
       "default": "./lib/tau/runs-plugin.js"
     },
+    "./shell/plugin": {
+      "types": "./lib/shell/plugin.d.ts",
+      "default": "./lib/shell/plugin.js"
+    },
     "./tools/tau": {
       "types": "./lib/tools/tau.d.ts",
       "default": "./lib/tools/tau.js"
@@ -114,6 +118,7 @@
     "@deepseek-ai/cordis": "4.0.5",
     "@deepseek-ai/dsh-agent": "0.2.1-rc.4",
     "@deepseek-ai/dsh-api-session-controller": "0.2.1-rc.4",
+    "@deepseek-ai/dsh-client-connection": "0.2.1-rc.4",
     "@deepseek-ai/dsh-fs": "0.2.1-rc.4",
     "@deepseek-ai/dsh-llm": "0.2.1-rc.4",
     "@deepseek-ai/dsh-permission-presets": "0.2.1-rc.4",
@@ -143,7 +148,10 @@
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.1-rc.4",
     "@deepseek-ai/dsh-client-ui-renderer": "0.2.1-rc.4",
     "@deepseek-ai/dsh-client-ui-settings": "0.2.1-rc.4",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.2.1-rc.4",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.1-rc.4",
+    "@deepseek-ai/dsh-client-ui-theme": "0.2.1-rc.4",
+    "@deepseek-ai/dsh-client-connection": "0.2.1-rc.4",
     "@deepseek-ai/dsh-fs": "0.2.1-rc.4",
     "@deepseek-ai/dsh-llm": "0.2.1-rc.4",
     "@deepseek-ai/dsh-permission-presets": "0.2.1-rc.4",
@@ -163,6 +171,8 @@
     "@deepseek-ai/dsh-tools": "0.2.1-rc.4",
     "@deepseek-ai/dsh-workspace": "0.2.1-rc.4",
     "@deepseek-ai/schemastery": "3.18.5",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "@types/react": "18.3.31",
     "esbuild": "0.28.2",
     "@sleepymug/fleet": "0.0.1"

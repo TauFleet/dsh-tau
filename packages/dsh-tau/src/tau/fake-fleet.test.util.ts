@@ -31,6 +31,7 @@ import {
   FileType,
   GetResponseSchema,
   SpawnResponseSchema,
+  TerminalResponseSchema,
 } from '@sleepymug/fleet-protocol/box';
 import {FailureSchema, Reason} from '@sleepymug/fleet-protocol/gateway';
 import {
@@ -338,6 +339,52 @@ export class FakeFleet implements FleetPort {
               value: {...(code === null ? {} : {code}), signal: signal ?? ''},
             },
           });
+        },
+        // A terminal that writes back what is typed, and whose program exits,
+        // with 0, as `exit` is typed.
+        terminal: async function* (requests) {
+          reached();
+          const iterator = requests[Symbol.asyncIterator]();
+          const first = await iterator.next();
+          const start =
+            first.done === true || first.value.request.case !== 'start'
+              ? undefined
+              : first.value.request.value;
+          record(
+            'terminal',
+            `terminal ${JSON.stringify({
+              argv: start?.program?.argv ?? [],
+              cwd: start?.program?.cwd ?? '/',
+              cols: start?.size?.cols,
+              rows: start?.size?.rows,
+            })}`,
+          );
+          yield create(TerminalResponseSchema, {
+            response: {case: 'started', value: {pid: 1}},
+          });
+          for (
+            let next = await iterator.next();
+            next.done !== true;
+            next = await iterator.next()
+          ) {
+            const {request} = next.value;
+            if (request.case === 'resize') {
+              record(
+                'resize',
+                `resize ${request.value.cols}x${request.value.rows}`,
+              );
+            } else if (request.case === 'input') {
+              if (Buffer.from(request.value).toString() === 'exit\n') {
+                yield create(TerminalResponseSchema, {
+                  response: {case: 'exit', value: {code: 0, signal: ''}},
+                });
+                return;
+              }
+              yield create(TerminalResponseSchema, {
+                response: {case: 'output', value: request.value},
+              });
+            }
+          }
         },
       });
   }

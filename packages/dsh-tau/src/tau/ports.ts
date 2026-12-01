@@ -79,12 +79,13 @@ export interface RunBox {
 export interface Occupant {
   /**
    * `turn`: the session's agent is running.
+   * `terminal`: a shell open in the box, until it ends.
    * `process`: a process in the box, until it exits.
    * `call`: a request to the box's helper for a caller, while it runs.
    * `file`: a file call served from the box, while it runs.
    */
-  kind: 'turn' | 'process' | 'call' | 'file';
-  /** The agent's, process's or call's own id. */
+  kind: 'turn' | 'terminal' | 'process' | 'call' | 'file';
+  /** The agent's, shell's, process's or call's own id. */
   id: string;
 }
 

@@ -4,8 +4,8 @@ The world of a tau's session's tools: its bash and file tools work on the
 files of its box and run its processes there, and on nothing of the
 host's. dsh's web UI and host plane stay as dsh has them for every
 session, a tau's too: the sidebar's files and terminal of a tau's session
-are its project folder's, on the host, not its box's; `fleet box sh <box>`
-opens a terminal in a box (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md).
+are its project folder's, on the host, not its box's; the box terminal
+opens a shell in the box from the web UI (docs/dsh-tau/shell/index.md).
 
 ## Provides
 
@@ -112,7 +112,9 @@ dsh-base's `spill-local`, which it disables:
 
 - **No spill files** for a tau's session: bash says a box process's full
   output is unavailable, and big tool results stay inline.
-- **Not served for a box:** terminals, raw pipes and the control channel.
+- **Not served for a box:** terminals, raw pipes and the control channel;
+  the box terminal's shells are the box API's own
+  (docs/dsh-tau/shell/index.md).
 - **The web UI shows the host** for a tau's session: its sidebar's files
   and terminal, `@` file mentions and the changed-files card are its
   project folder's on the host, which its box does not mount; a file

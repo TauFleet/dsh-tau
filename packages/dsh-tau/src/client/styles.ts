@@ -20,6 +20,13 @@ export const classes = {
   alert: 'tau-model-alert',
 };
 
+/** The box terminal's class names. */
+export const shellClasses = {
+  root: 'tau-shell',
+  status: 'tau-shell-status',
+  screen: 'tau-shell-screen',
+};
+
 const CSS = `
 .${classes.fields}{display:flex;flex-direction:column;gap:16px}
 .${classes.field}{display:flex;flex-direction:column;gap:6px}
@@ -33,20 +40,30 @@ const CSS = `
 .${classes.hint}{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;margin:0}
 .${classes.notice}{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;margin:0}
 .${classes.alert}{display:flex;align-items:center;gap:8px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}
+.${shellClasses.root}{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
+.${shellClasses.status}{display:flex;align-items:center;gap:8px;padding:6px 10px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
+.${shellClasses.screen}{flex:1;min-height:0;padding:4px 0 0 8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
 `;
 
-/** Add the page's style element, unless the document has it. */
-export function addStyles(): void {
-  if (
-    typeof document === 'undefined' ||
-    document.querySelector(`style[data-plugin-css=${JSON.stringify(TAG)}]`) !==
-      null
-  ) {
-    return;
+/**
+ * Add the pages' style element, and the stylesheets given, each in its own,
+ * unless the document has them.
+ * @param sheets - more stylesheets by name, such as xterm's.
+ */
+export function addStyles(sheets: Record<string, string> = {}): void {
+  if (typeof document === 'undefined') return;
+  for (const [name, css] of [[TAG, CSS], ...Object.entries(sheets)]) {
+    if (
+      document.querySelector(
+        `style[data-plugin-css=${JSON.stringify(name)}]`,
+      ) !== null
+    ) {
+      continue;
+    }
+    const tag = document.createElement('style');
+    tag.dataset['plugin'] = PLUGIN;
+    tag.dataset['pluginCss'] = name;
+    tag.textContent = css;
+    document.head.appendChild(tag);
   }
-  const tag = document.createElement('style');
-  tag.dataset['plugin'] = PLUGIN;
-  tag.dataset['pluginCss'] = TAG;
-  tag.textContent = CSS;
-  document.head.appendChild(tag);
 }

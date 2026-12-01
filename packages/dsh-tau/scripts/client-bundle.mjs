@@ -3,8 +3,10 @@
 // factory with the page's module loader, which runs it with the loader's
 // `require` the first time the plugin is used. What it requires is the
 // shell's own module table, React and dsh's static UI libraries, which the
-// bundle leaves to it; any other package fails the build, rather than being
-// bundled, since the page has no copy of it to share.
+// bundle leaves to it; the libraries that keep nothing a page shares, xterm
+// for the box terminal, are bundled, its stylesheet as text; any other
+// package fails the build, rather than being bundled, since the page has no
+// copy of it to share.
 import {readFileSync, writeFileSync} from 'node:fs';
 import {build} from 'esbuild';
 
@@ -20,6 +22,9 @@ const PLATFORM = new Set([
   '@deepseek-ai/dsh-client-ui-slots',
 ]);
 
+/** Self-contained libraries, which the bundle carries a copy of. */
+const BUNDLED = new Set(['@xterm/xterm', '@xterm/addon-fit']);
+
 const {name} = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 );
@@ -29,6 +34,9 @@ const platformOnly = {
   setup(build) {
     build.onResolve({filter: /^[^./]/}, ({path, importer}) => {
       if (PLATFORM.has(path)) return {path, external: true};
+      if (BUNDLED.has(path.replace(/^((?:@[^/]+\/)?[^/]+).*$/u, '$1'))) {
+        return undefined;
+      }
       return {
         errors: [
           {
@@ -48,6 +56,7 @@ const result = await build({
   target: 'es2022',
   jsx: 'automatic',
   legalComments: 'none',
+  loader: {'.css': 'text'},
   write: false,
   plugins: [platformOnly],
 });

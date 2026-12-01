@@ -90,6 +90,15 @@
     - id: tool-tau
       name: '@sleepymug/dsh-tau/tools/tau'
 
+# ═══ The box terminal ═══
+
+# The shells of taus' boxes, on dsh's web connection below /api/tau/shell/,
+# which the web UI's box terminal, a tab of its right sidebar, opens in the
+# box of the session on screen (docs/dsh-tau/shell/index.md).
+- insert:
+    - id: tau-shell
+      name: '@sleepymug/dsh-tau/shell/plugin'
+
 # ═══ The web client's pages ═══
 
 # dsh-tau's browser half, lib/client.js, which dsh's web client loads only

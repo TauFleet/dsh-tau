@@ -187,8 +187,9 @@ their boxes:
   and set up again from the run's call if it is gone; it fails while the
   session is archived;
 - `hold(sessionId, occupant)`, the same, occupied by `occupant`, a turn, a
-  process, a call or a file call, until its release, so the box is not
-  stopped for being idle while it is in use; `occupy` occupies it without
+  shell (docs/dsh-tau/shell/index.md), a process, a call or a file call,
+  until its release, so the box is not stopped for being idle while it is
+  in use; `occupy` occupies it without
   asking for it to start, as a running agent does.
 
 ## Design
@@ -430,8 +431,8 @@ their boxes:
   none of its own accord (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md). A session's box runs while
   anything occupies it: its agent while it runs (`tau-backend` follows
   `agent/status` and `agent/disposed`, and occupies the box without
-  starting it), and the world's file calls and processes, each through
-  `hold` from before it asks for the box until nothing of it can
+  starting it), the world's file calls and processes, and the box
+  terminal's shells, each through `hold` from before it asks for the box until nothing of it can
   reach the box. A box that is started, as the gateway's watch tells it,
   and that nothing occupies, is stopped after the idle time, unless
   something occupies it again meanwhile; its next use starts it again. So

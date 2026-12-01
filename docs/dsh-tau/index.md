@@ -6,9 +6,10 @@ session in a box of its own, which fleet's gateway keeps
 their boxes (docs/dsh-tau/tau/index.md), the tau service it serves
 through the gateway, whose package, tau, puts the `tau` command in every
 box; the world a tau's session's tools work in, its box
-(docs/dsh-tau/world/index.md); `tau_run` (docs/dsh-tau/tools/index.md);
-and the web client's tau model and tau lanes pages
-(docs/dsh-tau/client/index.md). Nothing of dsh-tau's runs in a box: it
+(docs/dsh-tau/world/index.md); the box terminal, a shell in a tau's box
+from the web UI (docs/dsh-tau/shell/index.md); `tau_run`
+(docs/dsh-tau/tools/index.md); and the web client's tau model and tau
+lanes pages (docs/dsh-tau/client/index.md). Nothing of dsh-tau's runs in a box: it
 lays out a run's box, and gets back what the run gave, from the host,
 through the box API. This page is how its parts are put together; each
 part's page is what it does.
@@ -43,7 +44,9 @@ gateway knows nothing of dsh or of tau.
   them together. What speaks dsh is in its own folders: `dsh/`, the
   adapters that give the backend dsh's sessions, archive and agents'
   turns; `world/`, the file system and subprocess runtime a tau's
-  session's tools work through, in its box, and the spill store; `preset/`, the plugins of the `tau` agent
+  session's tools work through, in its box, and the spill store;
+  `shell/`, the box terminal's shells and their routes on dsh's web
+  connection; `preset/`, the plugins of the `tau` agent
   preset, its system prompt, its box's reset notice and its model;
   `tools/`, `tau_run`; and `client/`, the web client's pages, which run in
   the browser and reach dsh, and nothing of dsh-tau's host half, through
@@ -62,7 +65,7 @@ gateway knows nothing of dsh or of tau.
   names only what is fleet's, its gateway's client, `ctx.fleet`; dsh-tau's own are named for tau, or for
   the kind of row dsh names them by, as the ids a profile's patch names
   the rows by are: `tau-runs`, `tau-backend`, the world's `box-fs` and
-  the others, `tool-tau`, `preset-tau`, and `dsh-tau`, the package's
+  the others, `tau-shell`, `tool-tau`, `preset-tau`, and `dsh-tau`, the package's
   own row.
 - **One dsh home.** A plugin's config names the dsh home, and `paths.ts`
   gives every place in it: dsh-tau's own folder, `tau/`; and the registry
