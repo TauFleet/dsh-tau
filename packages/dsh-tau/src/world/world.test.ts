@@ -4,7 +4,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {Context} from '@deepseek-ai/cordis';
-import {FsTargetKey} from '@deepseek-ai/dsh-fs';
 import type {FileSystem} from '@deepseek-ai/dsh-fs';
 import type {SessionId} from '@deepseek-ai/dsh-session';
 import type {SpillStore} from '@deepseek-ai/dsh-spill';
@@ -12,7 +11,6 @@ import type {SubprocessRuntime} from '@deepseek-ai/dsh-subprocess';
 import type {TauRuns} from '../tau/runs.ts';
 import {BoxFileSystem} from './box-fs.ts';
 import {BoxSubprocessRuntime} from './box-subprocess.ts';
-import {WorldFileSystem} from './fs.ts';
 import {WorldSpillStore} from './spill.ts';
 
 const TAU = 'session-00000000-0000-4000-8000-000000000000';
@@ -29,10 +27,10 @@ async function folder(t: {
 
 /**
  * A context with the runs, whose one tau's session is `TAU`, which no box
- * serves, so that a test sees what is refused before a box is asked; no turn
- * of any agent; and a workspace-write sandbox policy whose workspace is `root`.
+ * serves, so that a test sees what is refused before a box is asked; and no
+ * turn of any agent.
  */
-function world(root: string): Context {
+function world(): Context {
   const ctx = new Context();
   ctx.provide('tauRuns', {
     isTau: (sessionId: string) => sessionId === TAU,
@@ -42,49 +40,11 @@ function world(root: string): Context {
     currentInitiator: () => undefined,
     get: () => undefined,
   } as unknown as Context['agents']);
-  ctx.provide('sandboxPolicy', {
-    defaultMode: 'workspace-write',
-    workspaceRoot: root,
-    resolve: () => ({mode: 'workspace-write', workspaceRoot: root}),
-  } as unknown as Context['sandboxPolicy']);
   return ctx;
 }
 
-test("tau-world-fs serves what is no box's with dsh's sandboxed file system, its sandbox mode and its refusals", async t => {
-  const root = await folder(t);
-  const ctx = world(root);
-  await ctx.plugin(WorldFileSystem, {dshHome: root});
-  const fs = ctx.get('fs') as FileSystem;
-  assert.equal(fs.sandboxMode, 'workspace-write');
-  await fs.writeText(await fs.resolve(join(root, 'in.md')), 'in\n');
-  assert.equal(await readFile(join(root, 'in.md'), 'utf8'), 'in\n');
-  // Outside every writable root: the workspace and the temporary folders.
-  await assert.rejects(
-    fs.writeText(await fs.resolve('/tau-world-out.md'), 'out\n'),
-    {code: 'FS_SANDBOX_DENIED'},
-  );
-});
-
-test("a box's files are written for its own session alone", async t => {
-  const ctx = world(await folder(t));
-  await ctx.plugin(BoxFileSystem);
-  const fs = ctx.get('fs') as FileSystem;
-  const target = {
-    targetKey: FsTargetKey(`tau-box://${TAU}/tau/out/report.md`),
-    displayPath: '/tau/out/report.md',
-  };
-  await assert.rejects(fs.writeText(target, 'report\n'), {
-    code: 'FS_PERMISSION_DENIED',
-    message: /only that session writes/u,
-  });
-  await assert.rejects(
-    fs.editText(target, {oldString: 'a', newString: 'b', replaceAll: false}),
-    {code: 'FS_PERMISSION_DENIED'},
-  );
-});
-
-test("a box's file system and subprocess runtime have nothing for a session that is not a tau's", async t => {
-  const ctx = world(await folder(t));
+test("a box's file system and subprocess runtime have nothing for a session that is not a tau's", async () => {
+  const ctx = world();
   await ctx.plugin(BoxFileSystem);
   await ctx.plugin(BoxSubprocessRuntime);
   const fs = ctx.get('fs') as FileSystem;
@@ -113,7 +73,7 @@ test("a box's file system and subprocess runtime have nothing for a session that
 
 test("tau-world-spill saves another session's spill with dsh's local store, and none of a tau's session", async t => {
   const root = await folder(t);
-  const ctx = world(root);
+  const ctx = world();
   await ctx.plugin(WorldSpillStore, {
     root: join(root, 'spill'),
     cleanupPeriodDays: 0,

@@ -1,37 +1,30 @@
 /**
- * `ctx.subprocess` of the boxes of taus' sessions, and of nothing else: the
- * `tau` agent preset's own, for its bash, and what tau-world-subprocess
- * (./subprocess.ts), the host's, builds on.
+ * `ctx.subprocess` of the boxes of taus' sessions: the `tau` agent preset's
+ * own, for its bash, which runs its session's processes in its box, and
+ * nothing else.
  *
- * A process is a tau's session's when that session's turn starts it, or it
- * comes through that session's agent's context (./caller.ts). Its box runs
- * it in a process group of its own, `Box.Spawn`, one call for as long as it
- * runs, in the folder dsh names, and sends what it writes, which is
- * collected here into dsh's in-memory tails, as dsh's bash asks: stdin
- * ignored or given as data, stdout and stderr collected. Collected output
- * has no spill file, since a spill would sit on the host, where the
- * session's file tools do not look. Terminating it, or aborting its signal,
- * ends its group: SIGTERM, as a request, so that its exit is still told;
- * then, after its grace period, the call is cancelled, which has the box
- * end the group, SIGKILL after SIGTERM. Its
- * environment is what dsh gives it, but dsh's own variables, `DSH_*`, which
- * tell of the host, such as its dsh home and its web UI's URL, and are
- * false in a box.
- *
- * A terminal a tau's session opens, such as the web UI's sidebar terminal,
- * which dsh's terminal controller reaches through the session's agent, runs
- * in its box too (./terminal.ts), with the image's bash.
+ * A process is a tau's session's when that session's work starts it
+ * (./caller.ts). Its box runs it in a process group of its own, `Box.Spawn`,
+ * one call for as long as it runs, in the folder dsh names, and sends what it
+ * writes, which is collected here into dsh's in-memory tails, as dsh's bash
+ * asks: stdin ignored or given as data, stdout and stderr collected.
+ * Collected output has no spill file, since a spill would sit on the host,
+ * where the session's file tools do not look. Terminating it, or aborting its
+ * signal, ends its group: SIGTERM, as a request, so that its exit is still
+ * told; then, after its grace period, the call is cancelled, which has the
+ * box end the group, SIGKILL after SIGTERM. Its environment is what dsh gives
+ * it, but dsh's own variables, `DSH_*`, which tell of the host, such as its
+ * dsh home and its web UI's URL, and are false in a box.
  *
  * Any other process is refused, so a session that is not a tau's, as one a
- * person gives the `tau` preset, runs nothing through it; tau-world-subprocess
- * runs it on the host instead.
+ * person gives the `tau` preset, runs nothing through it.
  *
- * Not served for a box: raw pipes and the control channel.
+ * Not served for a box: terminals, raw pipes and the control channel.
  * @module @sleepymug/dsh-tau/world/box-subprocess
  */
 
 import {randomUUID} from 'node:crypto';
-import {create} from '@bufbuild/protobuf';
+import {create, type MessageInitShape} from '@bufbuild/protobuf';
 import type {Context} from '@deepseek-ai/cordis';
 import {
   SubprocessExecutableNotFoundError,
@@ -46,10 +39,10 @@ import type {
   SubprocessSpawnSpec,
   SubprocessTerminalEnvironment,
   SubprocessTerminalHandle,
-  SubprocessTerminalSpawnSpec,
 } from '@deepseek-ai/dsh-subprocess';
 import {OutputCollector} from '@deepseek-ai/dsh-subprocess-local/output';
 import {
+  type ProgramSchema,
   type SpawnRequest,
   SpawnRequestSchema,
 } from '@sleepymug/fleet-protocol/box';
@@ -57,7 +50,12 @@ import type {Held, Occupant, TauBoxes} from '../tau/ports.ts';
 import type {} from '../services.ts';
 import {Pushed} from '../util/stream.ts';
 import {callerSession} from './caller.ts';
-import {BoxTerminal, programOf} from './terminal.ts';
+
+/**
+ * What dsh gives a process that tells of the host, and is false in a box, whose
+ * own the box keeps: where its programs are, and its home.
+ */
+const HOST_ONLY: ReadonlySet<string> = new Set(['PATH', 'HOME']);
 
 /** `ctx.subprocess` of the boxes alone: any other process is refused. */
 export class BoxSubprocessRuntime extends SubprocessRuntime {
@@ -72,8 +70,6 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
   protected readonly runs: TauBoxes;
   /** A box's processes still running, which this service ends as it unloads. */
   private readonly live = new Set<BoxProcess>();
-  /** A box's terminals still open, which this service ends as it unloads. */
-  private readonly terminals = new Set<BoxTerminal>();
 
   constructor(ctx: Context) {
     super(ctx);
@@ -85,37 +81,18 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
         for (const process of live) {
           process.terminate();
         }
-        await Promise.allSettled([
-          ...live.map(process => process.done),
-          ...[...this.terminals].map(terminal => terminal.terminate()),
-        ]);
+        await Promise.allSettled(live.map(process => process.done));
       },
       'fleet box processes',
     );
   }
 
-  /**
-   * What runs a process that is no box's: nothing here; tau-world-subprocess
-   * gives the host's.
-   */
-  protected host(): Promise<SubprocessRuntime> {
-    return Promise.reject(refused());
-  }
-
-  /** The same, for a call that cannot wait for it. */
-  protected hostNow(): SubprocessRuntime {
-    throw refused();
-  }
-
   override async resolveExecutable(
     command: string,
-    env?: Readonly<Record<string, string>>,
+    _env?: Readonly<Record<string, string>>,
     signal?: AbortSignal,
   ): Promise<string> {
     const session = this.boxSession();
-    if (session === undefined) {
-      return (await this.host()).resolveExecutable(command, env, signal);
-    }
     const {box, release} = await holdBox(this.runs, session, {
       kind: 'call',
       id: randomUUID(),
@@ -136,18 +113,13 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
     }
   }
 
-  override async terminalEnvironment(
-    signal?: AbortSignal,
-  ): Promise<SubprocessTerminalEnvironment> {
-    if (this.boxSession() !== undefined) {
-      return {platform: 'posix', defaultShell: '/bin/bash'};
-    }
-    return (await this.host()).terminalEnvironment(signal);
+  /** A box has no terminals. */
+  override terminalEnvironment(): Promise<SubprocessTerminalEnvironment> {
+    return Promise.reject(noTerminal());
   }
 
   override spawn(spec: SubprocessSpawnSpec): SubprocessHandle {
     const session = this.boxSession();
-    if (session === undefined) return this.hostNow().spawn(spec);
     spec.signal?.throwIfAborted();
     if (spec.argv.length === 0) {
       throw new Error('dsh-tau: spawn needs a program');
@@ -184,49 +156,59 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
     return process;
   }
 
-  override async spawnTerminal(
-    spec: SubprocessTerminalSpawnSpec,
-  ): Promise<SubprocessTerminalHandle> {
-    const session = this.boxSession();
-    if (session === undefined) return (await this.host()).spawnTerminal(spec);
-    // The user's terminal occupies the box until it ends.
-    const {box, release} = await holdBox(this.runs, session, {
-      kind: 'terminal',
-      id: randomUUID(),
-    });
-    let terminal: BoxTerminal;
-    try {
-      terminal = await BoxTerminal.start(box, {
-        ...spec,
-        cwd: this.runs.boxPath(session, spec.cwd),
-      });
-    } catch (error) {
-      release();
-      throw error;
-    }
-    this.terminals.add(terminal);
-    void terminal.done
-      .finally(() => {
-        this.terminals.delete(terminal);
-        release();
-      })
-      .catch(() => {});
-    return terminal;
+  /** A box has no terminals. */
+  override spawnTerminal(): Promise<SubprocessTerminalHandle> {
+    return Promise.reject(noTerminal());
   }
 
-  /** The session the call is for, if it is a tau's, whose box serves it. */
-  private boxSession(): string | undefined {
+  /** The tau's session the call is for, whose box serves it. */
+  private boxSession(): string {
     const session = callerSession(this.self, this.ctx);
-    return session !== undefined && this.runs.isTau(session)
-      ? session
-      : undefined;
+    if (session === undefined || !this.runs.isTau(session)) {
+      throw new Error(
+        "dsh-tau: this subprocess runtime runs only the processes of a tau's session, in its box",
+      );
+    }
+    return session;
   }
 }
 
-function refused(): Error {
+function noTerminal(): Error {
   return new Error(
-    "dsh-tau: this subprocess runtime runs only the processes of a tau's session, in its box",
+    "dsh-tau: a tau's session has no terminal here; open one in its box with `fleet box sh <box>`",
   );
+}
+
+/**
+ * The environment a process in a box is given of what dsh gives it: all but
+ * dsh's own variables, `DSH_*`, and the host's PATH and HOME, which tell of
+ * the host, so that the box's own stand; and but a name dsh gives no value,
+ * which dsh removes from its own environment, the host's, of which a box has
+ * nothing to remove.
+ */
+function boxEnv(
+  env: Readonly<Record<string, string | null | undefined>> | undefined,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env ?? {}).filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === 'string' &&
+        !entry[0].startsWith('DSH_') &&
+        !HOST_ONLY.has(entry[0]),
+    ),
+  );
+}
+
+/**
+ * A program as a box runs it: its environment what dsh gives it, as {@link
+ * boxEnv} keeps it, added to the box's.
+ */
+function programOf(
+  argv: readonly string[],
+  cwd: string,
+  env: Readonly<Record<string, string | null | undefined>> | undefined,
+): MessageInitShape<typeof ProgramSchema> {
+  return {argv: [...argv], cwd, env: boxEnv(env)};
 }
 
 function collected(

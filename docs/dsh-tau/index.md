@@ -5,7 +5,7 @@ session in a box of its own, which fleet's gateway keeps
 (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md). It has the tau backend and the runs of taus with
 their boxes (docs/dsh-tau/tau/index.md), the tau service it serves
 through the gateway, whose package, tau, puts the `tau` command in every
-box; the world that serves a tau's session from its box
+box; the world a tau's session's tools work in, its box
 (docs/dsh-tau/world/index.md); `tau_run` (docs/dsh-tau/tools/index.md);
 and the web client's tau model and tau lanes pages
 (docs/dsh-tau/client/index.md). Nothing of dsh-tau's runs in a box: it
@@ -42,8 +42,8 @@ gateway knows nothing of dsh or of tau.
   import nothing of dsh's, but cordis's `Context`, in the plugins that put
   them together. What speaks dsh is in its own folders: `dsh/`, the
   adapters that give the backend dsh's sessions, archive and agents'
-  turns; `world/`, the file system, subprocess runtime and spill store
-  dsh's sessions work through; `preset/`, the plugins of the `tau` agent
+  turns; `world/`, the file system and subprocess runtime a tau's
+  session's tools work through, in its box, and the spill store; `preset/`, the plugins of the `tau` agent
   preset, its system prompt, its box's reset notice and its model;
   `tools/`, `tau_run`; and `client/`, the web client's pages, which run in
   the browser and reach dsh, and nothing of dsh-tau's host half, through
@@ -61,12 +61,12 @@ gateway knows nothing of dsh or of tau.
   '@sleepymug/dsh-tau/services'`. A name says whose a thing is: `fleet`
   names only what is fleet's, its gateway's client, `ctx.fleet`; dsh-tau's own are named for tau, or for
   the kind of row dsh names them by, as the ids a profile's patch names
-  the rows by are: `tau-runs`, `tau-backend`, the world's `tau-world-fs`
-  and the others, `tool-tau`, `preset-tau`, and `dsh-tau`, the package's
+  the rows by are: `tau-runs`, `tau-backend`, the world's `box-fs` and
+  the others, `tool-tau`, `preset-tau`, and `dsh-tau`, the package's
   own row.
 - **One dsh home.** A plugin's config names the dsh home, and `paths.ts`
-  gives every place in it: dsh-tau's own folder, `tau/`; the registry of
-  the runs, `tau/runs/`; and dsh's attachment store, `attachments/`.
+  gives every place in it: dsh-tau's own folder, `tau/`; and the registry
+  of the runs, `tau/runs/`.
 - **What a tau's agent reads** is in five places, each the one home of
   what its owner says, and all reached from the system prompt, the root,
   which is dsh-tau's, the one part that knows tau, fleet and the services

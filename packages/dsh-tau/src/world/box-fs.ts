@@ -1,24 +1,21 @@
 /**
- * `ctx.fs` of the boxes of taus' sessions, and of nothing else: the `tau`
- * agent preset's own, for its tools, and what tau-world-fs (./fs.ts), the
- * host's, builds on.
+ * `ctx.fs` of the boxes of taus' sessions: the `tau` agent preset's own, for
+ * its tools, which work on their session's box, and on nothing else.
  *
- * A call that names a path, `resolve` and `lstat`, goes to a box, whose
- * API serves it as dsh's local file system would there (./box-files.ts):
- * to the box its path or its `cwd` names, written
- * `tau-box://<session><path>`, or else to the box of the session it is for
- * (./caller.ts), if that session is a tau's. A tau's session's own work may
- * name only its own box, so its model never reaches another's. The targets a
- * box gives are keyed the same way, while their display and process paths
- * are the plain path in the box. Every call that takes a target then goes
- * where its key says, whoever makes it, but a box's files are written for
- * its own session alone, so no other session's model writes them. A box's
- * failures are `FsError`s.
+ * A call that names a path, `resolve` and `lstat`, goes to the box of the
+ * session whose work makes it (./caller.ts), whose API serves it as dsh's
+ * local file system would there (./box-files.ts): a path in the session's
+ * project is in its working directory there, `/tau/workspace`, and a
+ * relative path without a `cwd` is that folder's. The targets a box gives are
+ * keyed by its session, written `tau-box://<session><path>`, while their
+ * display and process paths are the plain path in the box, so every call
+ * that takes a target goes to the box its key names. A box's failures are
+ * `FsError`s.
  *
  * Whatever is no box's is not found, so a session that is not a tau's, as
- * one a person gives the `tau` preset, reaches nothing through it; tau-world-fs
- * serves it from the host instead. It has no sandbox mode, so dsh's file
- * tools ask for no wider access: a box is its session's to change.
+ * one a person gives the `tau` preset, reaches nothing through it. It has no
+ * sandbox mode, so dsh's file tools ask for no wider access: a box is its
+ * session's to change. Nothing watches a box's files.
  * @module @sleepymug/dsh-tau/world/box-fs
  */
 
@@ -85,25 +82,11 @@ export class BoxFileSystem extends FileSystem {
     this.runs = ctx.tauRuns;
   }
 
-  /**
-   * What serves a call that is no box's: nothing here; tau-world-fs gives the
-   * host's.
-   */
-  protected host(): Promise<FileSystem> {
-    return Promise.reject(this.refused());
-  }
-
-  /** The same, for a call that cannot wait for it. */
-  protected hostNow(): FileSystem {
-    throw this.refused();
-  }
-
   override async resolve(
     path: string,
     opts?: {cwd?: string; signal?: AbortSignal},
   ): Promise<FsTarget> {
     const place = this.place(path, opts?.cwd);
-    if (place === undefined) return (await this.host()).resolve(path, opts);
     return outward(
       place.session,
       await this.ask(place.session, api =>
@@ -113,7 +96,7 @@ export class BoxFileSystem extends FileSystem {
   }
 
   override processPath(target: FsTarget): string {
-    return inBox(target)?.path ?? this.hostNow().processPath(target);
+    return this.boxOf(target).path;
   }
 
   /** No host file is in a box, which has only what its run puts there. */
@@ -122,17 +105,11 @@ export class BoxFileSystem extends FileSystem {
   }
 
   override fileUrl(target: FsTarget): string {
-    const box = inBox(target);
-    return box === undefined
-      ? this.hostNow().fileUrl(target)
-      : pathToFileURL(box.path).href;
+    return pathToFileURL(this.boxOf(target).path).href;
   }
 
   override contains(parent: FsTarget, child: FsTarget): boolean {
     const [outer, inner] = [inBox(parent), inBox(child)];
-    if (outer === undefined && inner === undefined) {
-      return this.hostNow().contains(parent, child);
-    }
     if (
       outer === undefined ||
       inner === undefined ||
@@ -147,48 +124,29 @@ export class BoxFileSystem extends FileSystem {
     );
   }
 
-  override async stat(
-    target: FsTarget,
-    signal?: AbortSignal,
-  ): Promise<FsInfo | undefined> {
-    const box = inBox(target);
-    if (box === undefined) return (await this.host()).stat(target, signal);
+  override async stat(target: FsTarget): Promise<FsInfo | undefined> {
+    const box = this.boxOf(target);
     return await this.ask(box.session, api => statIn(api, inward(box)));
   }
 
   override async lstat(
     path: string,
     opts?: {cwd?: string},
-    signal?: AbortSignal,
   ): Promise<FsPathInfo | undefined> {
     const place = this.place(path, opts?.cwd);
-    if (place === undefined) {
-      return (await this.host()).lstat(path, opts, signal);
-    }
     return await this.ask(place.session, api =>
       lstatIn(api, place.path, place.cwd),
     );
   }
 
-  override async readText(
-    target: FsTarget,
-    signal?: AbortSignal,
-  ): Promise<string> {
-    const box = inBox(target);
-    if (box === undefined) return (await this.host()).readText(target, signal);
+  override async readText(target: FsTarget): Promise<string> {
+    const box = this.boxOf(target);
     return await this.ask(box.session, api => readTextIn(api, inward(box)));
   }
 
   /** A box's text comes in one chunk. */
-  override async streamText(
-    target: FsTarget,
-    signal?: AbortSignal,
-  ): Promise<AsyncIterable<string>> {
-    const box = inBox(target);
-    if (box === undefined) {
-      return (await this.host()).streamText(target, signal);
-    }
-    const text = await this.readText(target, signal);
+  override async streamText(target: FsTarget): Promise<AsyncIterable<string>> {
+    const text = await this.readText(target);
     return (async function* () {
       yield text;
     })();
@@ -199,10 +157,7 @@ export class BoxFileSystem extends FileSystem {
     signal: AbortSignal | undefined,
     maxBytes: number,
   ): Promise<Uint8Array> {
-    const box = inBox(target);
-    if (box === undefined) {
-      return (await this.host()).readBytes(target, signal, maxBytes);
-    }
+    const box = this.boxOf(target);
     return await this.ask(box.session, api =>
       readBytesIn(api, inward(box), maxBytes),
     );
@@ -211,23 +166,15 @@ export class BoxFileSystem extends FileSystem {
   override async readByteRange(
     target: FsTarget,
     range: {offset: number; length: number},
-    signal?: AbortSignal,
   ): Promise<Uint8Array> {
-    const box = inBox(target);
-    if (box === undefined) {
-      return (await this.host()).readByteRange(target, range, signal);
-    }
+    const box = this.boxOf(target);
     return await this.ask(box.session, api =>
       readRangeIn(api, inward(box), range),
     );
   }
 
-  override async listDir(
-    target: FsTarget,
-    signal?: AbortSignal,
-  ): Promise<FsDirEntry[]> {
-    const box = inBox(target);
-    if (box === undefined) return (await this.host()).listDir(target, signal);
+  override async listDir(target: FsTarget): Promise<FsDirEntry[]> {
+    const box = this.boxOf(target);
     const entries = await this.ask(box.session, api =>
       listDirIn(api, inward(box)),
     );
@@ -237,28 +184,13 @@ export class BoxFileSystem extends FileSystem {
     }));
   }
 
-  /**
-   * The host's write gets the rest, the call's sandbox policy; a box's own
-   * session writes it with no policy.
-   */
+  /** A box's session writes it with no sandbox policy. */
   override async writeText(
     target: FsTarget,
     content: string,
     expected?: FsWriteIntent,
-    signal?: AbortSignal,
-    ...rest: unknown[]
   ): Promise<FsWriteOutcome> {
-    const box = inBox(target);
-    if (box === undefined) {
-      return (await this.host()).writeText(
-        target,
-        content,
-        expected,
-        signal,
-        ...(rest as []),
-      );
-    }
-    this.writer(box);
+    const box = this.boxOf(target);
     return await this.ask(box.session, api =>
       writeTextIn(api, inward(box), content, expected),
     );
@@ -268,83 +200,11 @@ export class BoxFileSystem extends FileSystem {
     target: FsTarget,
     edit: FsEditRequest,
     expected?: {version: FsVersion},
-    signal?: AbortSignal,
-    ...rest: unknown[]
   ): Promise<FsEditOutcome> {
-    const box = inBox(target);
-    if (box === undefined) {
-      return (await this.host()).editText(
-        target,
-        edit,
-        expected,
-        signal,
-        ...(rest as []),
-      );
-    }
-    this.writer(box);
+    const box = this.boxOf(target);
     return await this.ask(box.session, api =>
       editTextIn(api, inward(box), edit, expected),
     );
-  }
-
-  /**
-   * Watch a box's target until the returned stop, or the signal, ends it. A
-   * watch neither starts the box nor keeps it running, since the file viewer
-   * holds one for as long as it shows the folder: it is the box's while the
-   * box is started; while the box is stopped, as when it was idle, the watch
-   * waits, and reports a change as it is the box's again, since the files may
-   * have changed meanwhile. A failure while the box runs, or the session's
-   * end, is the watch's error.
-   */
-  override async watch(
-    target: FsTarget,
-    changed: (error?: Error) => void,
-    signal: AbortSignal,
-  ): Promise<() => Promise<void>> {
-    const box = inBox(target);
-    if (box === undefined) {
-      return (await this.host()).watch(target, changed, signal);
-    }
-    const runs = this.runs;
-    const ending = new AbortController();
-    const ended = AbortSignal.any([signal, ending.signal]);
-    const follow = async (): Promise<void> => {
-      for (let again = false; ; again = true) {
-        const running = await runs.whenStarted(box.session, ended);
-        try {
-          for await (const {event} of running.api.watch(
-            {path: box.path},
-            {signal: ended},
-          )) {
-            // Ready: once the box is the watch's again, what is there may have
-            // changed meanwhile.
-            if (event.case === 'ready' ? again : true) changed();
-          }
-          return;
-        } catch (error) {
-          if (ended.aborted) return;
-          // A box that stops ends the watch, which waits for its next start.
-          if (!runs.isStarted(box.session)) continue;
-          throw error;
-        }
-      }
-    };
-    follow().catch((error: unknown) => {
-      if (!ended.aborted) changed(fsError(`watch "${box.path}"`, error));
-    });
-    const stop = async (): Promise<void> => {
-      ending.abort();
-      signal.removeEventListener('abort', abort);
-    };
-    const abort = (): void => {
-      void stop();
-    };
-    if (signal.aborted) {
-      await stop();
-    } else {
-      signal.addEventListener('abort', abort, {once: true});
-    }
-    return stop;
   }
 
   /** The session the call is for, if it is a tau's. */
@@ -354,46 +214,31 @@ export class BoxFileSystem extends FileSystem {
   }
 
   /**
-   * The box a call naming a path serves from, and what its helper is asked:
-   * the box the path or the `cwd` names, if one does, or the box of the
-   * session the call is for, if a tau's; or undefined for none. A tau's
-   * session's own work may name only its own box.
+   * The box a call naming a path serves from, the box of the session the call
+   * is for, which must be a tau's, and what its helper is asked.
    */
   private place(
     path: string,
     cwd: string | undefined,
-  ): {session: string; path: string; cwd: string} | undefined {
-    const named =
-      inBox(keyed(path)) ?? (cwd === undefined ? undefined : inBox(keyed(cwd)));
-    const own = this.tauCaller();
-    if (named !== undefined && own !== undefined && named.session !== own) {
-      throw new FsError(
-        `${path} is in another session's box`,
-        'FS_PERMISSION_DENIED',
-      );
-    }
-    const session = named?.session ?? own;
-    if (session === undefined) return undefined;
+  ): {session: string; path: string; cwd: string} {
+    const session = this.tauCaller();
+    if (session === undefined) throw this.refused();
     // A path in the session's project, where dsh runs its work, is in
-    // /tau/workspace in the box.
-    const plain = (value: string): string =>
-      inBox(keyed(value))?.path ?? this.runs.boxPath(session, value);
-    // A relative path without a folder is the agent's working directory's.
+    // /tau/workspace in the box; a relative path without a folder is the
+    // agent's working directory's.
     return {
       session,
-      path: plain(path),
-      cwd: cwd === undefined ? FOLDERS.replace : plain(cwd),
+      path: this.runs.boxPath(session, path),
+      cwd:
+        cwd === undefined ? FOLDERS.replace : this.runs.boxPath(session, cwd),
     };
   }
 
-  /** Refuse a write to a box but for its own session's work. */
-  private writer(box: InBox): void {
-    if (this.tauCaller() !== box.session) {
-      throw new FsError(
-        `cannot write ${box.path}: it is in the box of ${box.session}, which only that session writes`,
-        'FS_PERMISSION_DENIED',
-      );
-    }
+  /** Where a target is, in a box; one that is no box's is not found. */
+  private boxOf(target: FsTarget): InBox {
+    const box = inBox(target);
+    if (box === undefined) throw this.refused();
+    return box;
   }
 
   /**
@@ -468,11 +313,6 @@ function inBox(target: FsTarget): InBox | undefined {
     throw new FsError(`${key} names no path in a box`, 'FS_NOT_FOUND');
   }
   return {session: rest.slice(0, slash), path: rest.slice(slash)};
-}
-
-/** A path as a target, to read the box it names, if any. */
-function keyed(path: string): FsTarget {
-  return {targetKey: FsTargetKey(path), displayPath: path};
 }
 
 // cordis's loader takes a class plugin as its module's default export.

@@ -1,9 +1,9 @@
 /**
- * Which session a call to dsh-tau's `ctx.fs` or `ctx.subprocess` is for:
- * the session of the agent whose turn makes it, or else of the agent whose
- * scoped context the caller reached the service through, as dsh's terminal
- * controller reaches `ctx.subprocess` through `agent.ctx`. A call that is no
- * session's work, such as the file viewer's, is for none.
+ * Which session a call to a box's `ctx.fs` or `ctx.subprocess` is for: the
+ * session of the agent whose turn makes it, or else of the agent whose scoped
+ * context the caller reached the service through, as a consumer outside the
+ * turn reaches it through `agent.ctx`. A call that is no session's work is
+ * for none.
  * @module @sleepymug/dsh-tau/world/caller
  */
 

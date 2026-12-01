@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
@@ -79,56 +79,6 @@ test('a box is held started, and occupied without starting it; one the gateway s
   assert.equal(rebuilt(), 1);
 });
 
-test('waiting for a box to be started starts nothing, wakes once something starts it, and fails once the session is gone', async t => {
-  const {box, fleet} = await make(t);
-  const signal = new AbortController().signal;
-  let woke = false;
-  const waiting = box.whenStarted(signal).then(started => {
-    woke = true;
-    return started;
-  });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(woke, false);
-  assert.equal(box.isStarted(), false);
-  assert.deepEqual(fleet.calls, []);
-  await box.start();
-  assert.equal((await waiting).id, box.box);
-  assert.equal(box.isStarted(), true);
-  await fleet.box(box.box).stop();
-  const aborted = new AbortController();
-  const given = box.whenStarted(aborted.signal);
-  aborted.abort(new Error('enough'));
-  await assert.rejects(given, /enough/u);
-  const gone = box.whenStarted(signal);
-  await box.remove(async () => {});
-  await assert.rejects(gone, /no tau session/u);
-  assert.equal(await box.hold({kind: 'file', id: 'late'}), undefined);
-});
-
-test('a host file is copied into a box once, before its next use, and again after a failure', async t => {
-  const {box, fleet, work} = await make(t);
-  await writeFile(join(work, 'notes.csv'), 'a,b\n');
-  box.copyInOnce(join(work, 'notes.csv'), '/tau/attachments/notes.csv');
-  box.copyInOnce(join(work, 'notes.csv'), '/tau/attachments/notes.csv');
-  await box.hold({kind: 'file', id: 'after'});
-  assert.deepEqual(fleet.calls, ['start', 'put /tau/attachments']);
-  // Readable by all, and writable by none.
-  const copied = join(fleet.root(box.box), 'tau/attachments/notes.csv');
-  assert.equal(await readFile(copied, 'utf8'), 'a,b\n');
-  assert.equal((await stat(copied)).mode & 0o777, 0o444);
-  fleet.failing = 'put';
-  box.copyInOnce(join(work, 'notes.csv'), '/tau/attachments/other.csv');
-  await box.hold({kind: 'file', id: 'after'}).catch(() => {});
-  fleet.failing = undefined;
-  fleet.calls.length = 0;
-  box.copyInOnce(join(work, 'notes.csv'), '/tau/attachments/other.csv');
-  await box.hold({kind: 'file', id: 'again'});
-  assert.deepEqual(
-    fleet.calls.filter(call => call.startsWith('put')),
-    ['put /tau/attachments'],
-  );
-});
-
 test('an archived box is removed, and none is had until it is unarchived; then it is set up again', async t => {
   const {box, fleet, rebuilt} = await make(t);
   const first = box.box;
@@ -163,7 +113,6 @@ test('a box started and idle is stopped after the idle time, whoever started it;
   platform.advance(1);
   await settled();
   assert.deepEqual(fleet.calls, ['start', 'stop']);
-  assert.equal(box.isStarted(), false);
 
   // Started by other means, as with the `fleet` command, or by a dsh before
   // this one.
@@ -186,10 +135,10 @@ test('a box started and idle is stopped after the idle time, whoever started it;
 
 test('once its run ended, a box stops as soon as nothing occupies it; started again, it idles for the idle time', async t => {
   const {box, fleet, platform} = await make(t);
-  const held = await box.hold({kind: 'terminal', id: 'shell'});
+  const held = await box.hold({kind: 'process', id: 'sleep'});
   void box.runEnded();
   await settled();
-  assert.deepEqual(fleet.calls, ['start'], "a user's terminal keeps it");
+  assert.deepEqual(fleet.calls, ['start'], 'a process keeps it');
   held?.release();
   platform.advance(0);
   await settled();

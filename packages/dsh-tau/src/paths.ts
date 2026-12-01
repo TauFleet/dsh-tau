@@ -14,8 +14,6 @@ export interface TauPaths {
   tau: string;
   /** The registry of the runs of taus, with a folder for each. */
   runs: string;
-  /** dsh's attachment store. */
-  attachments: string;
 }
 
 /**
@@ -34,6 +32,5 @@ export function tauPaths(dshHome: unknown, plugin: string): TauPaths {
     home,
     tau,
     runs: join(tau, 'runs'),
-    attachments: join(home, 'attachments'),
   };
 }

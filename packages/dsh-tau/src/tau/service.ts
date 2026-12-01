@@ -453,8 +453,7 @@ export class TauService {
       this.log(
         `${sessionId} ended${result.ok ? '' : `, failing: ${String(result.failure)}`}`,
       );
-      // At once, unless something else uses the box, such as a user's terminal:
-      // then once it no longer does.
+      // At once, unless something still uses the box: then once nothing does.
       await this.runs.runEnded(sessionId);
     });
     // What it started and did not take the result of cannot give back anything

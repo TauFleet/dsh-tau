@@ -538,20 +538,8 @@ export class TauRuns implements TauBoxes, RunLifecycle {
     return this.runs.get(sessionId)?.box.occupy(occupant) ?? (() => {});
   }
 
-  isStarted(sessionId: string): boolean {
-    return this.runs.get(sessionId)?.box.isStarted() ?? false;
-  }
-
   async runEnded(sessionId: string): Promise<void> {
     await this.runs.get(sessionId)?.box.runEnded();
-  }
-
-  async whenStarted(sessionId: string, signal: AbortSignal): Promise<RunBox> {
-    return await this.run(sessionId).box.whenStarted(signal);
-  }
-
-  copyInOnce(sessionId: string, from: string, to: string): void {
-    this.runs.get(sessionId)?.box.copyInOnce(from, to);
   }
 
   /**

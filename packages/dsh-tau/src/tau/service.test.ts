@@ -1311,9 +1311,7 @@ test("a tau session's box is started for its files and processes once, and again
   ]);
   assert.equal(first?.id, box);
   assert.equal(second?.id, box);
-  assert.equal(service.tauRuns.isStarted(sessionId), true);
   await service.tauRuns.stop(sessionId);
-  assert.equal(service.tauRuns.isStarted(sessionId), false);
   assert.equal((await service.tauRuns.boxFor(sessionId))?.id, box);
   assert.deepEqual(boxes.calls, ['start', 'stop', 'start']);
   // Closing leaves the boxes to the gateway, which stops each once it is idle.
@@ -1450,9 +1448,9 @@ test("a run's end stops its box at once, unless something occupies it, and then 
   const boxes = new FakeFleet(work, LEFT);
   const service = make(work, () => {}, sessions, boxes);
   const {sessionId} = await startIn(service, HOST, tauDir, call, work);
-  const terminal = await service.tauRuns.hold(sessionId, {
-    kind: 'terminal',
-    id: 'shell',
+  const process = await service.tauRuns.hold(sessionId, {
+    kind: 'process',
+    id: 'sleep',
   });
   sessions.end(sessionId, completed('Done.'));
   while ((await service.status(HOST, sessionId)).state === 'running') {
@@ -1460,7 +1458,7 @@ test("a run's end stops its box at once, unless something occupies it, and then 
   }
   assert.notEqual(boxes.calls.at(-1), 'stop');
   // Not after the minute a box is idle by default, but at once.
-  terminal?.release();
+  process?.release();
   await delay(20);
   assert.equal(boxes.calls.at(-1), 'stop');
 });

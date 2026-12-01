@@ -3,68 +3,44 @@
 # profile, which dsh-tau is installed in as it is (docs/install.md). It needs
 # fleet's gateway running, `fleet serve`, whose boxes the runs of taus are in.
 # Every session the web UI makes stays as dsh has it, with its sandbox, its
-# permission presets and its agent presets; dsh-tau adds tau-backend, the tau
-# backend (docs/dsh-tau/tau/index.md), which makes each tau's session through
-# dsh's session controller, with the `tau` agent preset below, and registers
-# the tau service with the gateway, which puts the `tau` command in every
-# box; tau_run, with which any session runs a tau; and the world
-# (docs/dsh-tau/world/index.md): in place of dsh-base's `fs-sandbox`,
-# `subprocess` and `spill-local`, services that serve a tau's session from
-# its box and every other from the host, through the very modules they
-# replace. A patch's `name` only asserts an existing row's module, so
-# swapping a module means disabling its row and inserting a replacement
-# under a new id.
+# permission presets and its agent presets, and dsh's web UI shows every
+# session's files and terminal on the host, a tau's too; dsh-tau adds
+# tau-backend, the tau backend (docs/dsh-tau/tau/index.md), which makes each
+# tau's session through dsh's session controller, with the `tau` agent preset
+# below, whose tools work in the session's box, and registers the tau service
+# with the gateway, which puts the `tau` command in every box; tau_run, with
+# which any session runs a tau; and, in place of dsh-base's `spill-local`, a
+# spill store that keeps a tau's session's results in its conversation
+# (docs/dsh-tau/world/index.md). A patch's `name` only asserts an existing
+# row's module, so swapping a module means disabling its row and inserting a
+# replacement under a new id.
 
 # ═══ The runs of taus with their boxes ═══
 
 # `ctx.tauRuns`: which sessions are a tau's, and their boxes, which the
 # gateway keeps, in the registry $DSH_HOME/tau/runs/; and `ctx.fleet`,
 # the gateway's client, at the gateway's address as fleet-sdk finds it,
-# $FLEET_SOCKET or ~/.fleet/fleet.sock. It needs nothing of dsh's,
-# so the world below builds on it, and dsh's session controller on the world.
+# $FLEET_SOCKET or ~/.fleet/fleet.sock. It needs nothing of dsh's, so the
+# spill store below, and the `tau` preset's box, build on it.
 - insert:
     - id: tau-runs
       name: '@sleepymug/dsh-tau/tau/runs-plugin'
       config:
         dshHome: !!js dshHomePath()
-        # A box nothing uses, no turn, terminal, process or file call, is
-        # stopped by the gateway after this long, and started again on its
-        # next use.
+        # A box nothing uses, no turn, process or file call, is stopped by
+        # the gateway after this long, and started again on its next use.
         idleStopMs: 60000
 
-# ═══ The world: a tau's session in its box, everything else on the host ═══
-
-# dsh's sandboxed file system, which tau-world-fs mounts where only it sees it,
-# for every file that is not a box's.
-- id: fs-sandbox
-  disabled: true
-
-# dsh's local subprocess runtime, which tau-world-subprocess mounts where only
-# it sees it, for every process that is not a box's; dsh's sandboxed bash
-# confines what it runs there.
-- id: subprocess
-  disabled: true
+# ═══ Spill files: none for a tau's session ═══
 
 # dsh's local spill store, which tau-world-spill mounts where only it sees it,
 # for every session that is not a tau's.
 - id: spill-local
   disabled: true
 
-# What dsh's web UI reaches for a session, whatever its agent preset: the
-# file viewer, the sidebar terminal, the attachments its model is told of.
-# tau-world-fs puts the files of dsh's attachment store, $DSH_HOME/attachments/,
-# that a tau's session's model is told of into its box.
+# A tau's session has no spill files: they would sit on the host, where its
+# model cannot read them, so its results stay in its conversation.
 - insert:
-    - id: tau-world-fs
-      name: '@sleepymug/dsh-tau/world/fs'
-      config:
-        dshHome: !!js dshHomePath()
-
-    - id: tau-world-subprocess
-      name: '@sleepymug/dsh-tau/world/subprocess'
-
-    # A tau's session has no spill files: they would sit on the host, where
-    # its model cannot read them, so its results stay in its conversation.
     - id: tau-world-spill
       name: '@sleepymug/dsh-tau/world/spill'
 

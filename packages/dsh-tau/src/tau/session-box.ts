@@ -2,9 +2,9 @@
  * The box of one tau's session (./runs.ts), as fleet's gateway keeps it, and
  * when it runs, which is the session's to say, not the gateway's: the box's id,
  * which a box set up again changes; the session's operations on it, one after
- * another; what occupies it, each a turn, a call, a process or a terminal of
- * the session's; its state, which the gateway tells; the host files copied into
- * it; and whether it is removed while its session is archived. The box is
+ * another; what occupies it, each a turn, a call, a file call or a process of
+ * the session's; its state, which the gateway tells; and whether it is removed
+ * while its session is archived. The box is
  * started as something holds it, and stopped once it is started and nothing has
  * occupied it for the idle time, or at once after its run ended, whoever
  * started it: the session, the `fleet` command, or a dsh before this one. A box
@@ -13,8 +13,6 @@
  * @module @sleepymug/dsh-tau/tau/session-box
  */
 
-import {posix} from 'node:path';
-import {pathEntry, writeTar} from '@sleepymug/fleet-protocol/pack';
 import {Reason, reasonOf} from '@sleepymug/fleet-sdk';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
@@ -51,8 +49,6 @@ export interface SessionBoxDeps {
 export class SessionBox {
   private id: string;
   private readonly queue = new Queue();
-  /** The host files copied in, or on their way, by their place in the box. */
-  private readonly copies = new Map<string, Promise<void>>();
   /** What occupies the box now. */
   private readonly occupants = new Map<symbol, Occupant>();
   /** What cancels the stop of the idle box, while one is due. */
@@ -71,8 +67,6 @@ export class SessionBox {
   /** The box's state, as the gateway last told it; unknown until it tells. */
   private state: BoxState | 'removed' | undefined;
   private unwatch: (() => void) | undefined;
-  /** What waits for the box to be started, to wake as it is. */
-  private readonly waiters = new Set<() => void>();
 
   constructor(private readonly deps: SessionBoxDeps) {
     this.id = deps.box;
@@ -94,7 +88,6 @@ export class SessionBox {
       // Once stopped, by whoever, it is used afresh, and idles for the idle
       // time.
       if (state === 'stopped') this.ended = false;
-      if (state === 'started' || state === 'removed') this.wake();
       this.settle();
     });
   }
@@ -146,63 +139,8 @@ export class SessionBox {
     };
   }
 
-  /** Whether the box is started, as the gateway last told it. */
-  isStarted(): boolean {
-    this.follow();
-    return this.state === 'started';
-  }
-
   isArchived(): boolean {
     return this.archived;
-  }
-
-  /**
-   * The box once it is started, now or whenever something next starts it; it
-   * fails once the session is gone, or the signal aborts.
-   */
-  async whenStarted(signal: AbortSignal): Promise<RunBox> {
-    this.follow();
-    for (;;) {
-      signal.throwIfAborted();
-      if (this.gone) throw this.unknown();
-      if (this.state === 'started') return runBox(this.deps.fleet.box(this.id));
-      const woken = Promise.withResolvers<void>();
-      const wake = (): void => {
-        woken.resolve();
-      };
-      this.waiters.add(wake);
-      signal.addEventListener('abort', wake, {once: true});
-      try {
-        await woken.promise;
-      } finally {
-        this.waiters.delete(wake);
-        signal.removeEventListener('abort', wake);
-      }
-    }
-  }
-
-  /**
-   * Copy a host file into the box, at `to`, readable by all and writable by
-   * none, once: asked again for the same place, it does nothing, unless the
-   * copy failed, which it logs. It answers at once, and copies in turn with
-   * the box's other operations.
-   */
-  copyInOnce(from: string, to: string): void {
-    if (this.gone || this.copies.has(to)) return;
-    const copying = this.exclusive(async running => {
-      if (this.gone) return;
-      const box = await running();
-      const entry = await pathEntry(from, posix.basename(to));
-      if (entry?.type !== 'file') throw new Error(`${from} is not a file`);
-      await box.put(writeTar([{...entry, mode: 0o444}]), posix.dirname(to));
-    });
-    this.copies.set(to, copying);
-    copying.catch((error: unknown) => {
-      if (this.copies.get(to) === copying) this.copies.delete(to);
-      this.deps.platform.log(
-        `could not copy ${from} into the box of ${this.deps.sessionId}: ${messageOf(error)}`,
-      );
-    });
   }
 
   /** Start the box, set up again if it is gone. */
@@ -243,7 +181,6 @@ export class SessionBox {
           `removed the box ${this.id} of ${this.deps.sessionId}, which is archived`,
         );
       }
-      this.copies.clear();
     });
   }
 
@@ -253,8 +190,8 @@ export class SessionBox {
 
   /**
    * Remove the box, running or not, then `forget` the session, in one of
-   * its operations; the box is gone after, and what waits for it wakes. A
-   * box removed by other means is let be.
+   * its operations; the box is gone after. A box removed by other means is
+   * let be.
    */
   async remove(forget: () => Promise<void>): Promise<void> {
     await this.exclusive(async () => {
@@ -262,12 +199,10 @@ export class SessionBox {
       await removed(this.deps.fleet.box(this.id));
       await forget();
       this.gone = true;
-      this.copies.clear();
       this.archived = false;
       this.disarm();
       this.unwatch?.();
       this.unwatch = undefined;
-      this.wake();
     });
   }
 
@@ -301,7 +236,6 @@ export class SessionBox {
       const reason = reasonOf(error);
       if (reason !== Reason.BOX_GONE && reason !== Reason.NO_BOX) throw error;
     }
-    this.copies.clear();
     this.id = await this.deps.rebuild();
     this.restartFollowing();
     return this.deps.fleet.box(this.id);
@@ -387,13 +321,6 @@ export class SessionBox {
     this.unwatch = undefined;
     this.state = undefined;
     this.follow();
-  }
-
-  /** Wake what waits for the box to be started, or for the session to go. */
-  private wake(): void {
-    for (const resolve of this.waiters) {
-      resolve();
-    }
   }
 
   private unknown(): Error {

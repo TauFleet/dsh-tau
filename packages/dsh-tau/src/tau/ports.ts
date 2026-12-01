@@ -79,13 +79,12 @@ export interface RunBox {
 export interface Occupant {
   /**
    * `turn`: the session's agent is running.
-   * `terminal`: a user's shell, until it ends.
    * `process`: a process in the box, until it exits.
    * `call`: a request to the box's helper for a caller, while it runs.
    * `file`: a file call served from the box, while it runs.
    */
-  kind: 'turn' | 'terminal' | 'process' | 'call' | 'file';
-  /** The agent's, terminal's, process's or call's own id. */
+  kind: 'turn' | 'process' | 'call' | 'file';
+  /** The agent's, process's or call's own id. */
   id: string;
 }
 
@@ -162,20 +161,6 @@ export interface TauBoxes {
    * for the box.
    */
   occupy(sessionId: string, occupant: Occupant): () => void;
-  /** Whether a session's box is started here, and not stopping. */
-  isStarted(sessionId: string): boolean;
-  /**
-   * A session's box once it is started, now or whenever something next
-   * starts it; this starts nothing. It fails once the session is gone, or
-   * the signal aborts.
-   */
-  whenStarted(sessionId: string, signal: AbortSignal): Promise<RunBox>;
-  /**
-   * Copy a host file into the box of a tau's session, at `to`, readable by
-   * all and writable by none, once, before the box's next use; a session
-   * that is not a tau's is ignored.
-   */
-  copyInOnce(sessionId: string, from: string, to: string): void;
 }
 
 /** The runs, as the tau backend starts, watches, finishes and releases them. */

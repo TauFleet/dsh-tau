@@ -187,16 +187,9 @@ their boxes:
   and set up again from the run's call if it is gone; it fails while the
   session is archived;
 - `hold(sessionId, occupant)`, the same, occupied by `occupant`, a turn, a
-  terminal, a process, a call or a file call, until its release, so the
-  box is not stopped for being idle while it is in use; `occupy` occupies
-  it without asking for it to start, as a running agent does;
-- `isStarted(sessionId)` and `whenStarted(sessionId, signal)`, whether the
-  box is started, as the gateway last said, and the box once something
-  starts it, which starts nothing, for a watch;
-- `copyInOnce(sessionId, from, to)`, at once, a host file copied into the
-  box of a tau's session before its next use, for dsh's attachments: a tar
-  archive of the one file, mode 0444, readable by all and writable by none,
-  put in the box with `Box.Put`.
+  process, a call or a file call, until its release, so the box is not
+  stopped for being idle while it is in use; `occupy` occupies it without
+  asking for it to start, as a running agent does.
 
 ## Design
 
@@ -437,15 +430,15 @@ their boxes:
   none of its own accord (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md). A session's box runs while
   anything occupies it: its agent while it runs (`tau-backend` follows
   `agent/status` and `agent/disposed`, and occupies the box without
-  starting it), and the world's file calls, processes and terminals, each
-  through `hold` from before it asks for the box until nothing of it can
+  starting it), and the world's file calls and processes, each through
+  `hold` from before it asks for the box until nothing of it can
   reach the box. A box that is started, as the gateway's watch tells it,
   and that nothing occupies, is stopped after the idle time, unless
   something occupies it again meanwhile; its next use starts it again. So
   is one started by other means, as with `fleet box sh`, or left running by
   a dsh before this one, which the runs follow from when they load. A
   run's end has its box stopped at once, unless something occupies it,
-  such as a user's terminal, and then as soon as nothing does; the runs
+  and then as soon as nothing does; the runs
   loaded, a run that ended has the same. `boxFor` occupies for no longer
   than it asks, so a box it starts for no one stops once it is idle. As
   dsh exits, the runs stop every box that is started, since nothing of
@@ -597,8 +590,8 @@ their boxes:
   box, where its `replace` files are, as the layout gave it. dsh runs
   a session's work in its workspace's folder, the project, a host path the
   box does not have; the runs' `boxPath` puts that folder, and any path in
-  it, in the working directory instead, for every process, terminal and file call the
-  world serves from the box.
+  it, in the working directory instead, for every process and file call
+  the world serves from the box.
 - **A box gone** when the session is deleted still lets the session be
   forgotten.
 - **The calls**, however they come, through the gateway or in this
@@ -621,15 +614,15 @@ their boxes:
   turns (`dsh/turns.ts`) through dsh's events. Each imports only dsh's
   types; the plugin's config gives it the dsh home, as `dshHomePath()` in
   the patch.
-- **Two plugins, in the order they need each other.** dsh's session
-  controller needs `ctx.fs`, the world's, which needs the runs. So the runs
-  are a plugin of their own, which needs only the gateway, and the tau
-  backend, which needs the session controller, comes last:
+- **Two plugins, in the order they need each other.** The spill store
+  and the `tau` preset's box world need the runs, and the tau backend needs
+  them and dsh's session controller too. So the runs are a plugin of their
+  own, which needs only the gateway, and the tau backend comes last:
 
   ```
-  gateway  ←  tau-runs  ←  tau-world-fs, tau-world-subprocess  ←  session controller
-                  ↑                                                        ↑
-                  └────────────────────  tau-backend  ─────────────────────┘
+  gateway  ←  tau-runs  ←  tau-world-spill, the tau preset's box-fs and box-subprocess
+                  ↑
+             tau-backend  →  session controller
   ```
 
 ## Not yet
@@ -658,10 +651,9 @@ their boxes:
 - The `tau` preset is in the web UI's list of presets, and its settings'
   default, since dsh has no hidden preset; a session given it fails each
   step.
-- dsh-tau depends on dsh-base's row ids, `fs-sandbox`, `subprocess` and
-  `spill-local`, whose modules its world mounts in their place; a profile
-  that provides one of their services under another row has two providers
-  of it.
+- dsh-tau depends on dsh-base's row id `spill-local`, whose module its
+  spill store mounts in its place; a profile that provides `spillStore`
+  under another row has two providers of it.
 
 ## Built on
 
