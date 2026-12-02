@@ -27,9 +27,16 @@ terminal of the host's (https://github.com/TauFleet/fleet/blob/main/docs/fleet/i
   `terminal` occupant, so the box is not stopped for being idle while the
   shell is open (docs/dsh-tau/tau/index.md).
 - **A shell lasts** until its program exits, it is closed, its box is lost,
-  as when its session is archived or released, which ends the call, or
-  dsh-tau unloads, which hangs every shell up. Nothing else ends it, so a
-  shell whose tab no browser shows keeps its box running.
+  as when its session is archived, or a run not ended is released, which
+  ends the call, or dsh-tau unloads, which hangs every shell up. Nothing
+  else ends it, so a shell whose tab no browser shows keeps its box
+  running.
+- **A finished run's box:** a run that ended keeps its session and box for
+  its archive grace (docs/dsh-tau/tau/index.md), released or not, so a box
+  terminal opened in its session meanwhile looks into the box as the run
+  left it. The reaper leaves the session while the shell is open, and its
+  grace starts again as the shell ends; a shell no tab closes keeps the
+  session from being reaped until dsh-tau unloads.
 - **The routes** (`routes.ts`) are exact fetch routes of dsh's web
   connection, below `/api/tau/shell/`, which dsh's connection lets only the
   owner reach, as dsh's own terminal, and answers anyone else 403:

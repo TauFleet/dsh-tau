@@ -203,6 +203,15 @@ export interface RunLifecycle {
   result(sessionId: string): Promise<AsyncIterable<Uint8Array>>;
   /** Record that a session's run's result was first given back. */
   finished(sessionId: string): Promise<void>;
+  /** Record that a session's run was released by its caller. */
+  released(sessionId: string): Promise<void>;
+  /**
+   * Record that a session was archived, unless it was before: it is reaped
+   * no more.
+   */
+  archivedOnce(sessionId: string): Promise<void>;
+  /** Whether anything occupies a session's box now. */
+  isOccupied(sessionId: string): boolean;
   /**
    * A session's run ended: stop its box as soon as nothing occupies it,
    * settling once it is stopped, if nothing does now.

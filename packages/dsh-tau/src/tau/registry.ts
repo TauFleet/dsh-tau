@@ -21,6 +21,7 @@ import {
 import {basename, join} from 'node:path';
 import type {Envelope} from '@sleepymug/tau/core';
 import type {Outcome} from '@sleepymug/tau/core';
+import {KeyedQueue} from '../util/queue.ts';
 import {FOLDERS} from './layout.ts';
 
 /**
@@ -93,6 +94,22 @@ export interface Entry {
   /** When the run's result was first given back. */
   finishedAt?: string;
   /**
+   * When its caller released the run, which no caller reaches after; the
+   * entry stays, the session unarchived, until the reaper archives the
+   * session, and forgets it (../tau/reaper.ts).
+   */
+  releasedAt?: string;
+  /**
+   * When the session was first seen archived, by a person or the reaper; kept
+   * when it is unarchived, so that the reaper leaves it be from then on.
+   */
+  archivedAt?: string;
+  /**
+   * When the box was last left by what used it after the run ended, such as
+   * a box terminal, which starts the archive grace again.
+   */
+  usedAt?: string;
+  /**
    * When the box was last set up again from the call, its box having gone,
    * which the agent is told of once (./reset.ts).
    */
@@ -121,11 +138,18 @@ export interface Entry {
 
 /** The sessions' entries, one JSON file each in a folder. */
 export class Registry {
+  /** Each session's writes, one after another. */
+  private readonly writes = new KeyedQueue<string>();
+
   /** @param dir - the folder of the entries, made when the first is written. */
   constructor(private readonly dir: string) {}
 
   /** Write a session's entry, whole or not at all. */
   async put(entry: Entry): Promise<void> {
+    await this.writes.run(entry.sessionId, () => this.write(entry));
+  }
+
+  private async write(entry: Entry): Promise<void> {
     await mkdir(this.dir, {recursive: true, mode: 0o700});
     const file = this.file(entry.sessionId);
     await writeFile(`${file}.tmp`, `${JSON.stringify(entry, null, 2)}\n`, {
@@ -135,16 +159,25 @@ export class Registry {
   }
 
   /**
-   * Change a session's entry as `change` says, written whole; a session without
-   * one fails.
+   * Change a session's entry as `change` says, or as it says of the entry,
+   * written whole, after the session's other writes; a session without one
+   * fails.
    */
   async update(
     sessionId: string,
-    change: Partial<Omit<Entry, 'sessionId'>>,
+    change:
+      | Partial<Omit<Entry, 'sessionId'>>
+      | ((entry: Entry) => Partial<Omit<Entry, 'sessionId'>>),
   ): Promise<Entry> {
-    const entry = {...(await this.get(sessionId)), ...change};
-    await this.put(entry);
-    return entry;
+    return await this.writes.run(sessionId, async () => {
+      const current = await this.get(sessionId);
+      const entry = {
+        ...current,
+        ...(typeof change === 'function' ? change(current) : change),
+      };
+      await this.write(entry);
+      return entry;
+    });
   }
 
   /** A session's entry; a session without one fails. */
@@ -223,8 +256,10 @@ export class Registry {
    * forgotten already.
    */
   async delete(sessionId: string): Promise<void> {
-    await rm(this.file(sessionId), {force: true});
-    await rm(this.files(sessionId).folder, {recursive: true, force: true});
+    await this.writes.run(sessionId, async () => {
+      await rm(this.file(sessionId), {force: true});
+      await rm(this.files(sessionId).folder, {recursive: true, force: true});
+    });
   }
 
   /** The folder of a session's own, beside its entry, and what it keeps. */

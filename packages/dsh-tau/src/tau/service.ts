@@ -86,11 +86,19 @@ export interface Sessions {
   history(sessionId: string, signal: AbortSignal): Promise<unknown[]>;
 }
 
+/**
+ * How long an ended run's session stays unarchived, from the run's end or
+ * the last use of its box, whichever is later, by default.
+ */
+export const ARCHIVE_GRACE_MS: number = 20 * 60_000;
+
 /** What the service is built on. */
 export interface TauServiceDeps {
   runs: RunLifecycle;
   sessions: Sessions;
   platform: Platform;
+  /** The archive grace; {@link ARCHIVE_GRACE_MS} by default. */
+  archiveGraceMs?: number;
 }
 
 /** The tau backend, which serves the runs to tau's rpc adaptor. */
@@ -115,8 +123,10 @@ export class TauService {
   private readonly runs: RunLifecycle;
   private readonly sessions: Sessions;
   private readonly log: (message: string) => void;
+  private readonly archiveGraceMs: number;
 
-  constructor({runs, sessions, platform}: TauServiceDeps) {
+  constructor({runs, sessions, platform, archiveGraceMs}: TauServiceDeps) {
+    this.archiveGraceMs = archiveGraceMs ?? ARCHIVE_GRACE_MS;
     this.runs = runs;
     this.sessions = sessions;
     this.log = platform.log;
@@ -210,7 +220,7 @@ export class TauService {
    */
   async list(caller: Caller): Promise<RunStatus[]> {
     return (await this.runs.list())
-      .filter(entry => reaches(caller, entry))
+      .filter(entry => visible(caller, entry))
       .map(listed);
   }
 
@@ -272,20 +282,80 @@ export class TauService {
   }
 
   /**
-   * Release a run: stop its init, if it runs, archive its session, which
-   * stops its turn, remove its box, running or not, and forget the run; and
-   * so with the runs it started, first.
+   * Release a run, and the runs it started, first: no caller reaches it
+   * after. A run that ended keeps its session, unarchived, and its box, for
+   * a person to look into, until the reaper archives the session after its
+   * archive grace, and forgets the run ({@link reap}). One that has not ended
+   * is stopped: its init, if it runs, and its turn, as its session is
+   * archived; its box is removed, running or not, and the run forgotten.
    */
   async release(caller: Caller, sessionId: string): Promise<void> {
-    await this.reach(caller, sessionId);
+    // As it is now: stopping its init ends it, as released.
+    const {ended} = await this.reach(caller, sessionId);
     this.inits.get(sessionId)?.abort();
     await this.releaseChildren(sessionId, () => true);
     await this.serial(sessionId, async () => {
       const entry = await this.runs.entry(sessionId);
+      if (ended !== undefined) {
+        await this.runs.released(sessionId);
+        this.log(
+          `released ${sessionId}, whose session the reaper archives after its archive grace`,
+        );
+        return;
+      }
       await this.sessions.archive(sessionId);
       await this.runs.remove(sessionId);
       this.log(`released ${sessionId}, and removed its box ${entry.box}`);
     });
+  }
+
+  /**
+   * Reap the sessions of the runs due: archive the session of each run that
+   * ended, whose box nothing occupies, which was never archived, by a person
+   * or the reaper, and whose archive grace has passed since the run ended,
+   * or its box was last used, whichever is later. Archiving it removes its
+   * box (see {@link followArchive}); a run its caller released is forgotten
+   * too, and one not yet released keeps its entry and result.
+   * @param now - the reaper's time.
+   */
+  async reap(now: Date): Promise<void> {
+    if (this.closing.signal.aborted) return;
+    for (const {sessionId} of await this.runs.list()) {
+      await this.serial(sessionId, async () => {
+        const entry = await this.runs.entry(sessionId).catch(() => undefined);
+        if (entry === undefined || !this.due(entry, now)) return;
+        await this.runs.archivedOnce(sessionId);
+        await this.sessions.archive(sessionId);
+        if (entry.releasedAt === undefined) {
+          this.log(`reaped ${sessionId}: archived its session`);
+          return;
+        }
+        await this.runs.remove(sessionId);
+        this.log(
+          `reaped ${sessionId}: archived its session, removed its box ${entry.box}, and forgot the run`,
+        );
+      }).catch((error: unknown) => {
+        this.log(`could not reap ${sessionId}: ${messageOf(error)}`);
+      });
+    }
+  }
+
+  /** Whether a run's session is due to be reaped at `now`. */
+  private due(entry: Entry, now: Date): boolean {
+    if (entry.ended === undefined || entry.archivedAt !== undefined) {
+      return false;
+    }
+    if (
+      this.archivedSessions.has(entry.sessionId) ||
+      this.runs.isOccupied(entry.sessionId)
+    ) {
+      return false;
+    }
+    const since = Math.max(
+      Date.parse(entry.ended.at),
+      entry.usedAt === undefined ? 0 : Date.parse(entry.usedAt),
+    );
+    return now.getTime() - since >= this.archiveGraceMs;
   }
 
   /**
@@ -299,7 +369,7 @@ export class TauService {
     } catch {
       throw noRun(sessionId);
     }
-    if (!reaches(caller, entry)) throw noRun(sessionId);
+    if (!visible(caller, entry)) throw noRun(sessionId);
     return entry;
   }
 
@@ -312,6 +382,7 @@ export class TauService {
       entry =>
         entry.caller?.kind === 'session' &&
         entry.caller.sessionId === parent &&
+        entry.releasedAt === undefined &&
         which(entry),
     );
     for (const child of children) {
@@ -356,13 +427,22 @@ export class TauService {
           this.runs.unarchive(sessionId);
           return;
         }
-        if (this.runs.isArchived(sessionId)) return;
         try {
+          if (archived.has(sessionId) && entry.archivedAt === undefined) {
+            // Archived once, by a person or the reaper: reaped no more.
+            await this.runs.archivedOnce(sessionId);
+          }
+          if (this.runs.isArchived(sessionId)) return;
           // Its box packs its result as it ends.
           if (entry.ended === undefined) await this.watch(sessionId);
-          if (this.archivedSessions === archived) {
-            await this.runs.archive(sessionId);
-          }
+          await this.serial(sessionId, async () => {
+            if (
+              this.archivedSessions === archived &&
+              this.runs.isTau(sessionId)
+            ) {
+              await this.runs.archive(sessionId);
+            }
+          });
         } catch (error) {
           this.log(
             `could not remove the box of ${sessionId}, which is archived: ${messageOf(error)}`,
@@ -556,6 +636,14 @@ function listed(entry: Entry): RunStatus {
  * Whether a caller reaches a run: the host every run, a session those it
  * started.
  */
+/**
+ * Whether a caller reaches a run, which it does as long as the run is not
+ * released.
+ */
+function visible(caller: Caller, entry: Entry): boolean {
+  return entry.releasedAt === undefined && reaches(caller, entry);
+}
+
 function reaches(caller: Caller, entry: Entry): boolean {
   return (
     caller.kind === 'host' ||

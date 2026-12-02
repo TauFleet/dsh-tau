@@ -45,6 +45,7 @@ import {BOX_ENV, TauRuns} from './runs.ts';
 import {FakeFleet} from './fake-fleet.test.util.ts';
 import {fleetOf} from './fleet.ts';
 import {
+  ARCHIVE_GRACE_MS,
   TauService,
   TRACE_FORMAT,
   type RunStatus,
@@ -53,6 +54,8 @@ import {
 import {tauService} from './tau-service.ts';
 import {PRIMERS, textOf} from '../tools/primers.ts';
 
+/** A time past every run's archive grace. */
+const LATER = new Date(8.64e15);
 const run = promisify(execFile);
 
 const PROMPT =
@@ -1696,6 +1699,8 @@ test(
       );
     } finally {
       await service.release(HOST, sessionId);
+      // The reaper archives the released run's session, removing its box.
+      await service.reap(LATER);
     }
     await assert.rejects(
       run('docker', ['container', 'inspect', box]),
@@ -1768,6 +1773,8 @@ test(
       await service.release(HOST, child);
     } finally {
       await service.release(HOST, sessionId);
+      // The reaper archives the released run's session, removing its box.
+      await service.reap(LATER);
     }
     await assert.rejects(
       run('docker', ['container', 'inspect', box]),
@@ -1775,3 +1782,112 @@ test(
     );
   },
 );
+
+/** A time `ms` after `at`, an ISO time. */
+function after(at: string, ms: number): Date {
+  return new Date(Date.parse(at) + ms);
+}
+
+test('releasing a run that ended hides it from its callers, and keeps its session and box until the reaper archives the session, after its archive grace, and forgets the run', async t => {
+  const {work, tauDir, call} = await fixture(t);
+  const sessions = new FakeSessions();
+  const boxes = new FakeFleet(work, LEFT);
+  const service = make(work, () => {}, sessions, boxes);
+  const {sessionId} = await startIn(service, HOST, tauDir, call, work);
+  sessions.end(sessionId, completed('Done.'));
+  await finish(service, HOST, sessionId);
+  await service.release(HOST, sessionId);
+  await assert.rejects(service.status(HOST, sessionId), /no tau session/u);
+  assert.deepEqual(await service.list(HOST), []);
+  assert.ok(service.tauRuns.isTau(sessionId));
+  assert.ok(!sessions.calls.some(made => made.startsWith('archive')));
+
+  const {ended} = await service.tauRuns.entry(sessionId);
+  assert.ok(ended !== undefined);
+  await service.reap(after(ended.at, ARCHIVE_GRACE_MS - 1));
+  assert.ok(service.tauRuns.isTau(sessionId));
+  await service.reap(after(ended.at, ARCHIVE_GRACE_MS));
+  assert.equal(sessions.calls.at(-1), `archive ${sessionId}`);
+  assert.equal(boxes.calls.at(-1), 'remove');
+  assert.ok(!service.tauRuns.isTau(sessionId));
+  await service.close();
+});
+
+test("the reaper leaves a session whose box something occupies, and its archive grace starts again from the box's last use", async t => {
+  const {work, tauDir, call} = await fixture(t);
+  const sessions = new FakeSessions();
+  const service = make(work, () => {}, sessions);
+  const {sessionId} = await startIn(service, HOST, tauDir, call, work);
+  sessions.end(sessionId, completed('Done.'));
+  await finish(service, HOST, sessionId);
+  const held = await service.tauRuns.hold(sessionId, {
+    kind: 'terminal',
+    id: 'shell',
+  });
+  await service.reap(LATER);
+  assert.ok(!sessions.calls.some(made => made.startsWith('archive')));
+
+  held?.release();
+  let usedAt: string | undefined;
+  while (usedAt === undefined) {
+    await new Promise(resolve => setImmediate(resolve));
+    ({usedAt} = await service.tauRuns.entry(sessionId));
+  }
+  await service.reap(after(usedAt, ARCHIVE_GRACE_MS - 1));
+  assert.ok(!sessions.calls.some(made => made.startsWith('archive')));
+  await service.reap(after(usedAt, ARCHIVE_GRACE_MS));
+  assert.equal(sessions.calls.at(-1), `archive ${sessionId}`);
+  await service.close();
+});
+
+test('the reaper archives the session of a run not yet released, which keeps its entry and its result', async t => {
+  const {work, tauDir, call} = await fixture(t);
+  const sessions = new FakeSessions();
+  const service = make(work, () => {}, sessions);
+  const {sessionId} = await startIn(service, HOST, tauDir, call, work);
+  sessions.end(sessionId, completed('Done.'));
+  await service.untilEnded(HOST, sessionId, new AbortController().signal);
+  await service.reap(LATER);
+  assert.equal(sessions.calls.at(-1), `archive ${sessionId}`);
+  assert.ok((await service.tauRuns.entry(sessionId)).archivedAt !== undefined);
+  const result = await finish(service, HOST, sessionId);
+  assert.equal(result.ok, true);
+  await service.close();
+});
+
+test('a session archived once, then unarchived, is reaped no more', async t => {
+  const {work, tauDir, call} = await fixture(t);
+  const sessions = new FakeSessions();
+  const service = make(work, () => {}, sessions);
+  const {sessionId} = await startIn(service, HOST, tauDir, call, work);
+  sessions.end(sessionId, completed('Done.'));
+  await finish(service, HOST, sessionId);
+  await service.followArchive(new Set([sessionId]));
+  await service.followArchive(new Set());
+  await service.release(HOST, sessionId);
+  await service.reap(LATER);
+  assert.ok(!sessions.calls.some(made => made.startsWith('archive')));
+  assert.ok(service.tauRuns.isTau(sessionId));
+  await service.close();
+});
+
+test('a service started later reaps the runs released before, from what their entries keep', async t => {
+  const {work, tauDir, call} = await fixture(t);
+  const boxes = new FakeFleet(work, LEFT);
+  const before = new FakeSessions();
+  const first = make(work, () => {}, before, boxes);
+  const {sessionId} = await startIn(first, HOST, tauDir, call, work);
+  before.end(sessionId, completed('Done.'));
+  await finish(first, HOST, sessionId);
+  await first.release(HOST, sessionId);
+  await first.close();
+
+  const sessions = new FakeSessions();
+  const later = make(work, () => {}, sessions, boxes);
+  await later.tauRuns.load();
+  await later.load();
+  await later.reap(LATER);
+  assert.deepEqual(sessions.calls, [`archive ${sessionId}`]);
+  assert.ok(!later.tauRuns.isTau(sessionId));
+  await later.close();
+});

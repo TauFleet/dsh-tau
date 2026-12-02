@@ -8,7 +8,9 @@
  * run the box is, and the host's `tau` command, as a client of the gateway;
  * and has it follow which sessions dsh archives, whose runs have no box
  * (../dsh/archive.ts), and a tau's session's agent occupy its box while it
- * runs (../dsh/turns.ts). Its config names the dsh home. It provides the
+ * runs (../dsh/turns.ts); and runs the reaper (./reaper.ts), which archives
+ * the session of a run that ended once its archive grace has passed. Its
+ * config names the dsh home, and the archive grace. It provides the
  * backend as `ctx.tauBackend`, for `tau_run` (../tools/tau.ts), with which
  * another session submits runs.
  * @module @sleepymug/dsh-tau/tau/plugin
@@ -22,6 +24,7 @@ import {tauPaths} from '../paths.ts';
 import {systemPlatform} from '../platform.ts';
 import type {} from '../services.ts';
 import {messageOf} from '../util/error.ts';
+import {Reaper} from './reaper.ts';
 import {TauService} from './service.ts';
 import {tauService} from './tau-service.ts';
 
@@ -43,17 +46,36 @@ export const PRESET = 'tau';
 export interface Config {
   /** The dsh home, absolute. */
   dshHome: string;
+  /**
+   * How long an ended run's session stays unarchived, from the run's end or
+   * the last use of its box, whichever is later, before the reaper archives
+   * it, in milliseconds; 20 minutes by default.
+   */
+  archiveGraceMs?: number;
 }
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
   tauPaths(config?.dshHome, name);
+  const {archiveGraceMs} = config;
+  if (
+    archiveGraceMs !== undefined &&
+    (typeof archiveGraceMs !== 'number' ||
+      !Number.isFinite(archiveGraceMs) ||
+      archiveGraceMs < 0)
+  ) {
+    throw new Error(
+      `${name}: archiveGraceMs, if given, is a number of milliseconds, 0 or more`,
+    );
+  }
   const platform = systemPlatform();
   const runs = ctx.tauRuns;
   const service = new TauService({
     runs,
     sessions: dshSessions(ctx, {preset: PRESET, log: platform.log}),
     platform,
+    ...(archiveGraceMs === undefined ? {} : {archiveGraceMs}),
   });
+  const reaper = new Reaper({reap: now => service.reap(now), platform});
   // The service first, whose package every run's box is made with; a backend
   // whose service another serves watches no runs.
   const registration = await ctx.fleet.serve(
@@ -64,6 +86,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   );
   const close = async (): Promise<void> => {
     registration.close();
+    await reaper.stop();
     await service.close();
   };
   try {
@@ -78,6 +101,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       });
     });
     followTurns(ctx, runs);
+    reaper.start();
   } catch (error) {
     // Unloaded while it started, so nothing else would close the service.
     await close();

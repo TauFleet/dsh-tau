@@ -76,7 +76,14 @@
     # a box's `tau` command calls through the box's services socket, as the
     # box's run's, and the host's `tau --adaptor fleet` at the gateway's
     # address, as the host's; each run's session is made through dsh's session
-    # controller.
+    # controller. A run that ended keeps its session unarchived, and its box,
+    # for its archive grace, from its end or its box's last use, whichever is
+    # later, so a person can look into it, as with the box terminal; then the
+    # reaper archives the session, which removes its box. `archiveGraceMs`
+    # sets it, 20 minutes unset; a profile sets it with a row of its own,
+    # whose config replaces this one's whole, such as
+    #   - id: tau-backend
+    #     config: { dshHome: !!js dshHomePath(), archiveGraceMs: 3600000 }
     - id: tau-backend
       name: '@sleepymug/dsh-tau/tau/plugin'
       config:

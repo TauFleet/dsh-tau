@@ -333,8 +333,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
         files.call,
         this.scratch(sessionId),
       );
-      await this.registry.put({
-        ...entry,
+      await this.registry.update(sessionId, {
         box: id,
         files: placed(accepted, setup),
         cwd: setup.cwd,
@@ -509,6 +508,39 @@ export class TauRuns implements TauBoxes, RunLifecycle {
     return this.runs.has(sessionId);
   }
 
+  isOccupied(sessionId: string): boolean {
+    return this.runs.get(sessionId)?.box.isOccupied() ?? false;
+  }
+
+  async released(sessionId: string): Promise<void> {
+    await this.registry.update(sessionId, {
+      releasedAt: this.platform.now().toISOString(),
+    });
+  }
+
+  async archivedOnce(sessionId: string): Promise<void> {
+    await this.registry.update(sessionId, entry =>
+      entry.archivedAt === undefined
+        ? {archivedAt: this.platform.now().toISOString()}
+        : {},
+    );
+  }
+
+  /**
+   * The last of what used a session's box left it: for a run that ended, the
+   * archive grace starts again from now.
+   */
+  private used(sessionId: string): void {
+    const at = this.platform.now().toISOString();
+    this.registry
+      .update(sessionId, entry =>
+        entry.ended === undefined ? {} : {usedAt: at},
+      )
+      .catch(() => {
+        // Forgotten meanwhile: nothing to start again.
+      });
+  }
+
   /**
    * dsh runs a tau's session's work in its project, the caller's folder,
    * which is the working directory the box's runtime reported, in the box.
@@ -629,6 +661,9 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       platform: this.platform,
       idleStopMs: this.idleStopMs,
       rebuild: () => this.rebuild(sessionId),
+      vacated: () => {
+        this.used(sessionId);
+      },
     });
     kept.follow();
     return kept;

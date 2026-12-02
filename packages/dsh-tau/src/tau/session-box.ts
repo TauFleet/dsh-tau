@@ -43,6 +43,8 @@ export interface SessionBoxDeps {
    * and give back the new one's id, started; the entry records it.
    */
   rebuild: () => Promise<string>;
+  /** Told each time the last of what occupies the box leaves it. */
+  vacated?: () => void;
 }
 
 /** A tau's session's box, and when it runs. */
@@ -135,8 +137,15 @@ export class SessionBox {
     this.occupants.set(token, occupant);
     this.settle();
     return () => {
-      if (this.occupants.delete(token)) this.settle();
+      if (!this.occupants.delete(token)) return;
+      this.settle();
+      if (this.occupants.size === 0) this.deps.vacated?.();
     };
+  }
+
+  /** Whether anything occupies the box now. */
+  isOccupied(): boolean {
+    return this.occupants.size > 0;
   }
 
   isArchived(): boolean {

@@ -82,10 +82,13 @@ to load `tau` before running one and `tau-dev` before making one:
   service says the run ended, before it finishes it and writes anything,
   since the sandbox, or a link, may have changed meanwhile. It asks for no wider access, as dsh's tools may; what it
   reads, the tau and the `in` files, every mode reads.
-- **It waits for the run, and releases it,** so nothing outlives the call:
-  once the run is finished, or the call cancelled, or refused as it ends,
-  the run is released, its session archived and its box removed, and a
-  cancelled run gives back nothing. Several calls in
+- **It waits for the run, and releases it,** so no caller reaches it after
+  the call: once the run is finished, or the call cancelled, or refused as
+  it ends, the run is released. A run that finished keeps its session,
+  unarchived, and its box for its archive grace, for a person to look
+  into, until the reaper archives the session and removes the box; a
+  cancelled run is stopped, its session archived and its box removed at
+  once, and gives back nothing (docs/dsh-tau/tau/index.md). Several calls in
   one turn run at once (`isConcurrencySafe`): each run has a box of its
   own, and what each gives back goes where the model said.
 - **A tau's session does not have it:** it runs taus with the `tau`

@@ -24,7 +24,10 @@ function settled(): Promise<void> {
  * A session's box on the fake gateway, followed; set up again, its box gone, by
  * making another.
  */
-async function make(t: {after(fn: () => Promise<void>): void}): Promise<{
+async function make(
+  t: {after(fn: () => Promise<void>): void},
+  vacated?: () => void,
+): Promise<{
   box: SessionBox;
   fleet: FakeFleet;
   platform: ManualPlatform;
@@ -43,6 +46,7 @@ async function make(t: {after(fn: () => Promise<void>): void}): Promise<{
     fleet,
     platform,
     idleStopMs: IDLE,
+    ...(vacated === undefined ? {} : {vacated}),
     rebuild: async () => {
       rebuilds += 1;
       const made = await fleet.create(SPEC);
@@ -165,4 +169,20 @@ test('closing stops a box that is started, and nothing after', async t => {
     ['start', 'stop', 'start'],
     'no longer followed, it is let be',
   );
+});
+
+test('the box says each time the last of what occupies it leaves', async t => {
+  let vacated = 0;
+  const {box} = await make(t, () => {
+    vacated++;
+  });
+  const first = await box.hold({kind: 'terminal', id: 'shell'});
+  const second = box.occupy({kind: 'turn', id: 'agent'});
+  assert.ok(box.isOccupied());
+  first?.release();
+  assert.equal(vacated, 0);
+  second();
+  second();
+  assert.equal(vacated, 1);
+  assert.ok(!box.isOccupied());
 });

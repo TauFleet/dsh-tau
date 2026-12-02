@@ -101,7 +101,7 @@ Four dsh plugins, which dsh-tau's `cordis.patch.yml` mounts:
 | `Status { id }` | Where the run is, at once, as tau's status has it: `{ running }`, or, once it ended, `{ ended: { result: 1, ok, failure? } }`, a run having one result. |
 | `Result { id }` | Answer `{ result: 1 }`, then send the run's result, the same each time, at once, refused while the run is running, `failed_precondition`; the caller's adaptor checks it, and puts what it gave back at the caller's paths. |
 | `Trace { id }` | The run's trace, `{ format: "dsh-session-events", events }`, its session's events, ended or not (below). |
-| `Release { id }` | Stop the run's init, if it runs, archive the session, which stops its turn, remove its box, running or not, and forget the run, and every run it started. |
+| `Release { id }` | Release the run, and every run it started: no caller reaches it after. One that ended keeps its session, unarchived, and its box until the reaper reaps it, after its archive grace; one that has not stops its init, if it runs, has its session archived, which stops its turn, its box removed, running or not, and the run forgotten. |
 
 A run the caller does not reach is `not_found`, as one that is not there.
 `ctx.tauBackend.list(caller)`, which no call of the service asks, gives
@@ -284,7 +284,9 @@ their boxes:
   it is, and its place, as the layout placed it), the working directory
   in the box, as the layout gave it, the names of its skills, when it was made, when it was given
   its prompt, when and how its run ended, when its result was first given
-  back, and when the box was last set up again, if it was. Beside it, a
+  back, when its caller released it, when its session was first archived,
+  and when its box was last left by what used it after the run ended, and
+  when the box was last set up again, if it was. Beside it, a
   folder of the session's own, `$DSH_HOME/tau/runs/<session id>/`, holds
   the call, `call.tar`, and the run's result, `result.tar`, until the run
   is released. An entry is written last, so an entry means a box that is
@@ -389,13 +391,32 @@ their boxes:
   stopped, and nothing it started whose result it did not take can give
   anything back, so those runs are released. Releasing a run releases
   every run it started first, its result taken or not, and theirs.
-- **Releasing** stops the run's init, if it runs, and archives the
-  session, stopping its work, since dsh does not delete sessions; then it
-  removes the box through the gateway, which a gateway that does not know
-  it any more lets be, and the session's folder, and forgets the session.
-  It is the only way to stop a run, as tau's protocol has it. A session
-  never started is not dsh's, so there is nothing to archive. An archive
-  that fails keeps the box and the entry.
+- **Releasing** a run makes it no caller's: `status`, `result`, `trace`
+  and `release` find no run, and `list` leaves it out, as tau's protocol
+  has it. A run that ended when it was released keeps its session,
+  unarchived, and its box, stopped, for a person to look into, as with the
+  box terminal (docs/dsh-tau/shell/index.md), until the reaper reaps it
+  (below): its entry records only that it was released. A run that had
+  not ended is stopped, since releasing is the only way to stop a run: its
+  init, if it runs, and its turn, as its session is archived, since dsh
+  does not delete sessions; then its box is removed through the gateway,
+  which a gateway that does not know it any more lets be, and the
+  session's folder, and the session forgotten. A session never started is
+  not dsh's, so there is nothing to archive. An archive that fails keeps
+  the box and the entry.
+- **The reaper** (`reaper.ts`) is a task of its own, which as the backend
+  loads and then every minute has it reap the runs due (`reap`): each run
+  that ended, whose box nothing occupies, whose session was never
+  archived, by a person or the reaper, and whose archive grace,
+  `archiveGraceMs` of the plugin's config, 20 minutes unset, has passed
+  since the run ended, or its box was last left by what used it after,
+  such as a box terminal or a turn of a person's, whichever is later. It
+  archives the run's session, which removes its box (below); a run its
+  caller released it forgets too, with its folder, and one not released
+  keeps its entry, call and result, for its caller to take. What it
+  decides on is in the registry, so a backend started later reaps as this
+  one would. A session archived once, then unarchived, is reaped no more.
+  Each reap is one of the run's operations, after those before it.
 - **A run from a box is the box's run's.** The `tau` command in a tau's
   box is tau's client, whose rpc adaptor, as the service's environment
   says, calls `tau.v1.Runs` at `/services/tau` on the box's services
@@ -475,7 +496,9 @@ their boxes:
   ended, since the run's result is got back from the box as it ends: a
   stop-and-archive cancels the run's turn, and the run ends soon after.
   Its entry, call and result stay, so its caller can still take its
-  result, and only releasing it forgets it. While the session is archived,
+  result, and only releasing it forgets it. Its entry records the first
+  time its own session was archived, which the reaper reads. While the
+  session is archived,
   `boxFor` fails, and so does the world's work in the box. A session that
   no longer is archived has no box until its next use.
 - **A box gone is set up again** from the run's call, which the session's
@@ -643,6 +666,10 @@ their boxes:
 - A box left by a dsh that died while it set up a run stays. `fleet box
   list` shows it, its labels naming its session, and `fleet box rm`
   removes it.
+- A released run is no caller's during its archive grace: the `fleet` and
+  `tau` commands list it no more, and only its session, in the web UI,
+  leads to it. A box terminal no tab closes keeps it from being reaped
+  until dsh-tau unloads.
 - fleet's gateway must be running before dsh-tau loads: its client
   connects at once, and dsh-tau does not start the gateway.
 - A call waiting for a lane shows nothing of it: its session looks as if
@@ -723,5 +750,6 @@ Read /tau/in/notes.md, and add what it says to the pages in /tau/workspace/site 
 terse style. Then write what you changed to /tau/out/report.md.
 dsh-tau: started session-4a65… in /home/me/notes, and gave it its prompt
 dsh-tau: session-4a65… ended
-dsh-tau: released session-4a65…, and removed its box box-1c2d…
+dsh-tau: released session-4a65…, whose session the reaper archives after its archive grace
+dsh-tau: reaped session-4a65…: archived its session, removed its box box-1c2d…, and forgot the run
 ```
