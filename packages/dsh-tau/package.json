@@ -88,9 +88,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -b tsconfig.json tsconfig.client.json && node scripts/client-bundle.mjs",
-    "prepack": "tsc -b tsconfig.json tsconfig.client.json && node scripts/client-bundle.mjs",
-    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo', 'tsconfig.client.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b tsconfig.json tsconfig.client.json && node scripts/client-bundle.mjs && node --test \"lib/**/*.test.js\""
+    "build": "tsc -b && node scripts/client-bundle.mjs",
+    "prepack": "tsc -b && node scripts/client-bundle.mjs",
+    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo', 'tsconfig.client.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node scripts/client-bundle.mjs && node --test \"lib/**/*.test.js\""
   },
   "dsh": {
     "bundle": {

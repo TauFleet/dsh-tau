@@ -90,7 +90,10 @@ take or give back a lane.
 - **The client sources** (`src/client/`) import nothing of dsh-tau's
   host half, which the browser has not, and have a TypeScript project of
   their own, `tsconfig.client.json`, with the DOM and JSX, whose output in
-  `lib/client/` holds their tests and is not published.
+  `lib/client/` holds their tests and is not published; the host half's is
+  `tsconfig.host.json`, and the package's `tsconfig.json` references both,
+  so that `tsc -b` builds both, and an editor's TypeScript finds each file's
+  project.
 
 ## Built on
 

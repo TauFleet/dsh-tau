@@ -86,6 +86,7 @@ export default defineConfig([
       parserOptions: {
         project: [
           'packages/*/tsconfig.json',
+          'packages/dsh-tau/tsconfig.host.json',
           'packages/dsh-tau/tsconfig.client.json',
         ],
         tsconfigRootDir: import.meta.dirname,
