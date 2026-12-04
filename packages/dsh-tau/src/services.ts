@@ -13,7 +13,7 @@
  */
 
 import type {} from '@deepseek-ai/cordis';
-import type {Fleet} from '@sleepymug/fleet-sdk';
+import type {Fleet} from '@sleepymug/fleet';
 import type {TauModelChoice} from './tau/model.ts';
 import type {RunLifecycle, TauBoxes} from './tau/ports.ts';
 import type {TauService} from './tau/service.ts';

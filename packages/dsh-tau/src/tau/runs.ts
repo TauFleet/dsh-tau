@@ -23,7 +23,7 @@ import {join, posix} from 'node:path';
 import {create} from '@bufbuild/protobuf';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {SpawnRequestSchema} from '@sleepymug/fleet-protocol/box';
-import {Reason, reasonOf} from '@sleepymug/fleet-sdk';
+import {Reason, reasonOf} from '@sleepymug/fleet';
 import type {Outcome} from '@sleepymug/tau/core';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';

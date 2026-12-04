@@ -1,15 +1,11 @@
 /**
  * fleet's gateway, as the runs build on it ({@link FleetPort}), through
- * fleet-sdk: its boxes, each made with what a run's box needs, and asked of
- * as fleet-sdk's `FleetBox`, its state named as the runs name it.
+ * the fleet SDK: its boxes, each made with what a run's box needs, and asked of
+ * as the fleet SDK's `FleetBox`, its state named as the runs name it.
  * @module @sleepymug/dsh-tau/tau/fleet
  */
 
-import {
-  BoxState as State,
-  type Fleet,
-  type FleetBox,
-} from '@sleepymug/fleet-sdk';
+import {BoxState as State, type Fleet, type FleetBox} from '@sleepymug/fleet';
 import type {BoxState, FleetBoxPort, FleetPort} from './ports.ts';
 
 const STATES: Readonly<Record<number, BoxState>> = {
@@ -20,7 +16,7 @@ const STATES: Readonly<Record<number, BoxState>> = {
   [State.GONE]: 'gone',
 };
 
-/** The runs' {@link FleetPort}, over fleet-sdk's client of the gateway. */
+/** The runs' {@link FleetPort}, over the fleet SDK's client of the gateway. */
 export function fleetOf(client: Fleet): FleetPort {
   return {
     create: async spec => (await client.create(spec)).id,

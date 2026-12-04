@@ -28,7 +28,7 @@ import {
 import {readContents} from '@sleepymug/tau/transfer';
 import {encodeCall, packCall, unpackResult} from '@sleepymug/tau/wire-tar';
 import type {Outcome as Result} from '@sleepymug/tau/core';
-import {Fleet} from '@sleepymug/fleet-sdk';
+import {Fleet} from '@sleepymug/fleet';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {
   DockerDriver,
@@ -36,7 +36,7 @@ import {
   FleetGateway,
   serve,
   systemPlatform as fleetPlatform,
-} from '@sleepymug/fleet/gateway';
+} from '@sleepymug/fleet-gateway/gateway';
 import {systemPlatform} from '../platform.ts';
 import {abortable} from '../util/abort.ts';
 import type {FleetPort, RunBox, Started} from './ports.ts';

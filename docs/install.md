@@ -3,7 +3,7 @@
 dsh-tau runs beside fleet's gateway, which keeps the boxes, and with tau's
 command, `tau`:
 
-- fleet's gateway, `fleet serve`
+- fleet's gateway, `fleet-gateway`
   (https://github.com/TauFleet/fleet/blob/main/docs/install.md);
 - dsh-tau, a dsh bundle in a profile with dsh's web app, such as dsh's
   own `web` profile, whose sessions stay as dsh has them: the tau backend,
@@ -72,7 +72,7 @@ On linux, with Docker and pnpm on the PATH:
    dsh pi-signin
    ```
 
-Then, with `fleet serve` running, `dsh web` starts dsh with the web UI and
+Then, with `fleet-gateway` running, `dsh web` starts dsh with the web UI and
 the tau backend, and `tau run <tau-dir> --call <call.json>` runs a tau,
 as tau's config file says, or with `--adaptor fleet`. Each session the web
 UI makes has `tau_run`, which runs one too, where its sandbox lets it write

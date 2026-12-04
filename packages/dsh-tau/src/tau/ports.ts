@@ -4,7 +4,7 @@
  * which ask which sessions are a tau's and use their boxes
  * ({@link TauBoxes}); and the tau backend, which submits, watches,
  * finishes and releases runs ({@link RunLifecycle}); and what the runs
- * build on of fleet's gateway ({@link FleetPort}), fleet-sdk's, as a test
+ * build on of fleet's gateway ({@link FleetPort}), the fleet SDK's, as a test
  * stands in for it.
  * @module @sleepymug/dsh-tau/tau/ports
  */
@@ -42,7 +42,7 @@ export interface FleetPort {
   services(): Promise<ServiceInfo[]>;
 }
 
-/** A box of the gateway's, as fleet-sdk's `FleetBox` is. */
+/** A box of the gateway's, as the fleet SDK's `FleetBox` is. */
 export interface FleetBoxPort {
   readonly id: string;
   /**

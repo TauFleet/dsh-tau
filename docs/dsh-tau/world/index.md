@@ -48,7 +48,7 @@ dsh-base's `spill-local`, which it disables:
   runs, `which` while it runs, and a process until it exits. Each call is
   one of the box API's, `fleet.box.v1.Box`, which the gateway carries to
   the helper of the box, started, and which starts nothing
-  (https://github.com/TauFleet/fleet/blob/main/docs/fleet-sdk/index.md).
+  (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md).
 - **Files.** A call that names a path, `resolve` and `lstat`, goes to the
   box of the session it is for; a path in the session's project is in its
   working directory, `/tau/workspace` (`ctx.tauRuns.boxPath`), and so is a
@@ -140,7 +140,7 @@ loaded: run the repository's dsh, `pnpm exec dsh`.
 
 ## How it runs
 
-With dsh-tau in the `web` profile's bundles, and `fleet serve` running,
+With dsh-tau in the `web` profile's bundles, and `fleet-gateway` running,
 `pnpm exec dsh web` mounts the services. After `tau start --adaptor fleet`
 (https://github.com/TauFleet/tau/blob/main/docs/spec/client.md), the session's bash and file tools work in its
 box:

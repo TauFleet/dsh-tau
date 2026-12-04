@@ -1,6 +1,6 @@
 /**
  * One run of a scenario on a scratch gateway and dsh: a fleet home of its
- * own in a temporary folder, `fleet serve` on it, with the notes service
+ * own in a temporary folder, `fleet-gateway` on it, with the notes service
  * registered, each of the fleet fleet-trace is installed with; a dsh home of
  * its own, whose profile links the dsh-tau fleet-trace is installed with, and
  * fleet-trace's driver (./driver.ts), and routes the model to the scripted
@@ -38,7 +38,7 @@ import {createClient, type WireAdaptor} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {createRpcAdaptor, FLEET_SERVICE} from '@sleepymug/tau/rpc';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
-import {Fleet} from '@sleepymug/fleet-sdk';
+import {Fleet} from '@sleepymug/fleet';
 import type {Request, Settled} from './driver.ts';
 import {ScriptedModel, type Script, type Step} from './model.ts';
 import {render} from './render.ts';
@@ -143,8 +143,7 @@ export async function runScenario(
     const fleetLog = createWriteStream(join(out, 'fleet.log'));
     fleet = startNode(
       [
-        binOf('@sleepymug/fleet', 'fleet'),
-        'serve',
+        binOf('@sleepymug/fleet-gateway', 'fleet-gateway'),
         ...(IMAGE === undefined ? [] : ['--image', IMAGE]),
       ],
       fleetHome,
@@ -154,7 +153,7 @@ export async function runScenario(
     await until(() => existsSync(fleetSock) || fleet?.exitCode !== null);
     if (!existsSync(fleetSock)) {
       throw new Error(
-        `fleet-trace: fleet serve exited; see ${join(out, 'fleet.log')}`,
+        `fleet-trace: fleet-gateway exited; see ${join(out, 'fleet.log')}`,
       );
     }
     notes = startNode(

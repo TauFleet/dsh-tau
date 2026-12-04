@@ -27,10 +27,10 @@
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.1-rc.4",
     "@sleepymug/dsh-tau": "workspace:*",
-    "@sleepymug/fleet": "0.0.1",
+    "@sleepymug/fleet-gateway": "0.0.1",
     "@sleepymug/fleet-notes": "0.0.1",
     "@sleepymug/fleet-protocol": "0.0.1",
-    "@sleepymug/fleet-sdk": "0.0.1",
+    "@sleepymug/fleet": "0.0.1",
     "@sleepymug/fleet-service-client": "0.0.1",
     "@sleepymug/tau": "0.1.0"
   }

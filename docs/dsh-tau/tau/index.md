@@ -2,7 +2,7 @@
 
 The tau backend, the backend of tau's rpc adaptor (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md): tau's client, the `tau` command or its SDK, hands it
 runs, and the backend runs each as a box on fleet's gateway
-(https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md) and a dsh session, watches it until its agent is
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md) and a dsh session, watches it until its agent is
 done, then gives back how it ended, with what it left at its `out` and
 `replace` files, and releases runs. It runs in dsh's process, in the profile
 dsh-tau is installed in, such as dsh's `web` (docs/install.md), beside the
@@ -34,7 +34,7 @@ Four dsh plugins, which dsh-tau's `cordis.patch.yml` mounts:
   layout and its result, here on the host (`placement.ts`, its places
   `layout.ts`'s), the registry (`registry.ts`), and each session's box
   (`session-box.ts`), all on the gateway through its `FleetPort`
-  (`ports.ts`), at the gateway's address (https://github.com/TauFleet/fleet/blob/main/docs/fleet-sdk/index.md). Its config:
+  (`ports.ts`), at the gateway's address (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md). Its config:
 
   | Field | What it is |
   |---|---|
@@ -135,7 +135,7 @@ with tau's client and its rpc adaptor:
 
 The tau service (`tau-service.ts`, `tauService(sessionOfBox, backendFor)`)
 is what the backend serves through the gateway
-(https://github.com/TauFleet/fleet/blob/main/docs/fleet/services/index.md), for as long as `tau-backend` is loaded,
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/services/index.md), for as long as `tau-backend` is loaded,
 registered before the backend watches any run, since every run's box is
 made with it:
 
@@ -148,7 +148,7 @@ made with it:
 | `client` | How a program uses the package, `CLIENT`: `defaultClient()` of `@sleepymug/tau`, the client the `tau` command runs on, runs taus, `run` waiting for one, `start` and `finish` running several at once; and where the package's `TAU.md` is in the box, `/fleet/services/tau/TAU.md`, for what a call is and what a run promises; for the box README. |
 | `commands` | What `tau` does, `COMMANDS`: runs a tau and waits for it, `tau run <dir> --call-json '<call>'`, printing how it ended as JSON, or starts it, `tau start`, so that several run at once, `tau --help` saying the rest; for the box README. |
 | `env` | `TAU_ADAPTOR=fleet`, for every process in a box, so the `tau` command runs taus through tau's fleet adaptor, which fleet's transport takes to the service through the box's services socket. |
-| `routes` | tau's `runsRoutes`, each call served by the backend for its caller, as fleet-sdk's `callerOf` reads the gateway's: from a box, the session whose box it is (`sessionOfBox`), a box that is no run's refused, `permission_denied`; from a client of the gateway, the host. |
+| `routes` | tau's `runsRoutes`, each call served by the backend for its caller, as the fleet SDK's `callerOf` reads the gateway's: from a box, the session whose box it is (`sessionOfBox`), a box that is no run's refused, `permission_denied`; from a client of the gateway, the host. |
 
 The patch also declares `tau`, the agent preset a tau's session has, last
 in the web UI's list: a persona, the tau's prompt plugin
@@ -449,7 +449,7 @@ their boxes:
   those under way; a raised cap admits waiting calls as the next lane is
   taken or given back.
 - **dsh-tau stops an idle box**, since fleet's gateway starts and stops
-  none of its own accord (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md). A session's box runs while
+  none of its own accord (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md). A session's box runs while
   anything occupies it: its agent while it runs (`tau-backend` follows
   `agent/status` and `agent/disposed`, and occupies the box without
   starting it), the world's file calls and processes, and the box
@@ -623,7 +623,7 @@ their boxes:
   a client the backend does not trust, and then to the backend for its
   caller, `backendFor(caller)`, so what a box sends is checked as what the
   host does. The host's are its owner's alone, as the gateway's clients'
-  socket is (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md); a box's caller is the box the gateway
+  socket is (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md); a box's caller is the box the gateway
   says, never what the box says.
 - **Printing.** The backend prints what it does, the expanded prompt
   included, through its platform's `log` (docs/dsh-tau/index.md): on
@@ -685,8 +685,8 @@ their boxes:
 
 ## Built on
 
-- fleet's gateway (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md), through `@sleepymug/fleet-sdk`
-  (https://github.com/TauFleet/fleet/blob/main/docs/fleet-sdk/index.md): `create`, `serviceList`, `serve` and
+- fleet's gateway (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md), through `@sleepymug/fleet`
+  (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md): `create`, `serviceList`, `serve` and
   `callerOf`, and of each `FleetBox`, `api`, `info`, `watch`, `start`,
   `stop`, `remove`, `put` and `get`,
   with `reasonOf`; the box API's `Spawn` and `Stat`;
@@ -723,7 +723,7 @@ their boxes:
 
 ## How it runs
 
-fleet's gateway runs on its own, `fleet serve` (https://github.com/TauFleet/fleet/blob/main/docs/fleet/cli/index.md).
+fleet's gateway runs on its own, `fleet-gateway` (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#the-command).
 dsh's `web` profile lists dsh-tau after dsh's base and web bundles, in
 `$DSH_HOME/profiles/web/package.json`:
 
@@ -739,7 +739,7 @@ makes it so, the profile made from dsh's web template if it was not
 there. The web UI's sessions stay as dsh has them, with `tau_run` added.
 docs/install.md installs it all from npm instead.
 
-After `pnpm build`, with `fleet serve` running,
+After `pnpm build`, with `fleet-gateway` running,
 `pnpm exec dsh web`, with the dsh the repository pins, starts the backend
 with the web host, and the host's `tau --adaptor fleet` talks to it through
 the gateway, at its address, as tau's config file says (docs/install.md). On dsh's stderr:

@@ -15,7 +15,7 @@
 import {createRequire} from 'node:module';
 import {dirname} from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
-import {callerOf, type ServiceDefinition} from '@sleepymug/fleet-sdk';
+import {callerOf, type ServiceDefinition} from '@sleepymug/fleet';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import {
   descriptors,

@@ -2,7 +2,7 @@
 
 The tau backend on dsh: its dsh bundle runs each run of a tau as a dsh
 session in a box of its own, which fleet's gateway keeps
-(https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md). It has the tau backend and the runs of taus with
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md). It has the tau backend and the runs of taus with
 their boxes (docs/dsh-tau/tau/index.md), the tau service it serves
 through the gateway, whose package, tau, puts the `tau` command in every
 box; the world a tau's session's tools work in, its box
@@ -30,7 +30,7 @@ gateway knows nothing of dsh or of tau.
   backend's `RunLifecycle` and the world's `TauBoxes` (`tau/ports.ts`); the
   backend reaches dsh's sessions through its `Sessions`; and the runs
   reach fleet's gateway through its `FleetPort`, its boxes as
-  fleet-sdk's `FleetBox` is (`tau/fleet.ts` gives one of the client's).
+  the fleet SDK's `FleetBox` is (`tau/fleet.ts` gives one of the client's).
   A test gives a fake of it, such as `tau/fake-fleet.test.util.ts`, whose
   boxes are folders, each serving the box API in the test's own process,
   or a gateway in the test's own process, its boxes Docker's.
@@ -55,7 +55,7 @@ gateway knows nothing of dsh or of tau.
   connects one client, `ctx.fleet`, on the gateway's clients' socket,
   which every watch of a run's box, and the tau service's tunnel, are held
   on; the client makes its connection again when the gateway loses it, and
-  takes them back (https://github.com/TauFleet/fleet/blob/main/docs/fleet-sdk/index.md).
+  takes them back (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md).
 - **The plugins put the parts together.** Each dsh plugin checks its
   config, builds its parts on the services it injects, and provides them;
   `services.ts` declares every service dsh-tau provides on dsh's context,
@@ -114,8 +114,8 @@ Beside each part's own modules:
 
 ## Built on
 
-- fleet's gateway, `fleet serve`, which must be running (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md),
-  through `@sleepymug/fleet-sdk`, the box API's and the gateway API's
+- fleet's gateway, `fleet-gateway`, which must be running (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md),
+  through `@sleepymug/fleet`, the box API's and the gateway API's
   types, `@sleepymug/fleet-protocol`, and fleet-protocol's pack's trees,
   `@sleepymug/fleet-protocol/pack`.
 - `@sleepymug/tau`, for the backend SDK, the rpc adaptor's service,

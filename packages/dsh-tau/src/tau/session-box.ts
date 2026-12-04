@@ -13,7 +13,7 @@
  * @module @sleepymug/dsh-tau/tau/session-box
  */
 
-import {Reason, reasonOf} from '@sleepymug/fleet-sdk';
+import {Reason, reasonOf} from '@sleepymug/fleet';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {Queue} from '../util/queue.ts';

@@ -56,7 +56,7 @@ import type {
 export type Left = Record<string, string | null | {link: string}>;
 
 /**
- * A failure of the gateway's, with its reason, as fleet-sdk's client throws
+ * A failure of the gateway's, with its reason, as the fleet SDK's client throws
  * one.
  */
 function failed(message: string, reason: Reason): ConnectError {

@@ -5,7 +5,7 @@ in the box of the session on screen, a tau's, which a person types into as
 into dsh's own terminal. dsh's own terminal, and its sidebar's files, stay
 the host's for every session (docs/dsh-tau/world/index.md); this is the
 way into a tau's box from the web UI, as `fleet box sh <box>` is from a
-terminal of the host's (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md).
+terminal of the host's (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md).
 
 ## Provides
 
@@ -91,7 +91,7 @@ terminal of the host's (https://github.com/TauFleet/fleet/blob/main/docs/fleet/i
 
 ## How it runs
 
-With dsh-tau in the web profile's bundles, and `fleet serve` running, open
+With dsh-tau in the web profile's bundles, and `fleet-gateway` running, open
 a tau's session in the web UI, open the right sidebar, and pick "Box
 terminal" on its guide:
 

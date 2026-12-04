@@ -73,9 +73,9 @@ told so after the prompt, defines the term.
 ## Design
 
 - **A scratch gateway.** Each run makes a fleet home in a temporary
-  folder, and runs `fleet serve` on it, of the fleet fleet-trace is
+  folder, and runs `fleet-gateway` on it, of the fleet fleet-trace is
   installed with
-  (https://github.com/TauFleet/fleet/blob/main/docs/fleet/cli/index.md),
+  (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#the-command),
   its own image `$FLEET_TRACE_IMAGE`, or `node:26.9.0-trixie`, which Docker
   must have, so build first, `pnpm build`, and pull it; and, once the
   gateway listens, the notes service, `fleet-notes`
@@ -128,7 +128,7 @@ told so after the prompt, defines the term.
 - tau's client and its rpc adaptor, `createRpcAdaptor` and
   `rpcTransport`, for the runs; and `@sleepymug/dsh-tau/paths`, for where
   dsh-tau's registry keeps a run's prompt.
-- `@sleepymug/fleet-sdk`, for the services registered, the runs' boxes, and
+- `@sleepymug/fleet`, for the services registered, the runs' boxes, and
   the boxes left at the end.
 - `fleet` and `fleet-notes`, as installed with fleet-trace, run on this Node.
 - dsh's workspace registry, session controller and agents, for the

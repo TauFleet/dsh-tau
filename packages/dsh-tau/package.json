@@ -110,7 +110,7 @@
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
     "@sleepymug/fleet-protocol": "0.0.1",
-    "@sleepymug/fleet-sdk": "0.0.1",
+    "@sleepymug/fleet": "0.0.1",
     "@sleepymug/tau": "0.1.0",
     "zod": "4.4.3"
   },
@@ -175,6 +175,6 @@
     "@xterm/xterm": "6.0.0",
     "@types/react": "18.3.31",
     "esbuild": "0.28.2",
-    "@sleepymug/fleet": "0.0.1"
+    "@sleepymug/fleet-gateway": "0.0.1"
   }
 }

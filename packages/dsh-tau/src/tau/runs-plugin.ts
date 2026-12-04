@@ -14,7 +14,7 @@
  */
 
 import type {Context} from '@deepseek-ai/cordis';
-import {Fleet} from '@sleepymug/fleet-sdk';
+import {Fleet} from '@sleepymug/fleet';
 import {tauPaths} from '../paths.ts';
 import {systemPlatform} from '../platform.ts';
 import type {} from '../services.ts';
@@ -53,7 +53,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     throw new Error(`${name}: image, if given, is an image's name`);
   }
   const platform = systemPlatform();
-  // At the gateway's address, as fleet-sdk finds it.
+  // At the gateway's address, as the fleet SDK finds it.
   const client = await Fleet.connect({log: platform.log});
   ctx.effect(() => () => client.close(), 'fleet client');
   const runs = new TauRuns({

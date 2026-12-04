@@ -1,7 +1,7 @@
 # dsh-tau's bundle patch: list dsh-tau after @deepseek-ai/dsh-base and
 # @deepseek-ai/dsh-web-app in a profile's bundles, as in dsh's own `web`
 # profile, which dsh-tau is installed in as it is (docs/install.md). It needs
-# fleet's gateway running, `fleet serve`, whose boxes the runs of taus are in.
+# fleet's gateway running, `fleet-gateway`, whose boxes the runs of taus are in.
 # Every session the web UI makes stays as dsh has it, with its sandbox, its
 # permission presets and its agent presets, and dsh's web UI shows every
 # session's files and terminal on the host, a tau's too; dsh-tau adds
@@ -19,7 +19,7 @@
 
 # `ctx.tauRuns`: which sessions are a tau's, and their boxes, which the
 # gateway keeps, in the registry $DSH_HOME/tau/runs/; and `ctx.fleet`,
-# the gateway's client, at the gateway's address as fleet-sdk finds it,
+# the gateway's client, at the gateway's address as the fleet SDK finds it,
 # $FLEET_SOCKET or ~/.fleet/fleet.sock. It needs nothing of dsh's, so the
 # spill store below, and the `tau` preset's box, build on it.
 - insert:
