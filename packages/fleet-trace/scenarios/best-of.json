@@ -48,7 +48,7 @@
       "tool": "write",
       "args": {
         "file_path": "/fleet/programs/best-of.mjs",
-        "content": "import { mkdirSync, readFileSync } from 'node:fs'\nimport { defaultClient } from '@sleepymug/tau/setup'\n\nconst { args: { tau, runs, call } } = JSON.parse(readFileSync(process.env.TAU_CONTEXT, 'utf8'))\nconst client = await defaultClient()\nconst ran = await Promise.all(Array.from({ length: runs }, async (_, i) => {\n  const out = `/tmp/run-${i + 1}/report.txt`\n  mkdirSync(`/tmp/run-${i + 1}`, { recursive: true })\n  const outcome = await client.run(tau, { files: { ...call.files, out }, args: call.args })\n  return { run: i + 1, ...outcome, left: outcome.ok ? readFileSync(out, 'utf8') : null }\n}))\nconsole.log(JSON.stringify(ran, null, 2))\n"
+        "content": "import { mkdirSync, readFileSync } from 'node:fs'\nimport { defaultClient } from '@sleepymug/tau'\n\nconst { args: { tau, runs, call } } = JSON.parse(readFileSync(process.env.TAU_CONTEXT, 'utf8'))\nconst client = await defaultClient()\nconst ran = await Promise.all(Array.from({ length: runs }, async (_, i) => {\n  const out = `/tmp/run-${i + 1}/report.txt`\n  mkdirSync(`/tmp/run-${i + 1}`, { recursive: true })\n  const outcome = await client.run(tau, { files: { ...call.files, out }, args: call.args })\n  return { run: i + 1, ...outcome, left: outcome.ok ? readFileSync(out, 'utf8') : null }\n}))\nconsole.log(JSON.stringify(ran, null, 2))\n"
       }
     },
     {

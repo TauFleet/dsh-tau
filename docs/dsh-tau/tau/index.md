@@ -145,7 +145,7 @@ made with it:
 | `description` | That it runs taus, each in a box of its own, as the box's run, which waits for each. |
 | `schema`, `services` | tau's own, `descriptors()` and `Runs` of `@sleepymug/tau/rpc`, with its comments. |
 | `package` | tau itself, `TAU_PACKAGE`, as installed beside dsh-tau, which the gateway stages and puts in every box made with the service: its `tau` command, linked in `/fleet/bin`, on the box's PATH, and the package, its client, as `/fleet/node_modules/@sleepymug/tau`. |
-| `client` | How a program uses the package, `CLIENT`: `defaultClient()` of `@sleepymug/tau/setup`, the client the `tau` command runs on, runs taus, `run` waiting for one, `start` and `finish` running several at once; and where the package's `TAU.md` is in the box, `/fleet/services/tau/TAU.md`, for what a call is and what a run promises; for the box README. |
+| `client` | How a program uses the package, `CLIENT`: `defaultClient()` of `@sleepymug/tau`, the client the `tau` command runs on, runs taus, `run` waiting for one, `start` and `finish` running several at once; and where the package's `TAU.md` is in the box, `/fleet/services/tau/TAU.md`, for what a call is and what a run promises; for the box README. |
 | `commands` | What `tau` does, `COMMANDS`: runs a tau and waits for it, `tau run <dir> --call-json '<call>'`, printing how it ended as JSON, or starts it, `tau start`, so that several run at once, `tau --help` saying the rest; for the box README. |
 | `env` | `TAU_ADAPTOR=fleet`, for every process in a box, so the `tau` command runs taus through tau's fleet adaptor, which fleet's transport takes to the service through the box's services socket. |
 | `routes` | tau's `runsRoutes`, each call served by the backend for its caller, as fleet-sdk's `callerOf` reads the gateway's: from a box, the session whose box it is (`sessionOfBox`), a box that is no run's refused, `permission_denied`; from a client of the gateway, the host. |
@@ -428,7 +428,7 @@ their boxes:
   session, reached by it alone, besides the host; and the client in the box
   packs the call from the box's files, and puts the result at the box's
   paths, which the backend never learns. A program in the box may run taus with
-  the service's client, `defaultClient()` of `@sleepymug/tau/setup`, too, as the
+  the service's client, `defaultClient()` of `@sleepymug/tau`, too, as the
   same session. A box
   that is no run's, such as one a person made with `fleet box create
   --service tau`, runs no taus.

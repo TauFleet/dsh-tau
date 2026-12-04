@@ -57,7 +57,7 @@ A scenario is JSON, its paths relative to its file, such as
   agent reads the box README and the shout's `tau.json`, then writes a
   program in `/fleet/programs`, which reads the call from the run's context
   and runs the shout twice at once with the tau service's client,
-  `defaultClient()` of `@sleepymug/tau/setup`, each run with an `out` of its own,
+  `defaultClient()` of `@sleepymug/tau`, each run with an `out` of its own,
   and keeps one;
   the call's `$${out}` reaches each shout as its own place.
   `scenarios/notebook.json` runs `examples/notebook`, whose agent reads the

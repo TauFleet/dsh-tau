@@ -48,7 +48,7 @@ export const COMMANDS: Record<string, string> = {
  * the command take and give, which the tau's semantics are, not dsh-tau's.
  */
 export const CLIENT: string =
-  '`defaultClient()`, from `@sleepymug/tau/setup`, runs TAUs here, as the `tau` command does: ' +
+  '`defaultClient()`, from `@sleepymug/tau`, runs TAUs here, as the `tau` command does: ' +
   '`const tau = await defaultClient(); await tau.run(dir, call)` runs one and waits, ' +
   'giving how it ended, `{ ok, text, failure }`; `start` and `finish` run several at once. ' +
   `What a call is, and what a run promises: ${BOX_LAYOUT.services}/${SERVICE}/TAU.md.`;
