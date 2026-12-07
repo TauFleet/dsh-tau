@@ -387,7 +387,7 @@ function packageName(path: string): string {
  * variables, as a token, a config file or a socket of the developer's, which
  * the scratch gateway and its clients take none of: their config files are
  * none there, in the scratch folder, and the clients reach the gateway at
- * `fleetSock`, as its owner.
+ * `fleetSock`, as no user.
  */
 function scratchEnv(scratch: string, fleetSock: string): NodeJS.ProcessEnv {
   return {

@@ -34,6 +34,7 @@ import {
   DockerDriver,
   fleetPaths,
   FleetGateway,
+  NO_USER,
   serve,
   systemPlatform as fleetPlatform,
 } from '@sleepymug/fleet-gateway/gateway';
@@ -1570,12 +1571,10 @@ async function realFleet(
     platform,
     image: IMAGE,
   });
-  const owner = {id: 'owner', role: 'admin'} as const;
-  const serving = await serve(
-    gateway,
-    {clients: paths.socket, boxes: paths.gatewaySocket},
-    {owner: owner.id},
-  );
+  const serving = await serve(gateway, {
+    clients: paths.socket,
+    boxes: paths.gatewaySocket,
+  });
   const client = await Fleet.connect({address: paths.socket});
   await client.serve(
     tauService(
@@ -1586,8 +1585,8 @@ async function realFleet(
   t.after(async () => {
     await client.close();
     // The gateway leaves its boxes running as it closes; the test's go with it.
-    for (const box of gateway.listBoxes({}, owner)) {
-      await gateway.removeBox(box.id, owner).catch(() => {});
+    for (const box of gateway.listBoxes({}, NO_USER)) {
+      await gateway.removeBox(box.id, NO_USER).catch(() => {});
     }
     await serving.close();
   });
