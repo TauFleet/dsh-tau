@@ -79,7 +79,7 @@ UI makes has `tau_run`, which runs one too, where its sandbox lets it write
 (docs/dsh-tau/tools/index.md); and in each tau's box, the `tau` command, of
 the tau dsh-tau is installed with, runs one, as the box's run's.
 
-dsh-tau finds the gateway at its address, `$FLEET_SOCKET`, or
+dsh-tau finds the gateway at its address, `$FLEET_ADDRESS`, or
 `~/.fleet/fleet.sock`. A profile names the image of a run's box, an
 admitted one's name, with a row of its own for `tau-runs` in its
 `cordis.patch.yml`, `~/.dsh/profiles/web/cordis.patch.yml` for the `web`

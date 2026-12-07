@@ -206,7 +206,7 @@ export async function runScenario(
       interrupted,
     ]);
     const runs = createRpcAdaptor({
-      transport: serviceTransport(FLEET_SERVICE, {FLEET_SOCKET: fleetSock}),
+      transport: serviceTransport(FLEET_SERVICE, {FLEET_ADDRESS: fleetSock}),
       project: work,
     });
     for (const [path, text] of Object.entries(scenario.files ?? {})) {
@@ -271,7 +271,9 @@ export async function runScenario(
       await releaseRuns(
         fleetSock,
         createRpcAdaptor({
-          transport: serviceTransport(FLEET_SERVICE, {FLEET_SOCKET: fleetSock}),
+          transport: serviceTransport(FLEET_SERVICE, {
+            FLEET_ADDRESS: fleetSock,
+          }),
         }),
       ).catch(() => {});
     }
@@ -388,7 +390,7 @@ function startDsh(home: string, fleetSock: string): ChildProcess {
       env: {
         ...process.env,
         DSH_HOME: home,
-        FLEET_SOCKET: fleetSock,
+        FLEET_ADDRESS: fleetSock,
         FLEET_TRACE_KEY: 'scripted',
       },
       detached: true,
@@ -408,7 +410,7 @@ function startNode(
 ): ChildProcess {
   return spawn(process.execPath, argv, {
     cwd: dirname(fleetHome),
-    env: {...process.env, FLEET_HOME: fleetHome, FLEET_SOCKET: fleetSock},
+    env: {...process.env, FLEET_HOME: fleetHome, FLEET_ADDRESS: fleetSock},
     detached: true,
     stdio: ['ignore', 'ignore', 'pipe'],
   });
@@ -416,7 +418,7 @@ function startNode(
 
 /** Remove every box of the scratch gateway, whatever a run left. */
 async function removeBoxes(fleetSock: string): Promise<void> {
-  const client = await Fleet.connect({socket: fleetSock});
+  const client = await Fleet.connect({address: fleetSock});
   try {
     for (const box of await client.list()) {
       await client
@@ -488,7 +490,7 @@ async function releaseRuns(
   fleetSock: string,
   runs: WireAdaptor,
 ): Promise<void> {
-  const client = await Fleet.connect({socket: fleetSock});
+  const client = await Fleet.connect({address: fleetSock});
   try {
     const sessions = (await client.list()).flatMap(({labels}) =>
       labels['dsh.session'] === undefined
@@ -512,7 +514,7 @@ async function releaseRuns(
  */
 async function services(fleetSock: string): Promise<string[]> {
   try {
-    const client = await Fleet.connect({socket: fleetSock});
+    const client = await Fleet.connect({address: fleetSock});
     try {
       return (await client.serviceList()).map(service => service.name);
     } finally {

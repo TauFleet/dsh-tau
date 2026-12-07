@@ -86,7 +86,7 @@ told so after the prompt, defines the term.
   bundles, as dsh's `web` profile has them, mounts fleet-trace's driver,
   and routes the model to the scripted one; dsh's own `plugin install`
   installs it. It runs fleet-trace's dsh, on a free port, with
-  `$FLEET_SOCKET` naming the scratch gateway's address, so dsh-tau's boxes are
+  `$FLEET_ADDRESS` naming the scratch gateway's address, so dsh-tau's boxes are
   the scratch gateway's, and its tau service registers there; dsh is ready
   once the gateway lists the tau service, and the driver listens.
 - **The run** is started and finished through the gateway's tau service,

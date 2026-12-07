@@ -1574,7 +1574,7 @@ async function realFleet(
     clients: paths.socket,
     boxes: paths.gatewaySocket,
   });
-  const client = await Fleet.connect({socket: paths.socket});
+  const client = await Fleet.connect({address: paths.socket});
   await client.serve(
     tauService(
       box => served().tauRuns.sessionOfBox(box),
