@@ -137,7 +137,10 @@ The tau service (`tau-service.ts`, `tauService(sessionOfBox, backendFor)`)
 is what the backend serves through the gateway
 (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/services/index.md), for as long as `tau-backend` is loaded,
 registered before the backend watches any run, since every run's box is
-made with it:
+made with it. It is private, as a service is by default: the service of the
+gateway's user dsh is, reached from the boxes that user made, every run's
+box among them, since dsh makes them, so each user's dsh serves a `tau` of
+its own, and a nested run's box is that user's too:
 
 | Field | What it is |
 |---|---|
