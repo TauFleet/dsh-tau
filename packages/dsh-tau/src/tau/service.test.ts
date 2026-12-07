@@ -1570,10 +1570,12 @@ async function realFleet(
     platform,
     image: IMAGE,
   });
-  const serving = await serve(gateway, {
-    clients: paths.socket,
-    boxes: paths.gatewaySocket,
-  });
+  const owner = {id: 'owner', role: 'admin'} as const;
+  const serving = await serve(
+    gateway,
+    {clients: paths.socket, boxes: paths.gatewaySocket},
+    {owner: owner.id},
+  );
   const client = await Fleet.connect({address: paths.socket});
   await client.serve(
     tauService(
@@ -1584,8 +1586,8 @@ async function realFleet(
   t.after(async () => {
     await client.close();
     // The gateway leaves its boxes running as it closes; the test's go with it.
-    for (const box of gateway.listBoxes()) {
-      await gateway.removeBox(box.id).catch(() => {});
+    for (const box of gateway.listBoxes({}, owner)) {
+      await gateway.removeBox(box.id, owner).catch(() => {});
     }
     await serving.close();
   });

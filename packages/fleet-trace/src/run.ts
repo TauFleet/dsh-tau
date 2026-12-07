@@ -128,6 +128,7 @@ export async function runScenario(
   const fleetHome = join(scratch, 'fleet');
   const fleetSock = join(fleetHome, 'fleet.sock');
   const work = join(scratch, 'work');
+  const env = scratchEnv(scratch, fleetSock);
   const model = await ScriptedModel.start(
     scenario.steps,
     scenario.final,
@@ -139,7 +140,7 @@ export async function runScenario(
   let notes: ChildProcess | undefined;
   let released = false;
   try {
-    await profile(home, model.port);
+    await profile(home, model.port, env);
     const fleetLog = createWriteStream(join(out, 'fleet.log'));
     fleet = startNode(
       [
@@ -147,7 +148,7 @@ export async function runScenario(
         ...(IMAGE === undefined ? [] : ['--image', IMAGE]),
       ],
       fleetHome,
-      fleetSock,
+      env,
     );
     fleet.stderr?.pipe(fleetLog, {end: false});
     await until(() => existsSync(fleetSock) || fleet?.exitCode !== null);
@@ -159,10 +160,10 @@ export async function runScenario(
     notes = startNode(
       [binOf('@sleepymug/fleet-notes', 'fleet-notes')],
       fleetHome,
-      fleetSock,
+      env,
     );
     notes.stderr?.pipe(fleetLog, {end: false});
-    dsh = startDsh(home, fleetSock);
+    dsh = startDsh(home, env);
     const exited = new Promise<never>((_, reject) => {
       dsh?.once('exit', (code, signal) => {
         reject(
@@ -308,9 +309,13 @@ export async function runScenario(
  * The profile of a scratch dsh home, `fleet`: dsh's base and web bundles,
  * as dsh's own `web` profile has them, then fleet-trace's dsh-tau, linked;
  * the driver, on its socket in the home; and the model routed to the
- * scripted one, installed with dsh's own `plugin`.
+ * scripted one, installed with dsh's own `plugin`, in `env`.
  */
-async function profile(home: string, port: number): Promise<void> {
+async function profile(
+  home: string,
+  port: number,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
   const dir = join(home, 'profiles', 'fleet');
   mkdirSync(dir, {recursive: true});
   const packages = Object.fromEntries(
@@ -364,7 +369,7 @@ async function profile(home: string, port: number): Promise<void> {
   await promisify(execFile)(
     process.execPath,
     [DSH, 'plugin', '--profile', 'fleet', 'install'],
-    {cwd: home, env: {...process.env, DSH_HOME: home}},
+    {cwd: home, env: {...env, DSH_HOME: home}},
   );
 }
 
@@ -378,21 +383,36 @@ function packageName(path: string): string {
 }
 
 /**
- * The dsh fleet-trace is installed with, in a process group of its own, on the
- * gateway at `fleetSock`.
+ * The environment of the programs fleet-trace starts: its own, but for fleet's
+ * variables, as a token, a config file or a socket of the developer's, which
+ * the scratch gateway and its clients take none of: their config files are
+ * none there, in the scratch folder, and the clients reach the gateway at
+ * `fleetSock`, as its owner.
  */
-function startDsh(home: string, fleetSock: string): ChildProcess {
+function scratchEnv(scratch: string, fleetSock: string): NodeJS.ProcessEnv {
+  return {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([name]) => !name.startsWith('FLEET_'),
+      ),
+    ),
+    FLEET_ADDRESS: fleetSock,
+    FLEET_CONFIG: join(scratch, 'fleet.yaml'),
+    FLEET_GATEWAY_CONFIG: join(scratch, 'fleet-gateway.yaml'),
+  };
+}
+
+/**
+ * The dsh fleet-trace is installed with, in a process group of its own, in
+ * `env`, on the scratch gateway.
+ */
+function startDsh(home: string, env: NodeJS.ProcessEnv): ChildProcess {
   return spawn(
     process.execPath,
     [DSH, '--profile', 'fleet', '--no-open', '--port', '0'],
     {
       cwd: home,
-      env: {
-        ...process.env,
-        DSH_HOME: home,
-        FLEET_ADDRESS: fleetSock,
-        FLEET_TRACE_KEY: 'scripted',
-      },
+      env: {...env, DSH_HOME: home, FLEET_TRACE_KEY: 'scripted'},
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
@@ -400,17 +420,17 @@ function startDsh(home: string, fleetSock: string): ChildProcess {
 }
 
 /**
- * A program, on this Node, in a process group of its own, with the fleet home
- * and socket given.
+ * A program, on this Node, in a process group of its own, in `env`, with the
+ * fleet home given.
  */
 function startNode(
   argv: string[],
   fleetHome: string,
-  fleetSock: string,
+  env: NodeJS.ProcessEnv,
 ): ChildProcess {
   return spawn(process.execPath, argv, {
     cwd: dirname(fleetHome),
-    env: {...process.env, FLEET_HOME: fleetHome, FLEET_ADDRESS: fleetSock},
+    env: {...env, FLEET_HOME: fleetHome},
     detached: true,
     stdio: ['ignore', 'ignore', 'pipe'],
   });
