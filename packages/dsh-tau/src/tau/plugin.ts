@@ -10,9 +10,7 @@
  * (../dsh/archive.ts), and a tau's session's agent occupy its box while it
  * runs (../dsh/turns.ts); and runs the reaper (./reaper.ts), which archives
  * the session of a run that ended once its archive grace has passed. Its
- * config names the dsh home, and the archive grace. It provides the
- * backend as `ctx.tauBackend`, for `tau_run` (../tools/tau.ts), with which
- * another session submits runs.
+ * config names the dsh home, and the archive grace.
  * @module @sleepymug/dsh-tau/tau/plugin
  */
 
@@ -92,7 +90,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   try {
     await service.load();
     ctx.effect(() => close, 'tau-backend registration');
-    ctx.provide('tauBackend', service);
     followArchived(ctx, archived => {
       service.followArchive(archived).catch((error: unknown) => {
         platform.log(

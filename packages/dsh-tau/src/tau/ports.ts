@@ -1,11 +1,10 @@
 /**
  * What the runs of taus (./runs.ts) give those that build on them, each
- * as much as it uses: the world, the `tau` preset's plugins and `tau_run`,
- * which ask which sessions are a tau's and use their boxes
- * ({@link TauBoxes}); and the tau backend, which submits, watches,
- * finishes and releases runs ({@link RunLifecycle}); and what the runs
- * build on of fleet's gateway ({@link FleetPort}), the fleet SDK's, as a test
- * stands in for it.
+ * as much as it uses: the world and the `tau` preset's plugins, which ask
+ * which sessions are a tau's and use their boxes ({@link TauBoxes}); and the
+ * tau backend, which submits, watches, finishes and releases runs
+ * ({@link RunLifecycle}); and what the runs build on of fleet's gateway
+ * ({@link FleetPort}), the fleet SDK's, as a test stands in for it.
  * @module @sleepymug/dsh-tau/tau/ports
  */
 

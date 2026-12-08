@@ -2,7 +2,7 @@
 # profile's bundles (docs/dsh-tau-basic/index.md). Every session the web UI
 # makes gets one basic agent preset, a coding agent as pi has it, with
 # none of dsh's multi-agent tools, so work that would go to subagents goes
-# to taus, with dsh-tau's tau_run. The profile's own patch, which dsh's
+# to taus, with the `tau` command in bash. The profile's own patch, which dsh's
 # settings write, comes after it, and wins.
 
 # dsh's own presets off: standard, ptc, minimal and cordis. dsh-tau's
@@ -26,7 +26,7 @@
 
 # read, write, edit (and read_image), glob and grep, bash in the foreground,
 # web_search and web_fetch, and skill, which loads tau's primers, the skills
-# tau and tau-dev; tau_run comes from dsh-tau, for every session. No
+# tau and tau-dev, from dsh-tau, for every session. No
 # subagents, teams, todo, ask_user, plan mode, goals or background jobs.
 - insert:
     - id: preset-basic
@@ -71,7 +71,7 @@
               searchTimeoutMs: 60000
 
           # skill: the catalog of dsh's skills, tau's primers among them,
-          # which tau_run's prompt tells the model to load.
+          # which dsh-tau's prompt section tells the model to load.
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
 

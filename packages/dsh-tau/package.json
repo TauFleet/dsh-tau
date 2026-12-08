@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/dsh-tau",
-  "description": "The tau backend on dsh: each run of a tau a dsh session in a box of its own, which fleet's gateway keeps, laid out from the run's call and its result got back from the box here; its tau service, served through the gateway, whose package, tau, puts the tau command in every box, so that a tau's agent runs taus; and tau_run, with which any session runs one",
+  "description": "The tau backend on dsh: each run of a tau a dsh session in a box of its own, which fleet's gateway keeps, laid out from the run's call and its result got back from the box here; its tau service, served through the gateway, whose package, tau, puts the tau command in every box, so that a tau's agent runs taus; and tau's primers, with which any session runs one with the tau command",
   "version": "0.0.1",
   "type": "module",
   "exports": {
@@ -54,14 +54,15 @@
       "types": "./lib/tau/runs-plugin.d.ts",
       "default": "./lib/tau/runs-plugin.js"
     },
+    "./primers/plugin": {
+      "types": "./lib/primers/plugin.d.ts",
+      "default": "./lib/primers/plugin.js"
+    },
     "./shell/plugin": {
       "types": "./lib/shell/plugin.d.ts",
       "default": "./lib/shell/plugin.js"
     },
-    "./tools/tau": {
-      "types": "./lib/tools/tau.d.ts",
-      "default": "./lib/tools/tau.js"
-    },
+
     "./world/box-fs": {
       "types": "./lib/world/box-fs.d.ts",
       "default": "./lib/world/box-fs.js"

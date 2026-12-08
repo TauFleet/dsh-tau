@@ -15,12 +15,12 @@
  * all of dsh's runtime context, the host's; gives bash a description of what it
  * does in a box, in place of dsh's, which is the host's; says once what write
  * and edit each say, that a file is read first; and hides the skill tool from a
- * session whose tau has no skills. It leaves out the host's tools, which every
- * session has, such as tau_run (../tools/tau.ts), since they work on the host:
- * a tau's session has its preset's tools alone, which work in its box, and runs
- * taus with the tau command, of dsh-tau's own service. And it shadows the
- * skills of tau's primers, which every session has (../tools/primers.ts), with
- * skills the model cannot load: a tau's session reads the primers in its box.
+ * session whose tau has no skills. It leaves out the host's tools, which a
+ * session may have from another bundle, since they work on the host: a tau's
+ * session has its preset's tools alone, which work in its box, and runs taus
+ * with the tau command, of dsh-tau's own service. And it shadows the skills of
+ * tau's primers, which every session has (../primers/primers.ts), with skills
+ * the model cannot load: a tau's session reads the primers in its box.
  * @module @sleepymug/dsh-tau/preset/prompt
  */
 
@@ -37,15 +37,18 @@ import {DEV_PRIMER, FOLDERS, PRIMER, SELF} from '../tau/layout.ts';
 import type {} from '../services.ts';
 import type {TauBoxes} from '../tau/ports.ts';
 import type {Entry} from '../tau/registry.ts';
-import {PRIMERS} from '../tools/primers.ts';
+import {SECTION_NAME as HOST_TAU_SECTION} from '../primers/plugin.ts';
+import {PRIMERS} from '../primers/primers.ts';
 
 export const name = 'tau-prompt';
 export const inject: string[] = ['systemPrompt', 'tauRuns', 'skills'];
 
 /**
- * dsh's sections about the host, by name: the harness's identity, which the
- * persona says in its place, its checkout on the host, the web GUI at its
- * URL, the web UI's file cards and links, and `@` mentions as paths on it.
+ * The sections about the host, by name: dsh's, the harness's identity, which
+ * the persona says in its place, its checkout on the host, the web GUI at its
+ * URL, the web UI's file cards and links, and `@` mentions as paths on it; and
+ * dsh-tau's, of running TAUs from the host, which the preset's own says of
+ * running them from the box.
  */
 export const HOST_SECTIONS: ReadonlySet<string> = new Set([
   'harness:identity',
@@ -53,6 +56,7 @@ export const HOST_SECTIONS: ReadonlySet<string> = new Set([
   'app:web-surface',
   'ui:deliverable-file-references',
   'context:file-reference',
+  HOST_TAU_SECTION,
 ]);
 
 /**
@@ -251,8 +255,8 @@ export function apply(ctx: Context): void {
     });
   }
   // Hidden from every agent of the preset, so from each tau's session, as each
-  // is registered: dsh mounts the preset as it starts, maybe before tau_run's
-  // plugin, or another bundle's, registers its tool.
+  // is registered: dsh mounts the preset as it starts, maybe before another
+  // bundle registers its tool.
   ctx.inject(['tools'], inner => {
     const hidden = new Set<string>();
     const hide = (): void => {

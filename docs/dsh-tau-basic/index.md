@@ -4,8 +4,8 @@ dsh-tau's opinionated default for a profile's own sessions, the ones the
 web UI makes: one agent preset, `basic`, a coding agent as simple as pi's,
 and dsh's other presets off. Its sessions have no subagents, teams, todo,
 plan mode, goals or background jobs, so work they would hand to other
-agents goes to taus, with dsh-tau's `tau_run`
-(docs/dsh-tau/tools/index.md). It is a config-only dsh bundle,
+agents goes to taus, with the `tau` command in bash
+(docs/dsh-tau/primers/index.md). It is a config-only dsh bundle,
 `cordis.patch.yml`, with no code.
 
 ## Install
@@ -28,9 +28,9 @@ or, from a checkout, `./packages/dsh-tau-basic`.
   dsh's working directory in the runtime context; the project's AGENTS.md; `bash`, foreground only;
   `read`, `write`, `edit` and `read_image`; `glob` and `grep`;
   `web_search` and `web_fetch`; `skill`, which loads tau's primers, the
-  skills `tau` and `tau-dev`, that `tau_run`'s prompt points to; and
-  compaction, `/compact` and old tool-result pruning. `tau_run` comes
-  from dsh-tau, as for every session.
+  skills `tau` and `tau-dev`, that dsh-tau's prompt section points to; and
+  compaction, `/compact` and old tool-result pruning. The skills and the
+  section come from dsh-tau, as for every session.
 
 The profile's own `cordis.patch.yml`, which dsh's settings write, comes
 after every bundle, so what a person sets there wins; an entry there for

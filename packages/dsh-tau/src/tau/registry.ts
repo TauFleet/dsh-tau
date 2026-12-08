@@ -32,10 +32,9 @@ const SESSION_ID =
   /^session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 /**
- * Who started a run: the host, as the host's `tau` command, a client of
- * fleet's gateway; or a
- * session: a tau's, from its box, or another, with `tau_run`
- * (../tools/tau.ts).
+ * Who started a run: the host, as a client of fleet's gateway, such as the
+ * host's `tau` command, or a session's on the host; or a tau's session, from
+ * its box.
  */
 export type Caller = {kind: 'host'} | {kind: 'session'; sessionId: string};
 

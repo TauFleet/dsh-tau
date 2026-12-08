@@ -5,11 +5,10 @@
  * whom each way in names, never the request: the tau service, whose calls
  * fleet's gateway carries from a box, for that box's run's session, or from a
  * client of the gateway, such as the host's `tau` command, for the host
- * (./tau-service.ts); and `tau_run` (../tools/tau.ts), for another session, in
- * this process. Its failures are Connect's: a run the caller does not reach is
- * not found, a result asked of a run that has none yet a failed precondition,
- * and a call that does not fit its tau, or breaks the spec, an invalid
- * argument.
+ * (./tau-service.ts). Its failures are Connect's: a run the caller does not
+ * reach is not found, a result asked of a run that has none yet a failed
+ * precondition, and a call that does not fit its tau, or breaks the spec, an
+ * invalid argument.
  * @module @sleepymug/dsh-tau/tau/backend
  */
 

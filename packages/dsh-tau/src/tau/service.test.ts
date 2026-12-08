@@ -55,7 +55,7 @@ import {
   type Sessions,
 } from './service.ts';
 import {tauService} from './tau-service.ts';
-import {PRIMERS, textOf} from '../tools/primers.ts';
+import {PRIMERS, textOf} from '../primers/primers.ts';
 
 /** A time past every run's archive grace. */
 const LATER = new Date(8.64e15);
@@ -1155,7 +1155,7 @@ function from(sessionId: string): Caller {
   return {kind: 'session', sessionId};
 }
 
-test("a tau's session submits a run from its box as the host does, in its own project, and another session in the project it names", async t => {
+test("a tau's session submits a run from its box as the host does, in its own project, and the host in the project it names", async t => {
   const {work, tauDir, call} = await fixture(t);
   const service = make(
     work,
@@ -1178,27 +1178,9 @@ test("a tau's session submits a run from its box as the host does, in its own pr
   assert.deepEqual(entry.caller, from(parent));
   assert.equal(entry.project, await realpath(work));
   assert.equal((await listed(service, child)).parent, parent);
-  // A session that is no tau's, as with tau_run, names its project, as the host
-  // does.
-  const other = 'session-00000000-0000-4000-8000-000000000000';
-  const {sessionId: own} = await startIn(
-    service,
-    from(other),
-    tauDir,
-    call,
-    work,
-  );
-  assert.equal(
-    (await new Registry(join(work, 'taus')).get(own)).project,
-    await realpath(work),
-  );
-  assert.equal((await listed(service, own)).parent, other);
+  // The host names its project.
   await assert.rejects(
-    service.submit(
-      from(other),
-      {title: 'tau'},
-      callOf(tauDir, call, work).archive,
-    ),
+    service.submit(HOST, {title: 'tau'}, callOf(tauDir, call, work).archive),
     /names its project, an absolute path/u,
   );
 });
@@ -1414,9 +1396,9 @@ test('archiving a session removes the boxes of the runs it started, and of their
   const sessions = new FakeSessions();
   const boxes = new FakeFleet(work, LEFT);
   const service = make(work, () => {}, sessions, boxes);
-  // A session that is no tau's, as with tau_run, and a run it started, which
-  // started another.
-  const caller = 'session-22222222-2222-4222-8222-222222222222';
+  // A run, a run it started, which started another.
+  const root = await startIn(service, HOST, tauDir, call, work);
+  const caller = root.sessionId;
   const child = await startIn(service, from(caller), tauDir, call, work);
   const grandchild = await startIn(
     service,
@@ -1429,17 +1411,19 @@ test('archiving a session removes the boxes of the runs it started, and of their
   // Finished, or the end of the run that started it would delete it.
   sessions.end(grandchild.sessionId, completed('Done.'));
   await finish(service, from(child.sessionId), grandchild.sessionId);
-  for (const {sessionId} of [child, other]) {
+  sessions.end(child.sessionId, completed('Done.'));
+  await finish(service, from(caller), child.sessionId);
+  for (const {sessionId} of [root, other]) {
     sessions.end(sessionId, completed('Done.'));
   }
   await service.followArchive(new Set([caller]));
   assert.deepEqual(
-    [child, grandchild, other].map(({box}) => boxes.made.has(box)),
-    [false, false, true],
+    [root, child, grandchild, other].map(({box}) => boxes.made.has(box)),
+    [false, false, false, true],
   );
   assert.deepEqual(
     (await service.list(HOST)).map(status => status.sessionId),
-    [child, grandchild, other].map(({sessionId}) => sessionId),
+    [root, child, grandchild, other].map(({sessionId}) => sessionId),
   );
   await service.followArchive(new Set());
   assert.notEqual(

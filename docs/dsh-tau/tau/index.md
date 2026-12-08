@@ -104,7 +104,7 @@ Four dsh plugins, which dsh-tau's `cordis.patch.yml` mounts:
 | `Release { id }` | Release the run, and every run it started: no caller reaches it after. One that ended keeps its session, unarchived, and its box until the reaper reaps it, after its archive grace; one that has not stops its init, if it runs, has its session archived, which stops its turn, its box removed, running or not, and the run forgotten. |
 
 A run the caller does not reach is `not_found`, as one that is not there.
-`ctx.tauBackend.list(caller)`, which no call of the service asks, gives
+The backend's `list(caller)`, which no call of the service asks, gives
 every run the caller reaches, oldest first, each where it is, `running`,
 `ended` or `finished`, its prompt, and once it ended, when and how:
 `{ ok, text, failure? }`; and the run that started it, its `parent`, if one
@@ -112,12 +112,12 @@ did.
 
 Each of the backend's operations takes who calls it, a run's caller,
 which the way in says, never the request: the host, which reaches every
-run; or a session, which reaches only the runs it started: any other is as
+run; or a tau's session, which reaches only the runs it started: any other is as
 if it were not there. Who calls makes no difference to a run's files,
-which only the caller reads and writes. The plugin provides the backend as
-`ctx.tauBackend`, whose `backendFor(caller)` (`backend.ts`) is the backend as
-`caller`'s, a `RunBackend` of tau's rpc adaptor, to the three ways in, each
-with tau's client and its rpc adaptor:
+which only the caller reads and writes. The backend's `backendFor(caller)`
+(`backend.ts`) is the backend as `caller`'s, a `RunBackend` of tau's rpc
+adaptor, to the two ways in, both through the gateway, each with tau's
+client and its rpc adaptor:
 
 - the host's `tau` command calls it as a client of the gateway, at
   `/services/tau` on the gateway's clients' socket, as tau's config file
@@ -127,11 +127,11 @@ with tau's client and its rpc adaptor:
 - a tau's session calls it from its box, with the `tau` command there,
   through the tau service, whose calls the gateway carries from the box,
   saying which box each comes from (below); its runs are in its own
-  project;
-- another session, such as the web UI's, calls it with `tau_run`
-  (docs/dsh-tau/tools/index.md), in this process, and its runs are in
-  its working directory, which it names as the host's `tau` names its
-  folder.
+  project.
+
+A session on the host, such as the web UI's, runs the host's `tau` command
+in its bash (docs/dsh-tau/primers/index.md), so it calls the backend as the
+host does, and its runs are the host's.
 
 The tau service (`tau-service.ts`, `tauService(sessionOfBox, backendFor)`)
 is what the backend serves through the gateway
@@ -178,7 +178,7 @@ sessions have them.
 (`ports.ts`): the backend, `RunLifecycle`, the runs' lifecycle, and
 `sessionOfBox`, the tau's session whose box a box is, for the tau
 service; and dsh-tau's world (docs/dsh-tau/world/index.md), the `tau`
-preset's plugins and `tau_run`, `TauBoxes`, which sessions are a tau's and
+preset's plugins, `TauBoxes`, which sessions are a tau's and
 their boxes:
 
 - `isTau(sessionId)`, at once, whether a session is a tau's;
@@ -248,8 +248,8 @@ their boxes:
   the init.
 - **What dsh-tau is as a backend** is its additions to tau's primers,
   `primers/TAU.md` and `primers/TAU_DEV.md` in the package, which follow
-  each primer wherever dsh-tau gives it, as `tools/primers.ts` reads them,
-  a host's skill (docs/dsh-tau/tools/index.md) or a box's file (above), as
+  each primer wherever dsh-tau gives it, as `primers/primers.ts` reads them,
+  a host's skill (docs/dsh-tau/primers/index.md) or a box's file (above), as
   https://github.com/TauFleet/tau/blob/main/docs/spec/metadata.md asks of a backend: what a tau asks of
   dsh-tau, its entry in `tau.json`'s `backends`, `dsh-tau`, and what dsh-tau
   does with each key, is `primers/TAU_DEV.md`'s alone, and what a caller
@@ -381,8 +381,7 @@ their boxes:
   the same again, so a client that lost its connection, as when dsh
   restarts, asks again, and a client other than the one that started the
   run, sharing its run store, can finish it. A run has one result,
-  numbered 1. `tau_run`, in this process, waits for the run's end itself,
-  with `untilEnded`, rather than asking.
+  numbered 1.
 - **A run's trace**, for a caller to look into it, is its session's
   events, oldest first, as dsh's session controller inspects them: the
   prompt, each request's system prompt and tools, each model message, tool
@@ -519,7 +518,7 @@ their boxes:
   `boxFor`, so a failure to set it up fails the step rather than a tool
   call. A session that is not a tau's, as one a person gives the preset in
   the web UI, has no box, so each step fails, saying the preset is for the
-  runs the `tau` command and `tau_run` start, before the model is
+  runs the `tau` command starts, before the model is
   asked anything; and its tools reach nothing of the host. When the box was
   set up again since the agent was last told, a notice goes before the
   step's messages, saying so, and that what the commands of its box's
@@ -590,7 +589,7 @@ their boxes:
   `tau-model`, an archive or a restart of dsh, until a person
   switches it. The web UI's own sessions start on dsh's default.
 - **Its tools are its preset's.** Each tool registered at the top, for
-  every session, such as `tau_run`, works on the host, so the prompt plugin
+  every session, as by another bundle, works on the host, so the prompt plugin
   hides each from the preset's agents (`ctx.tools.restrict`, in the
   preset's scope), as each is registered, since dsh mounts the preset as
   it starts, maybe before another plugin registers its tool; and the
@@ -601,7 +600,7 @@ their boxes:
   but its box.
 - **tau's primers are no skills in a box.** Every session on the host has
   `TAU.md` and `TAU_DEV.md` as the skills `tau` and `tau-dev`
-  (docs/dsh-tau/tools/index.md), which the prompt plugin shadows in the
+  (docs/dsh-tau/primers/index.md), which the prompt plugin shadows in the
   preset's layer of dsh's skill registry with skills of the same names the
   model cannot load, so a tau's session lists neither, and reads the files
   in its box.
@@ -741,7 +740,7 @@ dsh's `web` profile lists dsh-tau after dsh's base and web bundles, in
 
 `pnpm exec dsh plugin --profile web add link:<checkout>/packages/dsh-tau`
 makes it so, the profile made from dsh's web template if it was not
-there. The web UI's sessions stay as dsh has them, with `tau_run` added.
+there. The web UI's sessions stay as dsh has them, with tau's primers added.
 docs/install.md installs it all from npm instead.
 
 After `pnpm build`, with `fleet-gateway` running,

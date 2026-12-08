@@ -178,7 +178,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
    * it first. A failure removes the box and the session's folder.
    * @param call - tau's archive of the call, which carries the tau.
    * @param caller - the host's `tau` command, or a session: a tau's, from its
-   *     box, whose runs are in its project, or another, with `tau_run`.
+   *     box, whose runs are in its project.
    */
   async create(
     call: AsyncIterable<Uint8Array>,
@@ -362,8 +362,8 @@ export class TauRuns implements TauBoxes, RunLifecycle {
 
   /**
    * The project a caller's run is in: a tau's session's own project, or
-   * else the folder the caller names, through symlinks: the host's `tau`
-   * command's, or the working directory of a session that is no tau's.
+   * else the folder the host names, through symlinks, such as its `tau`
+   * command's working directory.
    */
   private async projectFor(caller: Caller, about: About): Promise<string> {
     const own =

@@ -5,10 +5,10 @@
  * backend: what a tau asks of it in `backends`
  * (https://github.com/TauFleet/tau/blob/main/docs/spec/metadata.md) is its
  * addition to TAU_DEV.md's alone. Every session that works on the host has them
- * (./tau.ts), and the `tau` preset shadows them (../preset/prompt.ts): a tau's
- * session reads them in its box, where the box's layout puts them
+ * (./plugin.ts), and the `tau` preset shadows them (../preset/prompt.ts): a
+ * tau's session reads them in its box, where the box's layout puts them
  * (../tau/placement.ts).
- * @module @sleepymug/dsh-tau/tools/primers
+ * @module @sleepymug/dsh-tau/primers/primers
  */
 
 import {readFileSync} from 'node:fs';
@@ -36,7 +36,7 @@ export const PRIMERS: readonly Primer[] = [
   {
     name: 'tau',
     description:
-      'What a TAU, an agent packaged as a directory, takes, and what a run of one promises. Load it before you run a TAU with tau_run.',
+      'What a TAU, an agent packaged as a directory, takes, and what a run of one promises. Load it before you run a TAU with the `tau` command.',
     specifier: '@sleepymug/tau/TAU.md',
     addition: 'TAU.md',
     box: PRIMER,

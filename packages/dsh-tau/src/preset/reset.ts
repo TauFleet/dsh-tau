@@ -66,7 +66,7 @@ export const NOTICE: string =
  * this preset.
  */
 export const NOT_A_TAU: string =
-  'This session is no run of a TAU, which the `tau` agent preset is for: the `tau` command and tau_run start those. ' +
+  'This session is no run of a TAU, which the `tau` agent preset is for: the `tau` command starts those. ' +
   'Start a session with another preset.';
 
 export function apply(ctx: Context): void {

@@ -49,9 +49,8 @@ A scenario is JSON, its paths relative to its file, such as
   them.
 - `steps`: the model's tool calls, one per turn, in order.
 - `final`: the model's answer after the last step.
-- `runs`: what the model does in the runs the run starts, from its box,
-  or the session, with `tau_run`, each `{ match, steps,
-  final }`, for the run whose prompt holds the phrase `match`.
+- `runs`: what the model does in the runs the run, or the session, starts
+  with the `tau` command, each `{ match, steps, final }`, for the run whose prompt holds the phrase `match`.
   `scenarios/best-of.json` runs `examples/best-of`, given a shout tau of the
   caller's folder and the report as extra files, and a call to make; its
   agent reads the box README and the shout's `tau.json`, then writes a

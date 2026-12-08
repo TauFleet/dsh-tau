@@ -41,7 +41,7 @@ function forSession(sessionId: string): AssembleContext {
   } as unknown as AssembleContext;
 }
 
-test("a tau's prompt says where the model works, how its run ends and where tau's primers are, and leaves out dsh's sections and runtime contexts about the host", async () => {
+test("a tau's prompt says where the model works, how its run ends and where tau's primers are, and leaves out the sections about the host, dsh's and dsh-tau's, and dsh's runtime contexts", async () => {
   const ctx = await prompted();
   const section = (
     name: string,
@@ -55,6 +55,7 @@ test("a tau's prompt says where the model works, how its run ends and where tau'
     });
   };
   section('harness:source', 'HARNESS_SOURCE', 'The checkout is at /host/dsh.');
+  section('tau:host', 'TOOL_SUBAGENT', 'Run TAUs with `tau run` in bash.');
   section('tool:bash', 'TOOL_BASH', 'Check the exit code.');
   section(
     'tool:write',
@@ -257,7 +258,7 @@ test("the preset shadows the skills of tau's primers, which the host has, for it
   assert.deepEqual(await invocable({agent: 'another'}), ['tau', 'tau-dev']);
 });
 
-test("the preset hides the host's tools, such as tau_run, from each of its agents, and from no other, as each is registered", async () => {
+test("the preset hides the host's tools, such as another bundle's, from each of its agents, and from no other, as each is registered", async () => {
   const ctx = new Context();
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
@@ -285,7 +286,7 @@ test("the preset hides the host's tools, such as tau_run, from each of its agent
       inner.tools.register(tool('bash'));
     },
   });
-  ctx.tools.register(tool('tau_run'));
+  ctx.tools.register(tool('host_tool'));
   const agent = {agent: "a tau's"};
   bindScopeParent(agent, preset);
   assert.deepEqual(
@@ -297,6 +298,6 @@ test("the preset hides the host's tools, such as tau_run, from each of its agent
       .schemas({agent: 'another'})
       .map(({name}) => name)
       .sort(),
-    ['tau_run', 'web_fetch'],
+    ['host_tool', 'web_fetch'],
   );
 });

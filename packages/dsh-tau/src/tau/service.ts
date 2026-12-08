@@ -9,9 +9,9 @@
  * ended; gives where it is, at once, and back its result, once it ended, for
  * the caller's adaptor to check and put at the caller's paths, and its trace,
  * its dsh session's events; and releases the run, removing its box. It never
- * learns a caller's paths, so it serves the host's `tau` command, which reaches
- * every run, and a session, a tau's from its box or another with `tau_run`,
- * which reaches only the runs it started, alike; a run's end releases those it
+ * learns a caller's paths, so it serves the host, through the gateway, which
+ * reaches every run, and a tau's session, from its box, which reaches only the
+ * runs it started, alike; a run's end releases those it
  * started whose result it did not take, and its release all it started. The
  * service reaches dsh's sessions only through {@link Sessions}.
  * @module @sleepymug/dsh-tau/tau/service
@@ -40,7 +40,7 @@ export interface RunStatus {
   /** The run's id, its session's. */
   sessionId: string;
   /**
-   * The run that started this one from its box, or with `tau_run`, if one did.
+   * The run that started this one from its box, if one did.
    */
   parent?: string;
   /** What names the run, as its caller gave it. */
@@ -155,8 +155,8 @@ export class TauService {
    * session, and give it the prompt, unless its tau has an init, which the
    * watch runs first. A failure on the way undoes it all. Then the run is
    * watched until it ends.
-   * @param caller - who submits it: the host's `tau` command, or a session: a
-   *     tau's, from its box, or another, with `tau_run`.
+   * @param caller - who submits it: the host, through the gateway, or a tau's
+   *     session, from its box.
    * @param call - tau's archive of the call, which carries the tau.
    */
   async submit(

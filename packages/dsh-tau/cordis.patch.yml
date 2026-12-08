@@ -8,8 +8,8 @@
 # tau-backend, the tau backend (docs/dsh-tau/tau/index.md), which makes each
 # tau's session through dsh's session controller, with the `tau` agent preset
 # below, whose tools work in the session's box, and registers the tau service
-# with the gateway, which puts the `tau` command in every box; tau_run, with
-# which any session runs a tau; and, in place of dsh-base's `spill-local`, a
+# with the gateway, which puts the `tau` command in every box; tau's primers,
+# with which any session runs a tau with the `tau` command; and, in place of dsh-base's `spill-local`, a
 # spill store that keeps a tau's session's results in its conversation
 # (docs/dsh-tau/world/index.md). A patch's `name` only asserts an existing
 # row's module, so swapping a module means disabling its row and inserting a
@@ -45,7 +45,7 @@
     - id: tau-world-spill
       name: '@sleepymug/dsh-tau/world/spill'
 
-# ═══ tau-backend, and tau_run ═══
+# ═══ tau-backend, and tau's primers ═══
 
 - insert:
     # `ctx.tauModel`: the model every tau's session starts on, in place
@@ -90,13 +90,13 @@
       config:
         dshHome: !!js dshHomePath()
 
-    # tau_run: run a tau, as `tau run --adaptor fleet` does, as this
-    # session's child (docs/dsh-tau/tools/index.md), for every session,
-    # whatever its agent preset, writing only where its sandbox lets it. The
-    # `tau` preset hides it from a tau's session, which runs taus with the
-    # `tau` command in its box instead.
-    - id: tool-tau
-      name: '@sleepymug/dsh-tau/tools/tau'
+    # tau's primers as skills, and the system prompt's section on running
+    # TAUs with the `tau` command in bash (docs/dsh-tau/primers/index.md), for
+    # every session, whatever its agent preset. The `tau` preset shadows the
+    # skills and leaves the section out for a tau's session, which reads the
+    # primers in its box.
+    - id: tau-primers
+      name: '@sleepymug/dsh-tau/primers/plugin'
 
 # ═══ The box terminal ═══
 
@@ -139,8 +139,8 @@
 
           # Where the model works, its box and the run's files, how its run
           # ends, and what it runs programs with, in place of dsh's sections
-          # about the host, which are false in a box; none of the host's
-          # tools, which every session has, such as tau_run; and none of the
+          # about the host, which are false in a box, dsh-tau's on running
+          # TAUs from the host too; none of the host's tools; and none of the
           # skills of tau's primers, which the box has as files.
           - id: tau-prompt
             name: '@sleepymug/dsh-tau/preset/prompt'

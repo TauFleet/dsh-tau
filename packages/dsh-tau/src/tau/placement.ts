@@ -29,7 +29,7 @@ import {decodeResult, packResult, unpackCall} from '@sleepymug/tau/wire-tar';
 import {packTree, unpackTree} from '@sleepymug/fleet-protocol/pack';
 import {FileType} from '@sleepymug/fleet-protocol/box';
 import {messageOf} from '../util/error.ts';
-import {PRIMERS, textOf} from '../tools/primers.ts';
+import {PRIMERS, textOf} from '../primers/primers.ts';
 import {CONTEXT, FOLDERS, SELF, placer} from './layout.ts';
 import type {Accepted} from './admission.ts';
 import type {FleetBoxPort} from './ports.ts';
@@ -57,7 +57,7 @@ export interface Setup {
  * Lay a run's box out from its call: place, in `scratch`, as the box will
  * have them, the tau the call carries, each file's content, each `out`
  * directory's folder, the run's context, and tau's primers, with dsh-tau's
- * additions (../tools/primers.ts); put them in
+ * additions (../primers/primers.ts); put them in
  * the box, at its root, as one tree; and remove `scratch`.
  * @param call - the file of the run's call, as it was admitted.
  */

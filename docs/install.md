@@ -76,9 +76,10 @@ On linux, with Docker and pnpm on the PATH:
 Then, with `fleet-gateway` running, `dsh web` starts dsh with the web UI and
 the tau backend, and `tau run <tau-dir> --call <call.json>` runs a tau,
 as tau's config file says, or with `--adaptor fleet`. Each session the web
-UI makes has `tau_run`, which runs one too, where its sandbox lets it write
-(docs/dsh-tau/tools/index.md); and in each tau's box, the `tau` command, of
-the tau dsh-tau is installed with, runs one, as the box's run's.
+UI makes runs one with the same command, in its bash, as the host, where its
+sandbox lets it write (docs/dsh-tau/primers/index.md); and in each tau's
+box, the `tau` command, of the tau dsh-tau is installed with, runs one, as
+the box's run's.
 
 dsh-tau reaches the gateway as a user, as fleet's client config says,
 `$FLEET_ADDRESS` and `$FLEET_TOKEN`, else `~/.config/fleet/config.yaml`,

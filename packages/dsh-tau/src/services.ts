@@ -6,7 +6,6 @@
  * - `ctx.tauRuns`: the runs of taus and their boxes
  *   (./tau/runs-plugin.ts), as the world uses them and as the tau backend does
  *   (./tau/ports.ts).
- * - `ctx.tauBackend`: the tau backend (./tau/plugin.ts).
  * - `ctx.tauModel`: the model a tau's session starts on, as its config has
  *   it now (./tau/model-plugin.ts).
  * @module @sleepymug/dsh-tau/services
@@ -16,13 +15,11 @@ import type {} from '@deepseek-ai/cordis';
 import type {Fleet} from '@sleepymug/fleet';
 import type {TauModelChoice} from './tau/model.ts';
 import type {RunLifecycle, TauBoxes} from './tau/ports.ts';
-import type {TauService} from './tau/service.ts';
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
     fleet: Fleet;
     tauRuns: TauBoxes & RunLifecycle;
-    tauBackend: TauService;
     tauModel: TauModelChoice;
   }
 }
