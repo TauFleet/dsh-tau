@@ -50,7 +50,7 @@ export const COMMANDS: Record<string, string> = {
 export const CLIENT: string =
   '`defaultClient()`, from `@sleepymug/tau`, runs TAUs here, as the `tau` command does: ' +
   '`const tau = await defaultClient(); await tau.run(dir, call)` runs one and waits, ' +
-  'giving how it ended, `{ ok, text, failure }`; `start` and `finish` run several at once. ' +
+  'giving its result, `{ result, ok, text, failure }`; `start` gives a run, whose `finish` and `release` let several run at once. ' +
   `What a call is, and what a run promises: ${BOX_LAYOUT.services}/${SERVICE}/TAU.md.`;
 
 /**

@@ -32,7 +32,7 @@ import type {Session} from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-skill';
 import type {} from '@deepseek-ai/dsh-system-prompt';
 import {defineTool} from '@deepseek-ai/dsh-tools';
-import {createClient, traceLines} from '@sleepymug/tau';
+import {createClient, readCall, traceLines} from '@sleepymug/tau';
 import {createRouterTransport} from '@connectrpc/connect';
 import {createRpcAdaptor, runsRoutes} from '@sleepymug/tau/rpc';
 import type {TauBoxes} from '../tau/ports.ts';
@@ -152,8 +152,9 @@ export function apply(ctx: Context): void {
           adaptors: {rpc: createRpcAdaptor({transport, project: cwd})},
         });
         const tauDir = resolve(cwd, args.tau);
-        const call = {files: args.files ?? {}, args: args.args ?? {}};
-        const {call: resolved} = client.check(tauDir, call, cwd);
+        // The model's JSON, read as a call, or refused, listing why.
+        const call = readCall({files: args.files ?? {}, args: args.args ?? {}});
+        const resolved = client.check(tauDir, call, {cwd});
         const targets = Object.entries(resolved.files).flatMap(
           ([name, {mode}]) =>
             mode === 'in' ? [] : [resolved.paths[name] as string],
@@ -167,7 +168,7 @@ export function apply(ctx: Context): void {
           cwd,
           signal: exec.signal,
         });
-        const sessionId = run.slice('rpc:'.length);
+        const sessionId = run.id.slice('rpc:'.length);
         try {
           await ctx.tauBackend.untilEnded(caller, sessionId, exec.signal);
           // Its sandbox, or what is at its paths, may have changed while the
@@ -178,10 +179,10 @@ export function apply(ctx: Context): void {
             await mkdir(dirname(at), {recursive: true});
             await writeFile(
               at,
-              traceLines(await client.trace(run, {signal: exec.signal})),
+              traceLines(await run.trace({signal: exec.signal})),
             );
           }
-          const {ok, text, failure} = await client.finish(run, {
+          const {ok, text, failure} = await run.finish({
             signal: exec.signal,
           });
           return {
@@ -191,7 +192,7 @@ export function apply(ctx: Context): void {
             ...(failure === undefined ? {} : {failure}),
           };
         } finally {
-          await client.release(run).catch(() => {});
+          await run.release().catch(() => {});
         }
       },
     }),

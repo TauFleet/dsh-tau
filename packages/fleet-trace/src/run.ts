@@ -34,7 +34,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {createClient, type WireAdaptor} from '@sleepymug/tau';
+import {type Call, createClient, type WireAdaptor} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {createRpcAdaptor, FLEET_SERVICE} from '@sleepymug/tau/rpc';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
@@ -65,10 +65,7 @@ export interface Scenario {
    * The run's call, its files and args, as `tau start` takes them; relative
    * paths are the caller's folder's.
    */
-  call?: {
-    files?: Record<string, string | string[] | {path: string | string[]}>;
-    args?: Record<string, unknown>;
-  };
+  call?: Call;
   /** The model's tool calls, in order, one per turn. */
   steps: Step[];
   /** The model's last answer, after the last step. */
@@ -230,7 +227,7 @@ export async function runScenario(
       const call = scenario.call ?? {};
       // The folder of each file's path, where an `out` goes.
       const paths = Object.values(call.files ?? {}).flatMap(file =>
-        typeof file === 'object' && !Array.isArray(file) ? file.path : file,
+        typeof file === 'object' && 'path' in file ? file.path : file,
       );
       for (const path of paths) {
         mkdirSync(dirname(resolve(work, path)), {recursive: true});
@@ -242,11 +239,11 @@ export async function runScenario(
           cwd: work,
         }),
       );
-      const id = run.slice('rpc:'.length);
+      const id = run.id.slice('rpc:'.length);
       model.prompt = promptOf(home, id).trim();
       // The run is released with the others, once its caller's folder is kept.
       const ended = await Promise.race([
-        failing('finish', client.finish(run)),
+        failing('finish', run.finish()),
         exited,
         interrupted,
       ]);

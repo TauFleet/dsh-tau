@@ -18,6 +18,7 @@ import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {
+  type Call,
   type CallFile,
   checkInputs,
   type Delivery,
@@ -72,7 +73,7 @@ const EXPANDED =
 async function fixture(t: {after(fn: () => Promise<void>): void}): Promise<{
   work: string;
   tauDir: string;
-  call: {files: Record<string, string>; args: Record<string, unknown>};
+  call: Call;
 }> {
   const work = await mkdtemp(join(tmpdir(), 'dsh-tau-test-'));
   t.after(() => rm(work, {recursive: true, force: true}));
@@ -155,7 +156,7 @@ function make(
  */
 function callOf(
   tauDir: string,
-  call: unknown,
+  call: Call,
   cwd: string,
 ): {
   about: {title: string; project: string};
@@ -206,7 +207,7 @@ async function startIn(
   service: TauService,
   caller: Caller,
   tauDir: string,
-  call: unknown,
+  call: Call,
   cwd: string,
 ): Promise<Started> {
   const {about, archive, delivery} = callOf(tauDir, call, cwd);
@@ -219,7 +220,7 @@ async function startIn(
 async function create(
   service: {tauRuns: TauRuns},
   tauDir: string,
-  call: unknown,
+  call: Call,
   cwd: string,
 ): Promise<Started> {
   const {about, archive, delivery} = callOf(tauDir, call, cwd);
