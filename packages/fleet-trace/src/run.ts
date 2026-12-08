@@ -39,6 +39,7 @@ import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {createRpcAdaptor, FLEET_SERVICE} from '@sleepymug/tau/rpc';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
 import {Fleet} from '@sleepymug/fleet';
+import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
 import {ScriptedModel, type Script, type Step} from './model.ts';
 import {render} from './render.ts';
@@ -104,6 +105,15 @@ const DSH = binOf('@deepseek-ai/dsh', 'dsh');
 /** The image the boxes run: $FLEET_TRACE_IMAGE, or the gateway's default. */
 const IMAGE = process.env.FLEET_TRACE_IMAGE;
 
+/** The scratch gateway's one user, an admin, as whom its clients call. */
+const ADMIN = 'fleet-trace';
+
+/** Where the scratch gateway is, and the admin's token its clients say. */
+interface ScratchGateway {
+  address: string;
+  token: string;
+}
+
 /**
  * Run a scenario, and write what the model was sent to `out`, which is emptied
  * first.
@@ -128,7 +138,8 @@ export async function runScenario(
   const fleetHome = join(scratch, 'fleet');
   const fleetSock = join(fleetHome, 'fleet.sock');
   const work = join(scratch, 'work');
-  const env = scratchEnv(scratch, fleetSock);
+  const gateway = {address: fleetSock, token: await admin(fleetHome)};
+  const env = scratchEnv(scratch, gateway);
   const model = await ScriptedModel.start(
     scenario.steps,
     scenario.final,
@@ -195,7 +206,7 @@ export async function runScenario(
     // driver listens.
     const ready = async (): Promise<boolean> =>
       existsSync(driverSocket(home)) &&
-      (await services(fleetSock)).includes('tau');
+      (await services(gateway)).includes('tau');
     await Promise.race([
       untilAsync(
         async () =>
@@ -207,7 +218,7 @@ export async function runScenario(
       interrupted,
     ]);
     const runs = createRpcAdaptor({
-      transport: serviceTransport(FLEET_SERVICE, {FLEET_ADDRESS: fleetSock}),
+      transport: transportOf(gateway),
       project: work,
     });
     for (const [path, text] of Object.entries(scenario.files ?? {})) {
@@ -265,21 +276,17 @@ export async function runScenario(
       `${JSON.stringify(result, null, 2)}\n`,
     );
     cpSync(work, join(out, 'work'), {recursive: true, verbatimSymlinks: true});
-    await releaseRuns(fleetSock, runs);
+    await releaseRuns(gateway, runs);
     released = true;
   } finally {
     if (!released && dsh?.exitCode === null) {
       await releaseRuns(
-        fleetSock,
-        createRpcAdaptor({
-          transport: serviceTransport(FLEET_SERVICE, {
-            FLEET_ADDRESS: fleetSock,
-          }),
-        }),
+        gateway,
+        createRpcAdaptor({transport: transportOf(gateway)}),
       ).catch(() => {});
     }
     if (dsh !== undefined) await stop(dsh);
-    if (fleet?.exitCode === null) await removeBoxes(fleetSock).catch(() => {});
+    if (fleet?.exitCode === null) await removeBoxes(gateway).catch(() => {});
     if (notes !== undefined) await stop(notes);
     if (fleet !== undefined) await stop(fleet);
     await model.close();
@@ -383,20 +390,43 @@ function packageName(path: string): string {
 }
 
 /**
+ * Add the scratch gateway's admin, {@link ADMIN}, to the users' file in its
+ * home, `users.json`, as the gateway finds it, and make a token of its.
+ * @return the token.
+ */
+async function admin(fleetHome: string): Promise<string> {
+  const users = new FileUsers(join(fleetHome, 'users.json'));
+  await users.setUser(ADMIN, 'admin');
+  return await users.createToken(ADMIN, 'fleet-trace');
+}
+
+/** A transport to the scratch gateway's tau service, as its admin. */
+function transportOf({address, token}: ScratchGateway) {
+  return serviceTransport(FLEET_SERVICE, {
+    FLEET_ADDRESS: address,
+    FLEET_TOKEN: token,
+  });
+}
+
+/**
  * The environment of the programs fleet-trace starts: its own, but for fleet's
  * variables, as a token, a config file or a socket of the developer's, which
  * the scratch gateway and its clients take none of: their config files are
  * none there, in the scratch folder, and the clients reach the gateway at
- * `fleetSock`, as no user.
+ * its address, as its admin, with the admin's token.
  */
-function scratchEnv(scratch: string, fleetSock: string): NodeJS.ProcessEnv {
+function scratchEnv(
+  scratch: string,
+  {address, token}: ScratchGateway,
+): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
         ([name]) => !name.startsWith('FLEET_'),
       ),
     ),
-    FLEET_ADDRESS: fleetSock,
+    FLEET_ADDRESS: address,
+    FLEET_TOKEN: token,
     FLEET_CONFIG: join(scratch, 'fleet.yaml'),
     FLEET_GATEWAY_CONFIG: join(scratch, 'fleet-gateway.yaml'),
   };
@@ -437,8 +467,8 @@ function startNode(
 }
 
 /** Remove every box of the scratch gateway, whatever a run left. */
-async function removeBoxes(fleetSock: string): Promise<void> {
-  const client = await Fleet.connect({address: fleetSock});
+async function removeBoxes(gateway: ScratchGateway): Promise<void> {
+  const client = await Fleet.connect(gateway);
   try {
     for (const box of await client.list()) {
       await client
@@ -507,10 +537,10 @@ function drive(socket: string, request: Request): Promise<Settled> {
  * its session, and the run that started it, in its labels.
  */
 async function releaseRuns(
-  fleetSock: string,
+  gateway: ScratchGateway,
   runs: WireAdaptor,
 ): Promise<void> {
-  const client = await Fleet.connect({address: fleetSock});
+  const client = await Fleet.connect(gateway);
   try {
     const sessions = (await client.list()).flatMap(({labels}) =>
       labels['dsh.session'] === undefined
@@ -529,12 +559,12 @@ async function releaseRuns(
 }
 
 /**
- * The names of the services the gateway at `fleetSock` has registered now; none
- * if it does not answer.
+ * The names of the services the scratch gateway has registered now; none if it
+ * does not answer.
  */
-async function services(fleetSock: string): Promise<string[]> {
+async function services(gateway: ScratchGateway): Promise<string[]> {
   try {
-    const client = await Fleet.connect({address: fleetSock});
+    const client = await Fleet.connect(gateway);
     try {
       return (await client.serviceList()).map(service => service.name);
     } finally {

@@ -625,8 +625,8 @@ their boxes:
   process, go through tau's `runsRoutes`, which checks each request as from
   a client the backend does not trust, and then to the backend for its
   caller, `backendFor(caller)`, so what a box sends is checked as what the
-  host does. The host's are its owner's alone, as the gateway's clients'
-  socket is (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md); a box's caller is the box the gateway
+  host does. The host's are its users', each saying a token, as every
+  call of the gateway's does (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#users); a box's caller is the box the gateway
   says, never what the box says.
 - **Printing.** The backend prints what it does, the expanded prompt
   included, through its platform's `log` (docs/dsh-tau/index.md): on
@@ -726,7 +726,9 @@ their boxes:
 
 ## How it runs
 
-fleet's gateway runs on its own, `fleet-gateway` (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#the-command).
+fleet's gateway runs on its own, `fleet-gateway` (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#the-command),
+its first admin and the client config dsh-tau reaches it with made once by
+`fleet-gateway init`.
 dsh's `web` profile lists dsh-tau after dsh's base and web bundles, in
 `$DSH_HOME/profiles/web/package.json`:
 

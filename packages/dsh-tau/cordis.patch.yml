@@ -19,8 +19,9 @@
 
 # `ctx.tauRuns`: which sessions are a tau's, and their boxes, which the
 # gateway keeps, in the registry $DSH_HOME/tau/runs/; and `ctx.fleet`,
-# the gateway's client, at the gateway's address as the fleet SDK finds it,
-# $FLEET_ADDRESS or ~/.fleet/fleet.sock. It needs nothing of dsh's, so the
+# the gateway's client, at the gateway's address and with a user's token as
+# the fleet SDK finds them, $FLEET_ADDRESS and $FLEET_TOKEN, or the client
+# config's, which `fleet-gateway init` writes. It needs nothing of dsh's, so the
 # spill store below, and the `tau` preset's box, build on it.
 - insert:
     - id: tau-runs

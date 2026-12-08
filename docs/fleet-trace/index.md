@@ -73,7 +73,8 @@ told so after the prompt, defines the term.
 ## Design
 
 - **A scratch gateway.** Each run makes a fleet home in a temporary
-  folder, and runs `fleet-gateway` on it, of the fleet fleet-trace is
+  folder, its one user an admin, `fleet-trace`, with a token, in the
+  home's `users.json`, and runs `fleet-gateway` on it, of the fleet fleet-trace is
   installed with
   (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#the-command),
   its own image `$FLEET_TRACE_IMAGE`, or `node:26.9.0-trixie`, which Docker
@@ -86,13 +87,14 @@ told so after the prompt, defines the term.
   bundles, as dsh's `web` profile has them, mounts fleet-trace's driver,
   and routes the model to the scripted one; dsh's own `plugin install`
   installs it. It runs fleet-trace's dsh, on a free port, with
-  `$FLEET_ADDRESS` naming the scratch gateway's address, so dsh-tau's boxes are
+  `$FLEET_ADDRESS` naming the scratch gateway's address and `$FLEET_TOKEN`
+  the admin's token, so dsh-tau's boxes are
   the scratch gateway's, and its tau service registers there; dsh is ready
   once the gateway lists the tau service, and the driver listens.
 - **The run** is started and finished through the gateway's tau service,
   as `tau start --adaptor fleet` and `tau finish` do it on the host, with
   tau's client and its rpc adaptor over fleet's transport to the tau
-  service at the scratch gateway's address, which pack the call and put the result at the caller's
+  service at the scratch gateway's address, as its admin, which pack the call and put the result at the caller's
   paths, the scripted model told the run's prompt by dsh-tau's registry in
   the scratch home, with the caller's folder made from `files`, and the
   folder of each file's path in `call`, where an `out` goes.

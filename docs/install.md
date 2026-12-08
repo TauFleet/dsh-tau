@@ -25,8 +25,9 @@ On linux, with Docker and pnpm on the PATH:
    `pnpm approve-builds --global` for dsh's native dependencies.
 
 2. fleet's gateway, installed and running as fleet's install says
-   (https://github.com/TauFleet/fleet/blob/main/docs/install.md); it must
-   be running whenever dsh-tau is.
+   (https://github.com/TauFleet/fleet/blob/main/docs/install.md), with
+   its first admin and the client config made by `fleet-gateway init`;
+   it must be running whenever dsh-tau is.
 
 3. tau's command, `tau`:
 
@@ -79,8 +80,12 @@ UI makes has `tau_run`, which runs one too, where its sandbox lets it write
 (docs/dsh-tau/tools/index.md); and in each tau's box, the `tau` command, of
 the tau dsh-tau is installed with, runs one, as the box's run's.
 
-dsh-tau finds the gateway at its address, `$FLEET_ADDRESS`, or
-`~/.fleet/fleet.sock`. A profile names the image of a run's box, an
+dsh-tau reaches the gateway as a user, as fleet's client config says,
+`$FLEET_ADDRESS` and `$FLEET_TOKEN`, else `~/.config/fleet/config.yaml`,
+which `fleet-gateway init` writes, since every call of the gateway's says
+a user's token
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#users);
+the boxes of its runs are that user's. A profile names the image of a run's box, an
 admitted one's name, with a row of its own for `tau-runs` in its
 `cordis.patch.yml`, `~/.dsh/profiles/web/cordis.patch.yml` for the `web`
 profile, which replaces the row's whole config, so it states the dsh home

@@ -34,9 +34,10 @@ import {
   DockerDriver,
   fleetPaths,
   FleetGateway,
-  NO_USER,
+  MemoryUsers,
   serve,
   systemPlatform as fleetPlatform,
+  type User,
 } from '@sleepymug/fleet-gateway/gateway';
 import {systemPlatform} from '../platform.ts';
 import {abortable} from '../util/abort.ts';
@@ -1553,8 +1554,12 @@ async function absent(image: string): Promise<string | false> {
   );
 }
 
+/** The admin of the real gateway, whose token its client says. */
+const ADMIN = 'admin';
+
 /**
  * A gateway in this process, on sockets of the test's, its boxes Docker's,
+ * its one user the admin {@link ADMIN}, in memory,
  * with the tau service served, as dsh-tau serves it, its calls served by
  * whichever backend `served` names.
  */
@@ -1571,11 +1576,14 @@ async function realFleet(
     platform,
     image: IMAGE,
   });
-  const serving = await serve(gateway, {
-    clients: paths.socket,
-    boxes: paths.gatewaySocket,
-  });
-  const client = await Fleet.connect({address: paths.socket});
+  const users = new MemoryUsers();
+  const token = users.add(ADMIN, 'admin');
+  const serving = await serve(
+    gateway,
+    {clients: paths.socket, boxes: paths.gatewaySocket},
+    {authenticator: users},
+  );
+  const client = await Fleet.connect({address: paths.socket, token});
   await client.serve(
     tauService(
       box => served().tauRuns.sessionOfBox(box),
@@ -1585,8 +1593,9 @@ async function realFleet(
   t.after(async () => {
     await client.close();
     // The gateway leaves its boxes running as it closes; the test's go with it.
-    for (const box of gateway.listBoxes({}, NO_USER)) {
-      await gateway.removeBox(box.id, NO_USER).catch(() => {});
+    const admin: User = {id: ADMIN, role: 'admin'};
+    for (const box of gateway.listBoxes({}, admin)) {
+      await gateway.removeBox(box.id, admin).catch(() => {});
     }
     await serving.close();
   });

@@ -115,7 +115,8 @@ Beside each part's own modules:
 ## Built on
 
 - fleet's gateway, `fleet-gateway`, which must be running (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md),
-  through `@sleepymug/fleet`, the box API's and the gateway API's
+  reached as a user, with the token of fleet's client config, which
+  `fleet-gateway init` writes, or `$FLEET_TOKEN`, through `@sleepymug/fleet`, the box API's and the gateway API's
   types, `@sleepymug/fleet-protocol`, and fleet-protocol's pack's trees,
   `@sleepymug/fleet-protocol/pack`.
 - `@sleepymug/tau`, for the backend SDK, the rpc adaptor's service,
