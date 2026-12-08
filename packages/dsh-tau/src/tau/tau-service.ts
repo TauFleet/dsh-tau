@@ -38,8 +38,8 @@ export const DESCRIPTION =
 /** What the tau service's command does, for the box's README. */
 export const COMMANDS: Record<string, string> = {
   tau:
-    "Runs a TAU and waits for it, `tau run <dir> --call-json '<call>'`, printing how it ended as JSON, or starts it, `tau start`, " +
-    'so that several run at once; `tau --help` says the rest.',
+    'Runs a TAU and waits for it, `tau run <dir> name=value name:=json …`, a pair for each file and arg, as `tau usage <dir>` ' +
+    'shows them, printing its result as JSON; or starts it, `tau start`, so that several run at once; `tau --help` says the rest.',
 };
 
 /**
