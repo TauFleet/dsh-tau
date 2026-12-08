@@ -19,8 +19,9 @@ every agent has what it registers, whatever its preset:
 - a system-prompt section, `tau:host`, which says the session runs TAUs
   with the `tau` command in bash, `tau usage <dir>` showing what one takes
   and `tau run <dir> name=value …` running it, its outputs going to the
-  session's paths, so where it may write; and to load `tau` before running
-  one and `tau-dev` before making one.
+  session's paths, so where it may write; that more, several runs or calls
+  made from data, is a script on tau's SDK, which `tau exec <script>` runs;
+  and to load `tau` before running one and `tau-dev` before making one.
 
 ## Design
 

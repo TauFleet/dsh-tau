@@ -39,7 +39,8 @@ export const DESCRIPTION =
 export const COMMANDS: Record<string, string> = {
   tau:
     'Runs a TAU and waits for it, `tau run <dir> name=value name:=json …`, a pair for each file and arg, as `tau usage <dir>` ' +
-    'shows them, printing its result as JSON; or starts it, `tau start`, so that several run at once; `tau --help` says the rest.',
+    'shows them, printing its result as JSON; or starts it, `tau start`, so that several run at once; `tau exec <script>` runs a ' +
+    'script on its SDK, wherever it is; `tau --help` says the rest.',
 };
 
 /**
@@ -48,7 +49,8 @@ export const COMMANDS: Record<string, string> = {
  * the command take and give, which the tau's semantics are, not dsh-tau's.
  */
 export const CLIENT: string =
-  '`defaultClient()`, from `@sleepymug/tau`, runs TAUs here, as the `tau` command does: ' +
+  '`defaultClient()`, from `@sleepymug/tau`, runs TAUs here, as the `tau` command does, in a script written for the task ' +
+  'at hand that `tau exec <script>` runs, wherever it is: ' +
   '`const tau = await defaultClient(); await tau.run(dir, call)` runs one and waits, ' +
   'giving its result, `{ result, ok, text, failure }`; `start` gives a run, whose `finish` and `release` let several run at once. ' +
   `What a call is, and what a run promises: ${BOX_LAYOUT.services}/${SERVICE}/TAU.md.`;
