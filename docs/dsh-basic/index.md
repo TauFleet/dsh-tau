@@ -1,6 +1,6 @@
-# dsh-tau-basic
+# dsh-basic
 
-dsh-tau's opinionated default for a profile's own sessions, the ones the
+An opinionated default for a profile's own sessions, beside dsh-tau, the ones the
 web UI makes: one agent preset, `basic`, a coding agent as simple as pi's,
 and dsh's other presets off. Its sessions have no subagents, teams, todo,
 plan mode, goals or background jobs, so work they would hand to other
@@ -10,13 +10,12 @@ agents goes to taus, with the `tau` command in bash
 
 ## Install
 
-After dsh-tau, in the same profile:
+It is private, not published: after dsh-tau, in the same profile, from a
+checkout:
 
 ```
-dsh plugin --profile web add @sleepymug/dsh-tau-basic
+dsh plugin --profile web add link:<checkout>/packages/dsh-basic
 ```
-
-or, from a checkout, `./packages/dsh-tau-basic`.
 
 ## What it sets
 
