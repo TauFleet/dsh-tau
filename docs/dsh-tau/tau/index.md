@@ -23,9 +23,18 @@ package, tau, puts the `tau` command in every box, whose runs are that
 box's run's, and which the host's `tau` command reaches as a client of the
 gateway.
 
+## Shared execution extension
+
+The [shared-runtime contract](<shared-runtime.md>) adds trusted native child
+sessions in the same box, explicit installed-plugin resource snapshots, managed
+jobs, and delivery sealing. It supersedes the single-session/foreground-only
+assumptions below for that composition; root TAU RPC identity and file delivery
+remain unchanged. Recovery limitations are explicit in that contract.
+
 ## Provides
 
-Four dsh plugins, which dsh-tau's `cordis.patch.yml` mounts:
+The root-run plugins, alongside the `tau-members` Host membership/environment
+facade plugin, are mounted by the bundle patch:
 
 - `tau-runs` (`@sleepymug/dsh-tau/tau/runs-plugin`): the runs of
   taus and their boxes (`runs.ts`), as `ctx.tauRuns`, and the client

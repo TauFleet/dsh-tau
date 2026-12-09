@@ -4,7 +4,9 @@ tau and fleet in dsh: dsh-tau runs each run of a tau
 ([tau](https://github.com/TauFleet/tau)) as a dsh session in a box of
 fleet's gateway ([fleet](https://github.com/TauFleet/fleet)), serves the
 backend as the gateway's tau service, whose `tau` command every session runs
-TAUs with.
+TAUs with. Trusted native child sessions can share their main run's box;
+see [shared execution environments and plugin resources](<docs/dsh-tau/tau/shared-runtime.md>)
+for the lifecycle, isolation and recovery boundaries.
 
 | Package | What it is | Docs |
 |---|---|---|
