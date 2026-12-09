@@ -1,0 +1,215 @@
+{
+  "tau": "../../../examples/plugin-shared",
+  "bundles": [
+    {
+      "path": "${ENV:VERIPOWER_ROOT}",
+      "files": [
+        "package.json",
+        ".dsh",
+        "skills",
+        "framework",
+        "requirements.txt",
+        "docs"
+      ],
+      "modules": [
+        "@deepseek-ai/dsh-llm",
+        "@deepseek-ai/dsh-skill-filesystem"
+      ]
+    }
+  ],
+  "resourceRoots": [
+    "${BUNDLE:@chipweaver/veripower}/skills",
+    "${BUNDLE:@chipweaver/veripower}/framework",
+    "${BUNDLE:@chipweaver/veripower}/requirements.txt",
+    "${BUNDLE:@chipweaver/veripower}/docs"
+  ],
+  "files": {
+    "project/probe.md": "Infrastructure-only smoke: share files, run VCS and inspect evidence. Not engineering signoff.\n"
+  },
+  "call": {
+    "files": {
+      "project": "project",
+      "report": "out/report.json"
+    },
+    "args": {
+      "eda": true
+    }
+  },
+  "steps": [
+    {
+      "tool": "skill",
+      "args": {
+        "name": "design-flow"
+      }
+    },
+    {
+      "tool": "bash",
+      "expectToolText": "Design Flow",
+      "args": {
+        "description": "Run the original plugin kernel in the shared box",
+        "command": "set -eo pipefail; python3 '${BUNDLE:@chipweaver/veripower}/framework/scripts/kernel.py' status --workspace /tau/workspace/project | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result.get(\"ok\",True) is not False; print(\"KERNEL_STATUS_PASS\")'"
+      }
+    },
+    {
+      "tool": "subagent",
+      "expectToolText": "KERNEL_STATUS_PASS",
+      "args": {
+        "description": "Exercise shared-box execution and native jobs",
+        "prompt": "FLEET_TRACE_SHARED_EXECUTOR. Use the installed synthesis skill and shared project /tau/workspace/project. Run the fixture computation, collect your managed job output, then finish. Do not modify the original plugin or claim engineering acceptance."
+      }
+    },
+    {
+      "tool": "read",
+      "waitFor": "EXECUTOR_COMPLETE",
+      "args": {
+        "file_path": "/tau/workspace/project/executor/report.json"
+      }
+    },
+    {
+      "tool": "subagent",
+      "expectToolText": "shared-session",
+      "args": {
+        "description": "Independently inspect shared execution evidence",
+        "prompt": "FLEET_TRACE_SHARED_REVIEWER. Load the original rtl-design skill and independent review contract. Inspect /tau/workspace/project/executor evidence; write only project/review through the fixture evidence checker. This is a mechanism probe, not an engineering review verdict."
+      }
+    },
+    {
+      "tool": "read",
+      "waitFor": "REVIEWER_COMPLETE",
+      "args": {
+        "file_path": "/tau/workspace/project/review/findings.json"
+      }
+    },
+    {
+      "tool": "bash",
+      "expectToolText": "infrastructure evidence only",
+      "args": {
+        "description": "Collect execution and reviewer evidence after native notices",
+        "command": "node /tau/self/probe.mjs collect"
+      }
+    },
+    {
+      "tool": "read",
+      "expectToolText": "SHARED_PLUGIN_COLLECTION_PASS",
+      "args": {
+        "file_path": "/tau/out/report.json"
+      }
+    }
+  ],
+  "final": "Shared native plugin mechanism probe finished; scripted infrastructure evidence only, no engineering signoff.",
+  "runs": [
+    {
+      "match": "FLEET_TRACE_SHARED_EXECUTOR",
+      "steps": [
+        {
+          "tool": "skill",
+          "args": {
+            "name": "synthesis"
+          }
+        },
+        {
+          "tool": "read",
+          "expectToolText": "[Ss]ynthesis",
+          "args": {
+            "file_path": "${BUNDLE:@chipweaver/veripower}/framework/references/prompts/task-subagent.md.tpl"
+          }
+        },
+        {
+          "tool": "read",
+          "expectToolText": "inputs remain read-only",
+          "args": {
+            "file_path": "${BUNDLE:@chipweaver/veripower}/docs/eda-env.md"
+          }
+        },
+        {
+          "tool": "bash",
+          "expectToolText": "EDA",
+          "args": {
+            "description": "Start real fixture computation as a managed background job",
+            "command": "node /tau/self/probe.mjs execute",
+            "run_in_background": true
+          }
+        },
+        {
+          "tool": "job_output",
+          "untilToolText": "EXECUTOR_JOB_PASS",
+          "captures": {
+            "job": "started background job ([A-Za-z0-9_:-]+)"
+          },
+          "args": {
+            "job_id": "{{capture:job}}",
+            "wait": true,
+            "timeout_ms": 240000
+          }
+        },
+        {
+          "tool": "read",
+          "expectToolText": "EXECUTOR_JOB_PASS",
+          "args": {
+            "file_path": "/tau/workspace/project/executor/report.json"
+          }
+        }
+      ],
+      "final": "EXECUTOR_COMPLETE: managed job output collected and shared evidence written."
+    },
+    {
+      "match": "FLEET_TRACE_SHARED_REVIEWER",
+      "steps": [
+        {
+          "tool": "skill",
+          "args": {
+            "name": "rtl-design"
+          }
+        },
+        {
+          "tool": "read",
+          "expectToolText": "RTL",
+          "args": {
+            "file_path": "${BUNDLE:@chipweaver/veripower}/skills/rtl-design/references/rtl-review-task-contract.md"
+          }
+        },
+        {
+          "tool": "read",
+          "expectToolText": "RTL intent review",
+          "args": {
+            "file_path": "/tau/workspace/project/executor/report.json"
+          }
+        },
+        {
+          "tool": "bash",
+          "expectToolText": "shared-session",
+          "args": {
+            "description": "Inspect executor artifacts in a separate native session",
+            "command": "node /tau/self/probe.mjs review"
+          }
+        },
+        {
+          "tool": "read",
+          "expectToolText": "REVIEW_EVIDENCE_PASS",
+          "args": {
+            "file_path": "/tau/workspace/project/review/findings.json"
+          }
+        }
+      ],
+      "final": "REVIEWER_COMPLETE: independent session inspected shared infrastructure evidence only."
+    }
+  ],
+  "assertions": {
+    "boxes": 1,
+    "files": {
+      "out/report.json": "\"engineeringSignoff\": false",
+      "project/executor/report.json": "\"eda\": true",
+      "project/executor/simulation.log": "TAUFLEET_SHARED_EDA_PASS",
+      "project/review/findings.json": "infrastructure evidence only"
+    },
+    "requests": [
+      "VeriPower on DeepSeek Harness",
+      "VeriPower: if you just launched a task executor",
+      "Background subagent",
+      "EXECUTOR_COMPLETE",
+      "REVIEWER_COMPLETE",
+      "EXECUTOR_JOB_PASS",
+      "SHARED_PLUGIN_COLLECTION_PASS"
+    ]
+  }
+}

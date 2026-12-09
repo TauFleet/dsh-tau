@@ -1,0 +1,7 @@
+{
+  "description": "Cancellation probe with a native child owning a live managed job.",
+  "files": {
+    "project": {"kind": "dir", "mode": "replace", "description": "Shared execution environment."},
+    "report": {"kind": "file", "mode": "out", "description": "Must not be delivered by the cancelled run."}
+  }
+}

@@ -21,6 +21,16 @@ import {join} from 'node:path';
 export interface Step {
   tool: string;
   args: Record<string, unknown>;
+  /** Wait for a user-role native completion notice matching this regexp. */
+  waitFor?: string;
+  /** Assert the preceding real tool result, instead of blindly advancing. */
+  expectToolText?: string;
+  /** Capture regexp group 1 from the latest matching tool result into args. */
+  captures?: Record<string, string>;
+  /** Repeat a waiting tool (e.g. job_output) until its result matches. */
+  untilToolText?: string;
+  /** Bounded retries for untilToolText; defaults to 16. */
+  maxRepeats?: number;
 }
 
 /**
@@ -36,6 +46,47 @@ export interface Script {
 interface Message {
   role: string;
   content?: unknown;
+  tool_call_id?: string;
+}
+
+/** Resolve explicit captures without interpreting other scenario strings. */
+export function capturedArgs(
+  step: Step,
+  results: readonly string[],
+): Record<string, unknown> {
+  const values = new Map<string, string>();
+  for (const [name, pattern] of Object.entries(step.captures ?? {})) {
+    const found = [...results]
+      .reverse()
+      .map(value => new RegExp(pattern, 'u').exec(value))
+      .find(match => match?.[1] !== undefined);
+    if (found?.[1] === undefined) {
+      throw new Error(`scripted capture did not match: ${name}`);
+    }
+    values.set(name, found[1]);
+  }
+  const expand = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      return value.replace(
+        /\{\{capture:([a-zA-Z0-9_-]+)\}\}/gu,
+        (_all, name: string) => {
+          const found = values.get(name);
+          if (found === undefined) {
+            throw new Error(`undefined scripted capture: ${name}`);
+          }
+          return found;
+        },
+      );
+    }
+    if (Array.isArray(value)) return value.map(expand);
+    if (value !== null && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, expand(item)]),
+      );
+    }
+    return value;
+  };
+  return expand(step.args) as Record<string, unknown>;
 }
 
 /** The scripted model, listening until it is closed. */
@@ -45,6 +96,8 @@ export class ScriptedModel {
    * run's.
    */
   readonly requests: Array<{file: string; run: boolean}> = [];
+  /** Failed scripted assertions are surfaced, not hidden as success. */
+  readonly errors: string[] = [];
   /**
    * The tau's prompt, which marks the run's conversation, once the run is
    * started.
@@ -75,7 +128,15 @@ export class ScriptedModel {
         raw += chunk.toString();
       });
       request.on('end', () => {
-        void model.answer(raw, response);
+        void model.answer(raw, response).catch((error: unknown) => {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          model.errors.push(message);
+          if (!response.headersSent) {
+            response.writeHead(500, {'content-type': 'application/json'});
+          }
+          response.end(JSON.stringify({error: message}));
+        });
       });
     });
     const model = new ScriptedModel(server, steps, final, dir, scripts);
@@ -128,18 +189,81 @@ export class ScriptedModel {
     );
     writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
     this.requests.push({file, run});
-    response.writeHead(200, {'content-type': 'text/event-stream'});
     const id = `mock-${this.requests.length}`;
     const chunk = (delta: object, finish: string | null): string =>
       `data: ${JSON.stringify({id, object: 'chat.completion.chunk', created: 0, model: 'mock-model', choices: [{index: 0, delta, finish_reason: finish}]})}\n\n`;
-    const step =
-      script?.steps[messages.filter(message => message.role === 'tool').length];
+    // Synthetic waits do not advance the scenario; a notice may wake the parent
+    // without adding a normal tool result. Spawn children have their own
+    // histories.
+    const allResults = messages.filter(
+      message =>
+        message.role === 'tool' &&
+        !message.tool_call_id?.startsWith('trace_wait_'),
+    );
+    const results = allResults.filter(
+      message => !message.tool_call_id?.startsWith('trace_retry_'),
+    );
+    const previous =
+      results.length === 0 ? undefined : script?.steps[results.length - 1];
+    const retry =
+      previous?.untilToolText !== undefined &&
+      !new RegExp(previous.untilToolText, 'u').test(
+        text(allResults.at(-1) ?? {role: 'tool'}),
+      );
+    if (
+      retry &&
+      allResults.length - results.length >= (previous?.maxRepeats ?? 16)
+    ) {
+      throw new Error('scripted waiting tool exceeded its retry limit');
+    }
+    const step = retry ? previous : script?.steps[results.length];
+    const waiting =
+      step?.waitFor !== undefined &&
+      !messages.some(
+        message =>
+          message.role === 'user' &&
+          new RegExp(step.waitFor as string, 'u').test(text(message)),
+      );
+    if (
+      waiting &&
+      messages.some(
+        message =>
+          message.role === 'user' &&
+          /Background subagent [^\n]+ failed before it finished/u.test(
+            text(message),
+          ),
+      )
+    ) {
+      throw new Error(
+        'native child failed before the expected scripted completion marker',
+      );
+    }
+    if (
+      !waiting &&
+      step?.expectToolText !== undefined &&
+      !new RegExp(step.expectToolText, 'u').test(
+        text(allResults.at(-1) ?? {role: 'tool'}),
+      )
+    ) {
+      throw new Error(
+        `scripted preceding tool assertion failed: ${step.expectToolText}`,
+      );
+    }
+    const args = waiting
+      ? {timeout_ms: 10000}
+      : step === undefined
+        ? {}
+        : capturedArgs(step, allResults.map(text));
+    response.writeHead(200, {'content-type': 'text/event-stream'});
     if (step !== undefined) {
       const call = {
         index: 0,
-        id: `call_${this.requests.length}`,
+        id: `${waiting ? 'trace_wait_' : retry ? 'trace_retry_' : 'call_'}${this.requests.length}`,
         type: 'function',
-        function: {name: step.tool, arguments: JSON.stringify(step.args)},
+        function: {
+          name: waiting ? 'wait_agent' : step.tool,
+          arguments: JSON.stringify(args),
+        },
       };
       response.write(chunk({role: 'assistant', tool_calls: [call]}, null));
       response.write(chunk({}, 'tool_calls'));

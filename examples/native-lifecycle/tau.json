@@ -1,0 +1,12 @@
+{
+  "description": "Native shared-session continuation and targeted interrupt mechanism probes.",
+  "files": {
+    "project": {"kind": "dir", "mode": "replace", "description": "Shared lifecycle evidence workspace."},
+    "report": {"kind": "file", "mode": "out", "description": "Actual lifecycle evidence, not a canned completion claim."}
+  },
+  "args": {
+    "type": "object",
+    "properties": {"mode": {"type": "string", "enum": ["continuation", "interrupt"]}},
+    "required": ["mode"]
+  }
+}

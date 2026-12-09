@@ -1,0 +1,40 @@
+{
+  "tau": "../../../examples/native-lifecycle",
+  "files": {"project/probe.md": "Native cold continuation mechanism probe.\n"},
+  "call": {"files": {"project": "project", "report": "out/report.json"}, "args": {"mode": "continuation"}},
+  "steps": [
+    {"tool": "subagent", "args": {"description": "First activation of a native continuable child", "prompt": "TRACE_CONTINUE_CHILD_FIRST. Work in /tau/workspace/project. Perform only the first fixture turn, then finish."}},
+    {"tool": "bash", "captures": {"child": "started subagent ([A-Za-z0-9_-]+)"}, "args": {"description": "Record the actual child identity returned by native spawn", "command": "node /tau/self/probe.mjs record child '{{capture:child}}'"}},
+    {"tool": "read", "waitFor": "FIRST_NATIVE_TURN_COMPLETE", "args": {"file_path": "/tau/workspace/project/continuation.json"}},
+    {"tool": "send_message", "expectToolText": "counter", "captures": {"child": "CHILD_AGENT_ID=([A-Za-z0-9_-]+)"}, "args": {"agent_id": "{{capture:child}}", "message": "TRACE_CONTINUE_CHILD_SECOND. Resume your existing conversation and increment the original shared file exactly once using the second fixture turn."}},
+    {"tool": "read", "waitFor": "SECOND_NATIVE_TURN_COMPLETE", "args": {"file_path": "/tau/workspace/project/continuation.json"}},
+    {"tool": "bash", "expectToolText": "second", "args": {"description": "Verify persisted shared state after the same child resumes", "command": "node /tau/self/probe.mjs collect-continuation"}},
+    {"tool": "read", "expectToolText": "COLD_CONTINUATION_DELIVERY_PASS", "args": {"file_path": "/tau/out/report.json"}}
+  ],
+  "final": "Native continuation mechanism evidence collected from the same child and shared workspace.",
+  "runs": [
+    {
+      "match": "TRACE_CONTINUE_CHILD_SECOND",
+      "steps": [
+        {"tool": "read", "args": {"file_path": "/__historical_step_must_not_execute__"}},
+        {"tool": "read", "expectToolText": "HISTORICAL_STEP_MUST_NOT_EXECUTE", "args": {"file_path": "/__historical_step_must_not_execute__"}},
+        {"tool": "bash", "expectToolText": "counter", "args": {"description": "Continue from first activation state in the same shared file", "command": "node /tau/self/probe.mjs second"}},
+        {"tool": "read", "expectToolText": "SECOND_TURN_FILE_PASS", "args": {"file_path": "/tau/workspace/project/continuation.json"}}
+      ],
+      "final": "SECOND_NATIVE_TURN_COMPLETE: original shared state incremented and verified."
+    },
+    {
+      "match": "TRACE_CONTINUE_CHILD_FIRST",
+      "steps": [
+        {"tool": "bash", "args": {"description": "Write real state during the child's first activation", "command": "node /tau/self/probe.mjs first"}},
+        {"tool": "read", "expectToolText": "FIRST_TURN_FILE_PASS", "args": {"file_path": "/tau/workspace/project/continuation.json"}}
+      ],
+      "final": "FIRST_NATIVE_TURN_COMPLETE: first activation state written and read."
+    }
+  ],
+  "assertions": {
+    "boxes": 1,
+    "files": {"out/report.json": "native-cold-continuation", "project/continuation.json": "\"counter\": 2"},
+    "requests": ["FIRST_NATIVE_TURN_COMPLETE", "SECOND_NATIVE_TURN_COMPLETE", "message delivered to agent", "SECOND_TURN_FILE_PASS", "COLD_CONTINUATION_DELIVERY_PASS"]
+  }
+}

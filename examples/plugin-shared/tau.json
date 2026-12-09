@@ -1,0 +1,12 @@
+{
+  "description": "Deterministic original-plugin, shared-session and optional EDA execution probe.",
+  "files": {
+    "project": {"kind": "dir", "mode": "replace", "description": "One shared engineering workspace."},
+    "report": {"kind": "file", "mode": "out", "description": "Verified mechanism evidence, not engineering signoff."}
+  },
+  "args": {
+    "type": "object",
+    "properties": {"eda": {"type": "boolean"}},
+    "required": ["eda"]
+  }
+}

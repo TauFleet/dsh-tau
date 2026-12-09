@@ -19,12 +19,13 @@
 import {execFile, spawn, type ChildProcess} from 'node:child_process';
 import {
   cpSync,
-  createWriteStream,
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import {createConnection} from 'node:net';
@@ -43,6 +44,13 @@ import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
 import {ScriptedModel, type Script, type Step} from './model.ts';
 import {render} from './render.ts';
+import {
+  copyBundleFiles,
+  createPrivateLog,
+  expandFixture,
+  prepareOutput,
+  type ExternalBundle,
+} from './scenario.ts';
 
 /**
  * A scenario file: the tau and its call, or a session's prompt; the caller's
@@ -75,6 +83,16 @@ export interface Scenario {
    * phrase of its prompt.
    */
   runs?: Script[];
+  /** Original external bundles staged without source mutations. */
+  bundles?: ExternalBundle[];
+  /** Explicit resources copied at their staged absolute paths. */
+  resourceRoots?: string[];
+  /** Required evidence beyond a canned final answer. */
+  assertions?: {
+    files?: Record<string, string>;
+    requests?: string[];
+    boxes?: number;
+  };
 }
 
 /** fleet-trace's own package. */
@@ -112,8 +130,7 @@ interface ScratchGateway {
 }
 
 /**
- * Run a scenario, and write what the model was sent to `out`, which is emptied
- * first.
+ * Run a scenario with private evidence in a fresh or empty directory.
  * @param signal - interrupts the run, which then cleans up as it does when it
  *     ends.
  */
@@ -122,21 +139,43 @@ export async function runScenario(
   out: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  const scenario = JSON.parse(readFileSync(scenarioFile, 'utf8')) as Scenario;
+  let scenario = JSON.parse(readFileSync(scenarioFile, 'utf8')) as Scenario;
   if ((scenario.tau === undefined) === (scenario.prompt === undefined)) {
     throw new Error(
       'fleet-trace: a scenario has a tau, with its call, or a prompt',
     );
   }
-  rmSync(out, {recursive: true, force: true});
+  prepareOutput(out, [
+    scenarioFile,
+    ...(scenario.tau === undefined
+      ? []
+      : [resolve(dirname(scenarioFile), scenario.tau)]),
+    ...(scenario.bundles ?? []).map(bundle =>
+      resolve(dirname(scenarioFile), expandFixture(bundle.path)),
+    ),
+  ]);
   mkdirSync(join(out, 'requests'), {recursive: true});
   const scratch = mkdtempSync(join(tmpdir(), 'fleet-trace-'));
+  chmodSync(scratch, 0o700);
   const home = join(scratch, 'home');
   const fleetHome = join(scratch, 'fleet');
   const fleetSock = join(fleetHome, 'fleet.sock');
   const work = join(scratch, 'work');
   const gateway = {address: fleetSock, token: await admin(fleetHome)};
   const env = scratchEnv(scratch, gateway);
+  let external: Record<string, string>;
+  try {
+    external = stageBundles(
+      scenario.bundles ?? [],
+      dirname(scenarioFile),
+      scratch,
+    );
+    scenario = expandFixture(scenario, external);
+  } catch (error) {
+    // Remove only this exact private mkdtemp allocation.
+    rmSync(scratch, {recursive: true, force: true});
+    throw error;
+  }
   const model = await ScriptedModel.start(
     scenario.steps,
     scenario.final,
@@ -148,8 +187,8 @@ export async function runScenario(
   let notes: ChildProcess | undefined;
   let released = false;
   try {
-    await profile(home, model.port, env);
-    const fleetLog = createWriteStream(join(out, 'fleet.log'));
+    await profile(home, model.port, env, external, scenario.resourceRoots);
+    const fleetLog = createPrivateLog(join(out, 'fleet.log'));
     fleet = startNode(
       [
         binOf('@sleepymug/fleet-gateway', 'fleet-gateway'),
@@ -195,7 +234,7 @@ export async function runScenario(
       );
     });
     interrupted.catch(() => {});
-    const log = createWriteStream(join(out, 'dsh.log'));
+    const log = createPrivateLog(join(out, 'dsh.log'));
     dsh.stdout?.pipe(log, {end: false});
     dsh.stderr?.pipe(log, {end: false});
     const running = dsh;
@@ -219,8 +258,12 @@ export async function runScenario(
       project: work,
     });
     for (const [path, text] of Object.entries(scenario.files ?? {})) {
-      mkdirSync(dirname(join(work, path)), {recursive: true});
-      writeFileSync(join(work, path), text);
+      const target = resolve(work, path);
+      if (!target.startsWith(`${work}/`)) {
+        throw new Error('initial file escapes work');
+      }
+      mkdirSync(dirname(target), {recursive: true});
+      writeFileSync(target, text);
     }
     let result: unknown;
     if (scenario.tau !== undefined) {
@@ -273,6 +316,47 @@ export async function runScenario(
       `${JSON.stringify(result, null, 2)}\n`,
     );
     cpSync(work, join(out, 'work'), {recursive: true, verbatimSymlinks: true});
+    if (model.errors.length !== 0) {
+      throw new Error(`scripted model failed: ${model.errors.join('; ')}`);
+    }
+    if (scenario.assertions !== undefined) {
+      const observation = await Fleet.connect(gateway);
+      let boxIds: string[];
+      try {
+        boxIds = (await observation.list()).map(box => box.id);
+      } finally {
+        await observation.close();
+      }
+      writeFileSync(join(out, 'boxes.json'), JSON.stringify({boxIds}, null, 2));
+      if (
+        scenario.assertions.boxes !== undefined &&
+        boxIds.length !== scenario.assertions.boxes
+      ) {
+        throw new Error('scenario live-box count assertion failed');
+      }
+      if ((result as {ok?: boolean}).ok !== true) {
+        throw new Error('asserted TAU scenario did not succeed');
+      }
+      for (const [path, pattern] of Object.entries(
+        scenario.assertions.files ?? {},
+      )) {
+        const target = resolve(work, path);
+        if (!target.startsWith(`${work}/`)) {
+          throw new Error(`assertion file escapes work: ${path}`);
+        }
+        if (!new RegExp(pattern, 'u').test(readFileSync(target, 'utf8'))) {
+          throw new Error(`scenario file assertion failed: ${path}`);
+        }
+      }
+      const requests = model.requests
+        .map(request => readFileSync(request.file, 'utf8'))
+        .join('\n');
+      for (const pattern of scenario.assertions.requests ?? []) {
+        if (!new RegExp(pattern, 'u').test(requests)) {
+          throw new Error(`scenario request assertion failed: ${pattern}`);
+        }
+      }
+    }
     await releaseRuns(gateway, runs);
     released = true;
   } finally {
@@ -319,12 +403,15 @@ async function profile(
   home: string,
   port: number,
   env: NodeJS.ProcessEnv,
+  external: Record<string, string> = {},
+  resourceRoots: string[] = [],
 ): Promise<void> {
   const dir = join(home, 'profiles', 'fleet');
   mkdirSync(dir, {recursive: true});
-  const packages = Object.fromEntries(
-    [packageDir('@sleepymug/dsh-tau')].map(path => [packageName(path), path]),
-  );
+  const packages = {
+    ...external,
+    '@sleepymug/dsh-tau': packageDir('@sleepymug/dsh-tau'),
+  };
   const trace = TRACE;
   const manifest = {
     name: 'dsh-profile-fleet',
@@ -352,6 +439,8 @@ async function profile(
   writeFileSync(
     join(dir, 'cordis.patch.yml'),
     [
+      '- id: tau-runs',
+      `  config: { dshHome: ${JSON.stringify(home)}, resourceRoots: ${JSON.stringify(resourceRoots)} }`,
       '- id: agent-default-model',
       '  name: "@deepseek-ai/dsh-agent-default-model"',
       '  config: { provider: mock, model: mock-model }',
@@ -375,6 +464,79 @@ async function profile(
     [DSH, 'plugin', '--profile', 'fleet', 'install'],
     {cwd: home, env: {...env, DSH_HOME: home}},
   );
+  // A package-manager operation must not silently move the adapter onto rc5 or
+  // a second DSH singleton. Resolve from the actual staged import location.
+  for (const target of Object.values(external)) {
+    const pins = JSON.parse(
+      readFileSync(join(target, '.fleet-trace-pins.json'), 'utf8'),
+    ) as Record<string, string>;
+    const imported = createRequire(join(target, 'package.json'));
+    for (const [module, manifest] of Object.entries(pins)) {
+      if (imported.resolve(`${module}/package.json`) !== manifest) {
+        throw new Error(
+          `staged plugin import drifted after install: ${module}`,
+        );
+      }
+    }
+  }
+}
+
+/** Stage original bundle bytes and pin selected imports to this DSH. */
+function stageBundles(
+  bundles: readonly ExternalBundle[],
+  base: string,
+  scratch: string,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const locked = createRequire(DSH);
+  const dshVersion = (
+    JSON.parse(
+      readFileSync(
+        join(packageDir('@deepseek-ai/dsh'), 'package.json'),
+        'utf8',
+      ),
+    ) as {version: string}
+  ).version;
+  for (const [i, bundle] of bundles.entries()) {
+    const source = resolve(base, expandFixture(bundle.path));
+    const name = packageName(source);
+    if (name === '@sleepymug/dsh-tau' || Object.hasOwn(result, name)) {
+      throw new Error(`duplicate or reserved external bundle: ${name}`);
+    }
+    const target = join(scratch, 'bundles', String(i));
+    copyBundleFiles(source, target, bundle.files);
+    const pins: Record<string, string> = {};
+    for (const module of bundle.modules ?? []) {
+      if (
+        !/^(?:@[a-zA-Z0-9_.-]+\/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/u.test(module)
+      ) {
+        throw new Error(`invalid pinned module name: ${module}`);
+      }
+      const manifest = locked.resolve(`${module}/package.json`);
+      const actual = JSON.parse(readFileSync(manifest, 'utf8')) as {
+        version: string;
+      };
+      if (
+        module.startsWith('@deepseek-ai/dsh-') &&
+        actual.version !== dshVersion
+      ) {
+        throw new Error(
+          `external bundle dependency is not locked DSH ${dshVersion}: ${module}`,
+        );
+      }
+      const destination = join(target, 'node_modules', module);
+      mkdirSync(dirname(destination), {recursive: true});
+      symlinkSync(dirname(manifest), destination, 'dir');
+      pins[module] = manifest;
+    }
+    writeFileSync(
+      join(target, '.fleet-trace-pins.json'),
+      JSON.stringify(pins),
+      {mode: 0o600},
+    );
+    result[name] = target;
+  }
+  return result;
 }
 
 /** The name in the package.json of the package at `path`. */

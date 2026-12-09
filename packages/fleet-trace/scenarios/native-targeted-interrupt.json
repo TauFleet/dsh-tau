@@ -1,0 +1,46 @@
+{
+  "tau": "../../../examples/native-lifecycle",
+  "files": {"project/probe.md": "Native targeted interrupt mechanism probe.\n"},
+  "call": {"files": {"project": "project", "report": "out/report.json"}, "args": {"mode": "interrupt"}},
+  "steps": [
+    {"tool": "subagent", "args": {"description": "Start a native child that blocks in a real foreground process", "prompt": "TRACE_NATIVE_BLOCKER. Run the blocker fixture in the shared project /tau/workspace/project; remain in its foreground tool until interrupted."}},
+    {"tool": "bash", "captures": {"target": "started subagent ([A-Za-z0-9_-]+)"}, "args": {"description": "Preserve the exact interrupt target before launching another child", "command": "node /tau/self/probe.mjs record target '{{capture:target}}'"}},
+    {"tool": "subagent", "expectToolText": "TARGET_AGENT_ID=", "args": {"description": "Start an independent child that must survive the other's interrupt", "prompt": "TRACE_NATIVE_SURVIVOR. Run the survivor fixture in shared project /tau/workspace/project. Wait for the parent release gate and produce actual evidence."}},
+    {"tool": "bash", "captures": {"survivor": "started subagent ([A-Za-z0-9_-]+)"}, "args": {"description": "Record the second child's different native identity", "command": "node /tau/self/probe.mjs record survivor '{{capture:survivor}}'"}},
+    {"tool": "bash", "expectToolText": "SURVIVOR_AGENT_ID=", "args": {"description": "Verify both child foreground processes are alive before interrupting", "command": "node /tau/self/probe.mjs wait-ready"}},
+    {"tool": "interrupt_agent", "expectToolText": "BOTH_NATIVE_CHILDREN_RUNNING", "captures": {"target": "TARGET_AGENT_ID=([A-Za-z0-9_-]+)"}, "args": {"agent_id": "{{capture:target}}"}},
+    {"tool": "bash", "waitFor": "was stopped before it finished", "expectToolText": "interrupt requested for agent", "args": {"description": "Confirm target process terminated while the other child is still alive", "command": "node /tau/self/probe.mjs release-survivor"}},
+    {"tool": "read", "waitFor": "SURVIVOR_NATIVE_COMPLETE", "expectToolText": "TARGET_STOPPED_SURVIVOR_STILL_RUNNING", "args": {"file_path": "/tau/workspace/project/survivor.result.json"}},
+    {"tool": "bash", "expectToolText": "survivedTargetInterrupt", "args": {"description": "Collect real targeted-cancellation and surviving-child evidence", "command": "node /tau/self/probe.mjs collect-interrupt"}},
+    {"tool": "read", "expectToolText": "TARGETED_INTERRUPT_DELIVERY_PASS", "args": {"file_path": "/tau/out/report.json"}}
+  ],
+  "final": "Targeted native interrupt verified from termination evidence and an unaffected child, not a canned completion claim.",
+  "runs": [
+    {
+      "match": "TRACE_NATIVE_BLOCKER",
+      "steps": [
+        {"tool": "bash", "args": {"description": "Block inside a real foreground child process until native cancellation", "command": "node /tau/self/probe.mjs block"}},
+        {"tool": "read", "expectToolText": "BLOCKER_MUST_NOT_COMPLETE", "args": {"file_path": "/tau/workspace/project/blocker.unexpected.json"}}
+      ],
+      "final": "BLOCKER_UNEXPECTED_NORMAL_COMPLETION"
+    },
+    {
+      "match": "TRACE_NATIVE_SURVIVOR",
+      "steps": [
+        {"tool": "bash", "args": {"description": "Stay alive during sibling interruption and write evidence after release", "command": "node /tau/self/probe.mjs survive"}},
+        {"tool": "read", "expectToolText": "SURVIVOR_WORK_PASS", "args": {"file_path": "/tau/workspace/project/survivor.result.json"}}
+      ],
+      "final": "SURVIVOR_NATIVE_COMPLETE: actual work completed after sibling termination."
+    }
+  ],
+  "assertions": {
+    "boxes": 1,
+    "files": {
+      "out/report.json": "targeted-native-interrupt",
+      "project/both-running.json": "\"ok\": true",
+      "project/blocker.stopped.json": "SIG(?:TERM|INT)",
+      "project/survivor.result.json": "\"survivedTargetInterrupt\": true"
+    },
+    "requests": ["BOTH_NATIVE_CHILDREN_RUNNING", "interrupt requested for agent", "was stopped before it finished", "TARGET_STOPPED_SURVIVOR_STILL_RUNNING", "SURVIVOR_NATIVE_COMPLETE", "TARGETED_INTERRUPT_DELIVERY_PASS"]
+  }
+}

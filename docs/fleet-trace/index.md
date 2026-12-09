@@ -11,7 +11,9 @@ test of the model.
 
 `fleet-trace <scenario.json> [out]`, a bin of this package, which the
 repository's root lists, so `pnpm exec fleet-trace` runs it. It writes to
-`out`, by default `/tmp/fleet-trace/<scenario's name>`, emptied first:
+`out`, by default `/tmp/fleet-trace/<scenario's name>`. The target must be
+absent or empty; unsafe, linked, source-overlapping and nonempty targets are
+rejected. Previous evidence is never recursively deleted:
 
 | File | What it holds |
 |---|---|
@@ -35,7 +37,7 @@ A scenario is JSON, its paths relative to its file, such as
   "tau": "../../../examples/notebook",
   "files": { "list.txt": "buy milk #shop\n" },
   "call": { "files": { "list": "list.txt", "report": "out/report.txt" }, "args": { "tag": "shop" } },
-  "steps": [{ "tool": "bash", "args": { "command": "cat /fleet/node_modules/@fleet/notes/index.d.ts" } }],
+  "steps": [{ "tool": "bash", "args": { "description": "Read the notes client declarations", "command": "cat /fleet/node_modules/@fleet/notes/index.d.ts" } }],
   "final": "Done."
 }
 ```
@@ -68,6 +70,39 @@ A scenario is JSON, its paths relative to its file, such as
 term its glossary has without the model; `scenarios/glossary-broken.json`
 gives it a glossary that is not JSON, so its init fails, and the agent,
 told so after the prompt, defines the term.
+
+## Native collaboration and installed-plugin fixtures
+
+The runner also accepts explicit `bundles` (selected original package files and
+pinned native imports), `resourceRoots`, and output/request/box-count
+`assertions`. `${ENV:NAME}` and `${BUNDLE:package-name}` are test-configuration
+tokens; ordinary TAU file placeholders remain unchanged. External sources are
+copied as original bytes into a private scratch installation, never edited.
+
+Script steps can use `expectToolText` to assert preceding real results,
+`captures` to address actual native child/job IDs, `waitFor` to require a
+user-role native notice, and bounded `untilToolText` retries for managed jobs.
+For scenarios declaring `assertions`, failed assertions or unsuccessful TAU
+results reject the run. Legacy scenarios without assertions retain the diagnostic
+CLI behavior: a failed task can still exit zero, so inspect its result report.
+A canned final answer is never proof that tools succeeded.
+
+- [Original-plugin fixture](<../../examples/plugin-shared/README.md>): unchanged
+  host adapter, native executor/reviewer, shared files, managed jobs and VCS.
+- [Native lifecycle fixtures](<../../examples/native-lifecycle/README.md>): exact
+  child continuation and targeted interruption without killing its sibling.
+- [Whole-run cancellation fixture](<../../examples/whole-run-cancel/README.md>):
+  observe a real running owned job before aborting and checking backend cleanup.
+
+The corresponding opt-in switches are `FLEET_TRACE_PLUGIN_E2E=1`,
+`FLEET_TRACE_NATIVE_E2E=1`, and `FLEET_TRACE_CANCEL_E2E=1`.
+Set `VERIPOWER_ROOT` for the original-plugin fixture, and `FLEET_TRACE_IMAGE`
+plus `DOCKER_HOST` for the selected local execution environment. These tests
+use a local scripted model and no paid model credentials. They verify execution
+mechanisms, not LLM engineering ability or design signoff.
+
+Evidence directories can include authorization URLs and full model inputs. Keep
+them private; publish only the required sanitized results.
 
 ## Design
 
