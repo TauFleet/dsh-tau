@@ -29,6 +29,8 @@ import {tauService} from './tau-service.ts';
 export const name = 'tau-backend';
 export const inject: string[] = [
   'tauRuns',
+  'tauBoxes',
+  'tauMembers',
   'fleet',
   'sessionController',
   'workspaceRegistry',
@@ -97,7 +99,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         );
       });
     });
-    followTurns(ctx, runs);
+    followTurns(ctx, ctx.tauBoxes);
     reaper.start();
   } catch (error) {
     // Unloaded while it started, so nothing else would close the service.

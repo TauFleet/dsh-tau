@@ -15,11 +15,19 @@ import type {} from '@deepseek-ai/cordis';
 import type {Fleet} from '@sleepymug/fleet';
 import type {TauModelChoice} from './tau/model.ts';
 import type {RunLifecycle, TauBoxes} from './tau/ports.ts';
+import type {TauMembers} from './dsh/members.ts';
+import type {MemberBoxes} from './tau/member-boxes.ts';
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
     fleet: Fleet;
     tauRuns: TauBoxes & RunLifecycle;
+    /**
+     * Shared environment view; never use it for root run lifecycle operations.
+     */
+    tauBoxes: MemberBoxes;
+    /** Trusted native child membership and run admission state. */
+    tauMembers: TauMembers;
     tauModel: TauModelChoice;
   }
 }

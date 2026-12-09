@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {Context} from '@deepseek-ai/cordis';
-import type {FileSystem} from '@deepseek-ai/dsh-fs';
+import {FsTargetKey, type FileSystem} from '@deepseek-ai/dsh-fs';
 import type {SessionId} from '@deepseek-ai/dsh-session';
 import type {SpillStore} from '@deepseek-ai/dsh-spill';
 import type {SubprocessRuntime} from '@deepseek-ai/dsh-subprocess';
@@ -30,14 +30,22 @@ async function folder(t: {
  * serves, so that a test sees what is refused before a box is asked; and no
  * turn of any agent.
  */
-function world(): Context {
+function world(initiator?: () => string | undefined): Context {
   const ctx = new Context();
-  ctx.provide('tauRuns', {
+  ctx.provide('tauBoxes', {
     isTau: (sessionId: string) => sessionId === TAU,
+    rootOf: (sessionId: string) => (sessionId === TAU ? TAU : undefined),
     hold: () => Promise.reject(new Error('no box here')),
   } as unknown as TauRuns);
+  ctx.provide('tauMembers', {
+    associatedRoot: (sessionId: string) =>
+      sessionId === TAU ? TAU : undefined,
+  } as unknown as Context['tauMembers']);
   ctx.provide('agents', {
-    currentInitiator: () => undefined,
+    currentInitiator: () => {
+      const id = initiator?.();
+      return id === undefined ? undefined : {session: {header: {id}}};
+    },
     get: () => undefined,
   } as unknown as Context['agents']);
   return ctx;
@@ -69,6 +77,22 @@ test("a box's file system and subprocess runtime have nothing for a session that
     subprocess.resolveExecutable('true'),
     /runs only the processes of a tau's session/u,
   );
+});
+
+test('a file target cannot grant access to a foreign or unbound session', async () => {
+  let caller: string | undefined = TAU;
+  const ctx = world(() => caller);
+  await ctx.plugin(BoxFileSystem);
+  const fs = ctx.get('fs') as FileSystem;
+  const target = (session: string) => ({
+    targetKey: FsTargetKey(`tau-box://${session}/etc/hostname`),
+    displayPath: '/etc/hostname',
+  });
+  await assert.rejects(fs.readText(target(OTHER)), {code: 'FS_NOT_FOUND'});
+  // A valid target reaches the caller's box, never the host filesystem.
+  await assert.rejects(fs.readText(target(TAU)), /no box here/u);
+  caller = undefined;
+  await assert.rejects(fs.readText(target(TAU)), {code: 'FS_NOT_FOUND'});
 });
 
 test("tau-world-spill saves another session's spill with dsh's local store, and none of a tau's session", async t => {

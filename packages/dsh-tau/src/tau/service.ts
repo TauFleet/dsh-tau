@@ -82,6 +82,11 @@ export interface Sessions {
    * @param signal - gives up the wait.
    */
   settled(sessionId: string, signal: AbortSignal): Promise<Outcome>;
+  /**
+   * Revoke new work and drain owned activity before packing; outside the run
+   * queue.
+   */
+  seal?(sessionId: string): Promise<void>;
   /** A session's events, oldest first, as dsh logs them. */
   history(sessionId: string, signal: AbortSignal): Promise<unknown[]>;
 }
@@ -184,10 +189,11 @@ export class TauService {
         await this.runs.prompted(sessionId);
       });
     } catch (error) {
-      await this.serial(sessionId, async () => {
+      this.log(`could not start ${sessionId}: ${messageOf(error)}`);
+      await (async () => {
         await this.sessions.archive(sessionId);
-        await this.runs.remove(sessionId);
-      }).catch((undoing: unknown) => {
+        await this.serial(sessionId, () => this.runs.remove(sessionId));
+      })().catch((undoing: unknown) => {
         this.log(
           `could not undo the start of ${sessionId}: ${messageOf(undoing)}`,
         );
@@ -294,6 +300,7 @@ export class TauService {
     const {ended} = await this.reach(caller, sessionId);
     this.inits.get(sessionId)?.abort();
     await this.releaseChildren(sessionId, () => true);
+    if (ended === undefined) await this.sessions.archive(sessionId);
     await this.serial(sessionId, async () => {
       const entry = await this.runs.entry(sessionId);
       if (ended !== undefined) {
@@ -303,7 +310,6 @@ export class TauService {
         );
         return;
       }
-      await this.sessions.archive(sessionId);
       await this.runs.remove(sessionId);
       this.log(`released ${sessionId}, and removed its box ${entry.box}`);
     });
@@ -321,20 +327,31 @@ export class TauService {
   async reap(now: Date): Promise<void> {
     if (this.closing.signal.aborted) return;
     for (const {sessionId} of await this.runs.list()) {
-      await this.serial(sessionId, async () => {
-        const entry = await this.runs.entry(sessionId).catch(() => undefined);
-        if (entry === undefined || !this.due(entry, now)) return;
-        await this.runs.archivedOnce(sessionId);
+      await (async () => {
+        const entry = await this.serial(sessionId, async () => {
+          const candidate = await this.runs
+            .entry(sessionId)
+            .catch(() => undefined);
+          return candidate !== undefined && this.due(candidate, now)
+            ? candidate
+            : undefined;
+        });
+        if (entry === undefined) return;
         await this.sessions.archive(sessionId);
-        if (entry.releasedAt === undefined) {
-          this.log(`reaped ${sessionId}: archived its session`);
-          return;
-        }
-        await this.runs.remove(sessionId);
-        this.log(
-          `reaped ${sessionId}: archived its session, removed its box ${entry.box}, and forgot the run`,
-        );
-      }).catch((error: unknown) => {
+        await this.serial(sessionId, async () => {
+          if (!this.runs.isTau(sessionId)) return;
+          await this.runs.archivedOnce(sessionId);
+          const current = await this.runs.entry(sessionId);
+          if (current.releasedAt === undefined) {
+            this.log(`reaped ${sessionId}: archived its session`);
+            return;
+          }
+          await this.runs.remove(sessionId);
+          this.log(
+            `reaped ${sessionId}: archived its session, removed its box ${entry.box}, and forgot the run`,
+          );
+        });
+      })().catch((error: unknown) => {
         this.log(`could not reap ${sessionId}: ${messageOf(error)}`);
       });
     }
@@ -517,6 +534,19 @@ export class TauService {
           ok: false,
           text: '',
           failure: `could not read how the run ended: ${messageOf(error)}`,
+        };
+      }
+    }
+    // Native descendant teardown may run lifecycle callbacks: never await it
+    // while holding this run's serial queue.
+    if (this.runs.isTau(sessionId)) {
+      try {
+        await this.sessions.seal?.(sessionId);
+      } catch (error) {
+        result = {
+          ok: false,
+          text: result.text,
+          failure: `could not seal the run before delivery: ${messageOf(error)}`,
         };
       }
     }

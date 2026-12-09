@@ -26,7 +26,7 @@ async function prompted(run: Partial<Run> = {}): Promise<Context> {
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
   const entry: Run = {files: {}, ...run};
-  ctx.provide('tauRuns', {
+  ctx.provide('tauBoxes', {
     isTau: (sessionId: string) => sessionId === SESSION,
     entry: async () => entry,
   } as unknown as TauRuns);
@@ -102,7 +102,8 @@ test("a tau's prompt says where the model works, how its run ends and where tau'
     where,
     /^You work in a container of your own, as root, with network access, which has Node.js and bash: .* Your working directory is \/tau\/workspace\. The TAU's own directory, \/tau\/self, /u,
   );
-  assert.match(where, /your last message is the text your caller gets/u);
+  assert.match(where, /A child stopping does not finish the TAU/iu);
+  assert.match(where, /The main agent must collect delegated work/iu);
   assert.match(
     where,
     /Before you run a TAU, read \/tau\/TAU\.md, .*; before you make or change one, \/tau\/TAU_DEV\.md\. \/fleet\/README\.md says what your container runs and has beside, what services it has, their commands, such as `tau`, which runs TAUs, and how your programs use them\.$/u,
@@ -174,7 +175,7 @@ test("a tau's prompt lists the run's files, each with what to do with it, its ki
   );
 });
 
-test('in a box, bash says what it does there, and the skill tool is hidden from a session whose tau has no skills', () => {
+test('in a box, bash describes its environment and skill stays available for installed providers even when the TAU brings no skills', () => {
   const tool = (
     name: string,
     properties: Record<string, unknown> = {},
@@ -202,7 +203,7 @@ test('in a box, bash says what it does there, and the skill tool is hidden from 
   const {tools} = tauPrompt.boxed(assembly, {files: {}, skills: []});
   assert.deepEqual(
     tools.map(({name}) => name),
-    ['bash', 'read'],
+    ['bash', 'skill', 'read'],
   );
   assert.equal(tools[0]?.description, tauPrompt.BASH);
   assert.deepEqual(tools[0]?.parameters, {
@@ -212,8 +213,9 @@ test('in a box, bash says what it does there, and the skill tool is hidden from 
       timeoutMs: {type: 'number', description: tauPrompt.BASH_TIMEOUT},
     },
   });
-  assert.equal(tools[1]?.description, "dsh's read.");
-  // A tau with skills, or an entry written before skills were kept, keeps it.
+  assert.equal(tools[1]?.description, "dsh's skill.");
+  assert.equal(tools[2]?.description, "dsh's read.");
+  // Task-owned skills are not the only source of skills in the merged registry.
   assert.deepEqual(
     tauPrompt
       .boxed(assembly, {files: {}, skills: ['greet']})
@@ -230,7 +232,7 @@ test("the preset shadows the skills of tau's primers, which the host has, for it
   const ctx = new Context();
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
-  ctx.provide('tauRuns', {
+  ctx.provide('tauBoxes', {
     isTau: () => true,
     entry: async () => ({files: {}}),
   } as unknown as TauRuns);
@@ -263,7 +265,7 @@ test("the preset hides the host's tools, such as another bundle's, from each of 
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
   await ctx.plugin(ToolRuntime, {});
-  ctx.provide('tauRuns', {
+  ctx.provide('tauBoxes', {
     isTau: () => true,
     entry: async () => ({files: {}}),
   } as unknown as TauRuns);

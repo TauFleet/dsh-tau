@@ -58,7 +58,7 @@ const HOST_ONLY: ReadonlySet<string> = new Set(['PATH', 'HOME']);
 
 /** `ctx.subprocess` of the boxes alone: any other process is refused. */
 export class BoxSubprocessRuntime extends SubprocessRuntime {
-  static inject: string[] = ['tauRuns', 'agents'];
+  static inject: string[] = ['tauBoxes', 'agents'];
 
   /** The service's own context, whose agents say whose turn makes a call. */
   protected readonly self: Context;
@@ -70,7 +70,7 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
   constructor(ctx: Context) {
     super(ctx);
     this.self = ctx;
-    this.runs = ctx.tauRuns;
+    this.runs = ctx.tauBoxes;
     ctx.effect(
       () => async () => {
         const live = [...this.live];

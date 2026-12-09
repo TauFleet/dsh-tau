@@ -32,6 +32,14 @@
         # the gateway after this long, and started again on its next use.
         idleStopMs: 60000
 
+- insert:
+    # Share an execution environment with trusted native child sessions without
+    # turning each child into a separate TAU run or exposing host tools.
+    - id: tau-members
+      name: '@sleepymug/dsh-tau/dsh/members'
+      config:
+        dshHome: !!js dshHomePath()
+
 # ═══ Spill files: none for a tau's session ═══
 
 # dsh's local spill store, which tau-world-spill mounts where only it sees it,
@@ -189,13 +197,12 @@
                   timeoutMs: 2147483647
                   maxTimeoutMs: 2147483647
 
-              # bash, foreground only: a call waits for its command. A command
-              # past its timeout is killed rather than moved to the background;
-              # what it started in the background of its own keeps running.
+              # Explicit background jobs keep the box shell and are owned by
+              # their calling Agent. Timeout does not silently detach a command.
               - id: tool-bash
                 name: '@deepseek-ai/dsh-tool-bash'
                 config:
-                  enableRunInBackground: false
+                  enableRunInBackground: true
                   promoteOnTimeout: false
 
               # read / write / edit, and read_image, which dsh's tool-fs
@@ -220,6 +227,25 @@
               # skill: the catalog of the skills above, and the tool that loads one.
               - id: tool-skill
                 name: '@deepseek-ai/dsh-tool-skill'
+
+              - id: tool-jobs
+                name: '@deepseek-ai/dsh-tool-jobs'
+
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  maxDepth: 4
+
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+
+              - id: tau-wait
+                name: '@sleepymug/dsh-tau/preset/wait'
+
+              - id: tool-subagent-list-agents
+                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
 
           # Not model tools: automatic compaction, /compact, and old tool-result pruning.
           - id: compaction

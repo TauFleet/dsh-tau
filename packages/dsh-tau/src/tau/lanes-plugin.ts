@@ -21,7 +21,7 @@ import type {} from '../services.ts';
 import {Lanes} from './lanes.ts';
 
 export const name = 'tau-lanes';
-export const inject: string[] = ['tauRuns'];
+export const inject: string[] = ['tauBoxes'];
 
 export interface Config {
   /**
@@ -37,7 +37,7 @@ export const Config: z<{lanes?: number}, Config> = z.object({
 
 export function apply(ctx: Context, config: Config): void {
   const lanes = new Lanes(() => config.lanes.get());
-  const runs = ctx.tauRuns;
+  const runs = ctx.tauBoxes;
   // Global, as dsh's session-title listens, so that every caller's call reaches
   // it; after dsh's listeners, nearest the provider.
   ctx.on(

@@ -14,8 +14,9 @@
  * false in a box, and dsh's identity, which the persona says in its place, and
  * all of dsh's runtime context, the host's; gives bash a description of what it
  * does in a box, in place of dsh's, which is the host's; says once what write
- * and edit each say, that a file is read first; and hides the skill tool from a
- * session whose tau has no skills. It leaves out the host's tools, which a
+ * and edit each say, that a file is read first. Installed skill providers may
+ * contribute skills even when the TAU brings none. It leaves out host tools,
+ * which a
  * session may have from another bundle, since they work on the host: a tau's
  * session has its preset's tools alone, which work in its box, and runs taus
  * with the tau command, of dsh-tau's own service. And it shadows the skills of
@@ -41,7 +42,7 @@ import {SECTION_NAME as HOST_TAU_SECTION} from '../primers/plugin.ts';
 import {PRIMERS} from '../primers/primers.ts';
 
 export const name = 'tau-prompt';
-export const inject: string[] = ['systemPrompt', 'tauRuns', 'skills'];
+export const inject: string[] = ['systemPrompt', 'tauBoxes', 'skills'];
 
 /**
  * The sections about the host, by name: dsh's, the harness's identity, which
@@ -76,9 +77,11 @@ export const WHERE: string =
   'You work in a container of your own, as root, with network access, which has Node.js and bash: the bash and file tools ' +
   `act on it. Your working directory is ${FOLDERS.replace}. The TAU's own directory, ${SELF}, ` +
   'holds its tau.json and what else it brings: read it, but do not change it.\n\n' +
-  'No one answers you during the run, so finish the task on your own. When you stop, the run ends, and your last message is the text ' +
-  'your caller gets: make it your answer, and say there if you could not do the task. Your caller gets that text and your out and ' +
-  'replace files; anything else you write in the container is discarded.\n\n' +
+  'This container is shared by the main agent and its authorized child sessions for this TAU run, not by unrelated tasks. ' +
+  'Keep independent conversations and write only within your assigned responsibility. No human caller answers during the run. ' +
+  'A child reports to its delegating agent; a child stopping does not finish the TAU. The main agent must collect delegated work ' +
+  'before its final answer. The main agent’s final text and the declared out and replace files are what the caller gets; ' +
+  'anything else in the container is scratch. Report missing evidence or inability to finish honestly.\n\n' +
   `Before you run a TAU, read ${PRIMER}, which says what a TAU takes, and what a run of one promises; before you make or change one, ` +
   `${DEV_PRIMER}. ${BOX_LAYOUT.readme} says what your container runs and has beside, what services it has, their commands, ` +
   'such as `tau`, which runs TAUs, and how your programs use them.';
@@ -179,14 +182,11 @@ export function boxed(
   return {
     ...assembly,
     sections: [...sections.slice(0, where), ...added, ...sections.slice(where)],
-    tools: assembly.tools
-      .filter(
-        tool =>
-          tool.name !== 'skill' ||
-          entry?.skills === undefined ||
-          entry.skills.length > 0,
-      )
-      .map(tool => (tool.name === 'bash' ? bash(tool) : tool)),
+    // The TAU's own skill count does not describe the merged registry: host
+    // plugins can contribute additional skills through independent providers.
+    tools: assembly.tools.map(tool =>
+      tool.name === 'bash' ? bash(tool) : tool,
+    ),
   };
 }
 
@@ -201,7 +201,10 @@ function bash(
   const {timeoutMs} = properties;
   return {
     ...tool,
-    description: BASH,
+    description:
+      properties.run_in_background === undefined
+        ? BASH
+        : `${BASH} Use run_in_background for a managed background command in this same box; collect it with job_output and wait for it before completing your task. Do not detach unmanaged shell processes.`,
     parameters: {
       ...tool.parameters,
       properties:
@@ -230,7 +233,7 @@ export function apply(ctx: Context): void {
     required: true,
     text: '',
   });
-  const runs: TauBoxes = ctx.tauRuns;
+  const runs: TauBoxes = ctx.tauBoxes;
   // Prepended, so it sees the assembly once every other listener has had it.
   ctx.on(
     'system-prompt/assemble',

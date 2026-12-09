@@ -53,7 +53,7 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
 }
 
 export const name = 'tau-reset';
-export const inject: string[] = ['tauRuns', 'sessionProjections'];
+export const inject: string[] = ['tauBoxes', 'sessionProjections'];
 
 /** What the model is told of a box set up again. */
 export const NOTICE: string =
@@ -81,7 +81,7 @@ export function apply(ctx: Context): void {
         : state,
   });
 
-  const runs: TauBoxes = ctx.tauRuns;
+  const runs: TauBoxes = ctx.tauBoxes;
   ctx.on(
     'agent/pre-step',
     async ({agent, signal}, next): Promise<PreStepDecision> => {

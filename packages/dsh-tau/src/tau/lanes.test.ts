@@ -110,7 +110,7 @@ async function drain(stream: AsyncIterable<StreamChunk>): Promise<void> {
 
 test("a tau's session's calls take lanes of one pool, whatever their provider, and every other call goes as it is", async () => {
   const ctx = new Context();
-  ctx.provide('tauRuns', {
+  ctx.provide('tauBoxes', {
     isTau: (sessionId: string) => sessionId.startsWith('tau-'),
   });
   await ctx.plugin(lanesPlugin, {lanes: 1});

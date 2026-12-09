@@ -36,7 +36,8 @@ import type {
   FsWriteOutcome,
 } from '@deepseek-ai/dsh-fs';
 import {FOLDERS} from '../tau/layout.ts';
-import type {BoxApi, Held, TauBoxes} from '../tau/ports.ts';
+import type {BoxApi, Held} from '../tau/ports.ts';
+import type {MemberBoxes} from '../tau/member-boxes.ts';
 import type {} from '../services.ts';
 import {messageOf} from '../util/error.ts';
 import {
@@ -65,17 +66,17 @@ interface InBox {
 
 /** `ctx.fs` of the boxes alone: whatever is no box's is not found. */
 export class BoxFileSystem extends FileSystem {
-  static inject: string[] = ['tauRuns', 'agents'];
+  static inject: string[] = ['tauBoxes', 'agents'];
 
   /** The service's own context, whose agents say whose turn makes a call. */
   protected readonly self: Context;
   /** Which sessions are a tau's, and their boxes. */
-  protected readonly runs: TauBoxes;
+  protected readonly runs: MemberBoxes;
 
   constructor(ctx: Context) {
     super(ctx);
     this.self = ctx;
-    this.runs = ctx.tauRuns;
+    this.runs = ctx.tauBoxes;
   }
 
   override async resolve(
@@ -233,7 +234,15 @@ export class BoxFileSystem extends FileSystem {
   /** Where a target is, in a box; one that is no box's is not found. */
   private boxOf(target: FsTarget): InBox {
     const box = inBox(target);
-    if (box === undefined) throw this.refused();
+    const caller = this.tauCaller();
+    if (
+      box === undefined ||
+      caller === undefined ||
+      this.runs.rootOf(caller) === undefined ||
+      this.runs.rootOf(caller) !== this.runs.rootOf(box.session)
+    ) {
+      throw this.refused();
+    }
     return box;
   }
 

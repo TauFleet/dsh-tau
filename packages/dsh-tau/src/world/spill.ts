@@ -15,22 +15,24 @@ import type {SaveTextSpill, SpillRef} from '@deepseek-ai/dsh-spill';
 import {LocalSpillStore} from '@deepseek-ai/dsh-spill-local';
 import type {Config} from '@deepseek-ai/dsh-spill-local';
 import type {} from '../services.ts';
-import type {TauBoxes} from '../tau/ports.ts';
+import type {TauMembers} from '../dsh/members.ts';
 
 export type {Config};
 
 /** The host's `ctx.spillStore`, which refuses a tau's session a spill. */
 export class WorldSpillStore extends SpillStore {
-  static inject: string[] = ['tauRuns'];
+  static inject: string[] = ['tauMembers'];
 
-  /** Which sessions are a tau's. */
-  private readonly runs: Pick<TauBoxes, 'isTau'>;
+  /**
+   * Association survives sealing: late results must never spill onto the host.
+   */
+  private readonly members: Pick<TauMembers, 'associatedRoot'>;
   /** dsh's local store, for every session that is not a tau's. */
   private readonly local: Promise<SpillStore>;
 
   constructor(ctx: Context, config: Config) {
     super(ctx);
-    this.runs = ctx.tauRuns;
+    this.members = ctx.tauMembers;
     // Mounted where only this service sees it, so that it does not stand in for
     // this one.
     const isolated = ctx.isolate('spillStore');
@@ -42,7 +44,7 @@ export class WorldSpillStore extends SpillStore {
 
   async saveText(input: SaveTextSpill): Promise<SpillRef> {
     const session = input.owner.sessionId;
-    if (this.runs.isTau(session)) {
+    if (this.members.associatedRoot(session) !== undefined) {
       throw new Error(
         `${session} is a tau's session, whose files are its box's, so it has no spill files`,
       );

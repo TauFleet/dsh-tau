@@ -505,6 +505,10 @@ test("a tau that asks dsh-tau for an image has its box made from it, and made ag
   const again = await runs.boxFor(sessionId);
   assert.notEqual(again?.id, box);
   assert.equal(fleet.made.get(again?.id ?? '')?.spec.image, 'python');
+  // Drain registry writes before the fixture removes its private directory.
+  await runs.remove(plain.sessionId);
+  await runs.remove(sessionId);
+  await runs.close();
 });
 
 test('submit refuses a call that breaks the spec, or that does not fit the tau, before it makes a box', async t => {
