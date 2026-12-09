@@ -23,6 +23,7 @@ import type {Envelope} from '@sleepymug/tau/core';
 import type {Outcome} from '@sleepymug/tau/core';
 import {KeyedQueue} from '../util/queue.ts';
 import {FOLDERS} from './layout.ts';
+import type {ResourceSnapshot} from './resources.ts';
 
 /**
  * The ids the service mints: `session-` and a UUID, the form dsh's sessions
@@ -132,6 +133,8 @@ export interface Entry {
    * kept.
    */
   skills?: readonly string[];
+  /** Immutable resources/<index>.tar archives kept in this run's folder. */
+  resources?: ResourceSnapshot;
   createdAt: string;
 }
 

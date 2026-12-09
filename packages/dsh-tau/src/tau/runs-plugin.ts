@@ -21,6 +21,7 @@ import type {} from '../services.ts';
 import {fleetOf} from './fleet.ts';
 import {Registry} from './registry.ts';
 import {TauRuns} from './runs.ts';
+import {validateResourceRoots} from './resources.ts';
 
 export const name = 'tau-runs';
 
@@ -34,11 +35,18 @@ export interface Config {
    * stopped, in milliseconds; a minute by default.
    */
   idleStopMs?: number;
+  /**
+   * Explicit absolute resource files/directories, copied at the same paths.
+   * Use minimal skills/framework roots. Metadata, possible secret filenames,
+   * symlinks, overlaps and existing box targets are rejected. No live mounts.
+   */
+  resourceRoots?: string[];
 }
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const paths = tauPaths(config?.dshHome, name);
-  const {idleStopMs, image} = config;
+  const {idleStopMs, image, resourceRoots} = config;
+  validateResourceRoots(resourceRoots === undefined ? [] : resourceRoots);
   if (
     idleStopMs !== undefined &&
     (typeof idleStopMs !== 'number' ||
@@ -62,6 +70,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     platform,
     ...(idleStopMs === undefined ? {} : {idleStopMs}),
     ...(image === undefined ? {} : {image}),
+    ...(resourceRoots === undefined ? {} : {resourceRoots}),
   });
   await runs.load();
   ctx.provide('tauRuns', runs);

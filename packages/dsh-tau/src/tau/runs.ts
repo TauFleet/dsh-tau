@@ -44,6 +44,11 @@ import type {
 } from './ports.ts';
 import {HOST, type Caller, type Entry, type Registry} from './registry.ts';
 import {SessionBox} from './session-box.ts';
+import {
+  installResources,
+  snapshotResources,
+  validateResourceRoots,
+} from './resources.ts';
 
 /** How long a run's init, cancelled, has after SIGTERM before SIGKILL. */
 const INIT_GRACE_MS = 5_000;
@@ -77,6 +82,8 @@ export interface TauRunsDeps {
   idleStopMs?: number;
   /** The image a box runs; the gateway's default without it. */
   image?: string;
+  /** Explicit host resources snapshotted once for each newly created run. */
+  resourceRoots?: readonly string[];
 }
 
 /** A tau's session, as the runs know it at once. */
@@ -102,13 +109,23 @@ export class TauRuns implements TauBoxes, RunLifecycle {
   private readonly platform: Platform;
   private readonly idleStopMs: number;
   private readonly image: string | undefined;
+  private readonly resourceRoots: readonly string[];
 
-  constructor({registry, fleet, platform, idleStopMs, image}: TauRunsDeps) {
+  constructor({
+    registry,
+    fleet,
+    platform,
+    idleStopMs,
+    image,
+    resourceRoots,
+  }: TauRunsDeps) {
     this.registry = registry;
     this.fleet = fleet;
     this.platform = platform;
     this.idleStopMs = idleStopMs ?? IDLE_STOP_MS;
     this.image = image;
+    validateResourceRoots(resourceRoots === undefined ? [] : resourceRoots);
+    this.resourceRoots = [...(resourceRoots ?? [])];
   }
 
   /**
@@ -237,8 +254,18 @@ export class TauRuns implements TauBoxes, RunLifecycle {
         this.registry.files(sessionId).call,
         this.scratch(sessionId),
       );
+      const resources = await snapshotResources(
+        this.resourceRoots,
+        this.registry.files(sessionId).folder,
+      );
+      await installResources(
+        resources,
+        this.registry.files(sessionId).folder,
+        box,
+      );
       await this.registry.put({
         sessionId,
+        ...(resources === undefined ? {} : {resources}),
         caller,
         box: id,
         title: about.title,
@@ -333,6 +360,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
         files.call,
         this.scratch(sessionId),
       );
+      await installResources(entry.resources, files.folder, this.fleet.box(id));
       await this.registry.update(sessionId, {
         box: id,
         files: placed(accepted, setup),
