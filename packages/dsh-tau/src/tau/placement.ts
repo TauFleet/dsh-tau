@@ -10,9 +10,9 @@
  * @module @sleepymug/dsh-tau/tau/placement
  */
 
-import {mkdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, writeFile} from 'node:fs/promises';
 import {createReadStream, createWriteStream} from 'node:fs';
-import {join, posix} from 'node:path';
+import {dirname, join, posix} from 'node:path';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {Code, ConnectError} from '@connectrpc/connect';
@@ -29,6 +29,10 @@ import {decodeResult, packResult, unpackCall} from '@sleepymug/tau/wire-tar';
 import {packTree, unpackTree} from '@sleepymug/fleet-protocol/pack';
 import {FileType} from '@sleepymug/fleet-protocol/box';
 import {messageOf} from '../util/error.ts';
+import {
+  createPrivateStaging,
+  removePrivateStaging,
+} from '../util/private-staging.ts';
 import {PRIMERS, textOf} from '../primers/primers.ts';
 import {CONTEXT, FOLDERS, SELF, placer} from './layout.ts';
 import type {Accepted} from './admission.ts';
@@ -66,12 +70,13 @@ export async function furnish(
   call: string,
   scratch: string,
 ): Promise<Setup> {
+  const staging = await createPrivateStaging(scratch, dirname(call));
   try {
     const setup = await layOut(createReadStream(call), scratch);
     await box.put(packTree(scratch), '/');
     return setup;
   } finally {
-    await rm(scratch, {recursive: true, force: true});
+    await removePrivateStaging(staging);
   }
 }
 
@@ -141,6 +146,7 @@ export async function packIn(
   file: string,
   scratch: string,
 ): Promise<Outcome> {
+  const staging = await createPrivateStaging(scratch, dirname(file));
   let ended: Outcome = outcome.ok ? {ok: true, text: outcome.text} : outcome;
   try {
     if (ended.ok) {
@@ -184,7 +190,7 @@ export async function packIn(
     );
     return ended;
   } finally {
-    await rm(scratch, {recursive: true, force: true});
+    await removePrivateStaging(staging);
   }
 }
 

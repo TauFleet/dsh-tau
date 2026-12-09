@@ -10,12 +10,17 @@
  * @module @sleepymug/dsh-tau/tau/admission
  */
 
-import {rm} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {dirname, join} from 'node:path';
 import {type Admitted, createBackendSdk} from '@sleepymug/tau/backend';
 import type {Envelope} from '@sleepymug/tau/core';
 import {extractContent} from '@sleepymug/tau/transfer';
 import {decodeCall} from '@sleepymug/tau/wire-tar';
 import {messageOf} from '../util/error.ts';
+import {
+  createPrivateStaging,
+  removePrivateStaging,
+} from '../util/private-staging.ts';
 
 /** dsh-tau's name in tau.json's `backends`, whose entry is its own. */
 export const BACKEND = 'dsh-tau';
@@ -58,14 +63,23 @@ export async function admit(
   call: AsyncIterable<Uint8Array>,
   {scratch, title}: AdmitOptions,
 ): Promise<Accepted> {
+  // extractContent requires an absent destination, inside our owned wrapper.
+  const staging = await createPrivateStaging(
+    `${scratch}.admission-${randomUUID()}`,
+    dirname(scratch),
+  );
+  const extracted = join(staging.path, 'self');
   try {
-    return await read(call, scratch);
+    return await read(call, extracted);
   } catch (error) {
-    throw new Error(messageOf(error).replaceAll(scratch, `the tau ${title}`), {
-      cause: error,
-    });
+    throw new Error(
+      messageOf(error).replaceAll(extracted, `the tau ${title}`),
+      {
+        cause: error,
+      },
+    );
   } finally {
-    await rm(scratch, {recursive: true, force: true});
+    await removePrivateStaging(staging);
   }
 }
 
