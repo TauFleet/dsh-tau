@@ -26,7 +26,8 @@ export const SECTION_NAME = 'tau:host';
 /** What the system prompt says of TAUs, to a session on the host. */
 export const SECTION: string =
   'You can run TAUs, agents packaged as directories, each in a container of its own, with the `tau` command in bash: ' +
-  '`tau usage <dir>` shows what one takes, and `tau run <dir> name=value …` runs it, waits for it, and prints its result as JSON. ' +
+  '`tau usage ./<dir>` shows what one takes, and `tau run ./<dir> name=value …` runs it, waits for it, and prints its result as JSON; ' +
+  '`tau agents` lists the agents you can run by name, as `tau run <agent> …`. ' +
   'Its outputs go to your paths, so give them where you may write. ' +
   'For more, several runs or calls made from data, write a script on its SDK, `@sleepymug/tau`, and run it with `tau exec <script>`. ' +
   'Load the `tau` skill before you run one, and the `tau-dev` skill before you make or change one.';

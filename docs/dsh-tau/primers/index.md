@@ -17,16 +17,17 @@ every agent has what it registers, whatever its preset:
   `tau`, its `TAU.md`, what a tau takes, what a run of one promises, and
   how to run one, and `tau-dev`, its `TAU_DEV.md`, how to make one;
 - a system-prompt section, `tau:host`, which says the session runs TAUs
-  with the `tau` command in bash, `tau usage <dir>` showing what one takes
-  and `tau run <dir> name=value …` running it, its outputs going to the
-  session's paths, so where it may write; that more, several runs or calls
+  with the `tau` command in bash, `tau usage ./<dir>` showing what one
+  takes and `tau run ./<dir> name=value …` running it, and `tau agents`
+  listing the agents it runs by name; its outputs going to the session's
+  paths, so where it may write; that more, several runs or calls
   made from data, is a script on tau's SDK, which `tau exec <script>` runs;
   and to load `tau` before running one and `tau-dev` before making one.
 
 ## Design
 
 - **A session on the host runs TAUs as the host does:** its bash runs the
-  `tau` command, which reaches the tau service through fleet's gateway, as
+  `tau` command, which reaches the gateway's service `tau`, as
   the host's client, with the host's config (`~/.config/tau/config.yaml`,
   its adaptor `fleet`, and fleet's client config, its address and token).
   So its runs are the host's, not the session's: the host reaches them, as

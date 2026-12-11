@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {basename} from 'node:path';
 import {test} from 'node:test';
-import type {Mode} from '@sleepymug/tau/core';
+import type {Mode} from '@sleepymug/arun';
 import {placer} from './layout.ts';
 
 /** Place the files of one run, each `[name, mode, the caller's path]`. */

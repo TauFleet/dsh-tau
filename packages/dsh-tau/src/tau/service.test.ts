@@ -13,22 +13,29 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {basename, join} from 'node:path';
+import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {
   type Call,
   type CallFile,
+  type CallPaths,
   checkInputs,
   kindAt,
-  loadTau,
+  type Outcome as Result,
   type Report,
+  resolveCall,
   type Targets,
-} from '@sleepymug/tau/core';
-import {readContents} from '@sleepymug/tau/transfer';
-import {encodeCall, packCall, unpackResult} from '@sleepymug/tau/wire-tar';
-import type {Outcome as Result} from '@sleepymug/tau/core';
+} from '@sleepymug/arun';
+import {readContents} from '@sleepymug/arun/transfer';
+import {encodeCall, packCall, unpackResult} from '@sleepymug/arun/wire-tar';
+import {
+  checkTauCall,
+  describeTau,
+  loadTau,
+  packTau,
+} from '@sleepymug/tau/format';
 import {Fleet} from '@sleepymug/fleet';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {
@@ -150,9 +157,9 @@ function make(
 }
 
 /**
- * A call of the tau at `tauDir`, packed in `cwd`, as tau's client packs it
- * for its rpc adaptor, with what the submit says of it, and where the
- * caller has its outputs.
+ * A run of the TAU at `tauDir` for `call`, packed in `cwd`, as tau's client
+ * packs it for its rpc adaptor: the TAU's archive and the call's, with what the
+ * submit says of it, and where the caller has its outputs.
  */
 function callOf(
   tauDir: string,
@@ -160,17 +167,20 @@ function callOf(
   cwd: string,
 ): {
   about: {title: string; project: string};
+  tau: AsyncIterable<Uint8Array>;
   archive: AsyncIterable<Uint8Array>;
   targets: Targets;
 } {
   const tau = loadTau(tauDir);
-  const resolved = tau.resolve(call, cwd);
+  const agent = describeTau(tau);
+  const resolved = resolveCall(agent, call, cwd);
+  checkTauCall(resolved);
   checkInputs(resolved);
   const files: Record<string, CallFile> = {};
-  const inputs: Record<string, string | readonly string[]> = {};
+  const inputs: Record<string, CallPaths> = {};
   const targets: Record<string, string> = {};
   for (const [name, file] of Object.entries(resolved.files)) {
-    const from = resolved.paths[name] as string | readonly string[];
+    const from = resolved.paths[name] as CallPaths;
     if (file.mode !== 'in') targets[name] = from as string;
     if (file.mode === 'out') {
       files[name] = file;
@@ -183,11 +193,11 @@ function callOf(
     inputs[name] = from;
   }
   return {
-    about: {title: basename(tau.dir), project: cwd},
+    about: {title: agent.name, project: cwd},
+    tau: packTau(tau),
     archive: packCall({
+      agent: agent.name,
       envelope: {files, args: resolved.args},
-      tau: tau.dir,
-      exclude: tau.exclude,
       inputs,
     }),
     targets,
@@ -210,8 +220,8 @@ async function startIn(
   call: Call,
   cwd: string,
 ): Promise<Started> {
-  const {about, archive, targets} = callOf(tauDir, call, cwd);
-  const started = await service.submit(caller, about, archive);
+  const {about, tau, archive, targets} = callOf(tauDir, call, cwd);
+  const started = await service.submit(caller, about, tau, archive);
   deliveries.set(started.sessionId, targets);
   return started;
 }
@@ -223,8 +233,8 @@ async function create(
   call: Call,
   cwd: string,
 ): Promise<Started> {
-  const {about, archive, targets} = callOf(tauDir, call, cwd);
-  const started = await service.tauRuns.create(archive, about);
+  const {about, tau, archive, targets} = callOf(tauDir, call, cwd);
+  const started = await service.tauRuns.create(tau, archive, about);
   deliveries.set(started.sessionId, targets);
   return started;
 }
@@ -346,10 +356,13 @@ class FakeSessions implements Sessions {
   }
 }
 
-test("setting up a run's box makes it with the gateway, with every service registered, lays it out from the call, and registers the session", async t => {
+test("setting up a run's box makes it with the gateway, with every plain service registered, lays it out from the TAU and the call, and registers the session", async t => {
   const {work, tauDir, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
-  fleet.registered = [{name: 'notes'}];
+  fleet.registered = [
+    {name: 'notes', plain: true},
+    {name: 'dsh-tau', plain: false},
+  ];
   const logged: string[] = [];
   const service = make(
     work,
@@ -366,8 +379,8 @@ test("setting up a run's box makes it with the gateway, with every service regis
   assert.match(created.box, /^box-[0-9a-f]{16}$/u);
   assert.equal(created.prompt, EXPANDED);
   assert.deepEqual(fleet.calls, [`create ${created.box}`, 'start', 'put /']);
-  // Made for the session, with its run's context, and with every service
-  // registered now.
+  // Made for the session, with its run's context, and with every plain service
+  // registered now, the agents a box reaches through the gateway's tau alone.
   assert.deepEqual(fleet.made.get(created.box)?.spec, {
     labels: {'dsh.session': created.sessionId, 'tau.title': 'tau'},
     env: BOX_ENV,
@@ -410,9 +423,11 @@ test("setting up a run's box makes it with the gateway, with every service regis
       args: {style: 'terse'},
     },
   );
-  // The call is kept; the tau read from it, and the layout, here are gone.
+  // The TAU and the call are kept; the TAU read from its archive, and the
+  // layout, here are gone.
   assert.deepEqual(await readdir(join(work, 'taus', created.sessionId)), [
     'call.tar',
+    'tau.tar',
   ]);
 
   const entry = await new Registry(join(work, 'taus')).get(created.sessionId);
@@ -507,46 +522,49 @@ test("a tau that asks dsh-tau for an image has its box made from it, and made ag
   assert.equal(fleet.made.get(again?.id ?? '')?.spec.image, 'python');
 });
 
-test('submit refuses a call that breaks the spec, or that does not fit the tau, before it makes a box', async t => {
+test('submit refuses a TAU or a call that breaks the spec, or a call that does not fit the TAU, before it makes a box', async t => {
   const {work, tauDir, call} = await fixture(t);
   const boxes = new FakeFleet(work, LEFT);
   const service = make(work, () => {}, new FakeSessions(), boxes);
   const about = {title: 'tau', project: work};
+  const tau = await bytesOf(packTau(loadTau(tauDir)));
   const whole = await bytesOf(callOf(tauDir, call, work).archive);
   await assert.rejects(
-    service.submit(HOST, about, once(whole.subarray(0, 1024))),
+    service.submit(HOST, about, once(tau), once(whole.subarray(0, 1024))),
     /\[invalid_argument\] the call breaks the spec: /u,
   );
   const unfit = encodeCall(
     {files: {}, args: {style: 'terse'}},
-    readContents([{from: tauDir}]),
+    readContents([]),
   );
   await assert.rejects(
-    service.submit(HOST, about, unfit),
-    /\[invalid_argument\] dsh-tau: the call does not fit the tau:\n {2}no path for notes, site, report, pages$/u,
+    service.submit(HOST, about, once(tau), unfit),
+    /\[invalid_argument\] dsh-tau: the call does not fit the agent tau:\n {2}no file notes, site, report, pages, which the agent declares$/u,
   );
-  // A tau's problems name it by the run's title.
+  // A TAU's problems name it by the run's agent.
   await mkdir(join(work, 'empty'));
-  const empty = encodeCall(
-    {files: {}, args: {}},
-    readContents([{from: join(work, 'empty')}]),
-  );
   await assert.rejects(
-    service.submit(HOST, {...about, title: 'mine'}, empty),
-    /\[invalid_argument\] dsh-tau: the tau mine: not a tau \(no PROMPT\.md\)$/u,
+    service.submit(
+      HOST,
+      {...about, title: 'mine'},
+      packTau({dir: join(work, 'empty'), exclude: []}),
+      encodeCall({files: {}, args: {}}, readContents([])),
+    ),
+    /\[invalid_argument\] the TAU mine: not a TAU \(no PROMPT\.md\)$/u,
   );
-  // A tau whose links lead out of it is no content of a call.
+  // A TAU whose links lead out of it breaks the spec.
   await symlink('/etc/passwd', join(tauDir, 'leak.md'));
   await assert.rejects(
     service.submit(
       HOST,
       about,
-      encodeCall({files: {}, args: {}}, readContents([{from: tauDir}])),
+      packTau({dir: tauDir, exclude: []}),
+      encodeCall({files: {}, args: {}}, readContents([])),
     ),
-    /the call breaks the spec: tau\/leak\.md: leads to the absolute path \/etc\/passwd/u,
+    /the TAU breaks the spec: tau\/leak\.md: leads to the absolute path \/etc\/passwd/u,
   );
   await assert.rejects(
-    service.submit(HOST, {...about, project: 'here'}, once(whole)),
+    service.submit(HOST, {...about, project: 'here'}, once(tau), once(whole)),
     /names its project, an absolute path/u,
   );
   assert.deepEqual(boxes.calls, []);
@@ -657,6 +675,7 @@ test('a run that succeeded gives back what its agent left, got back from its box
   assert.deepEqual(await readdir(join(work, 'taus', sessionId)), [
     'call.tar',
     'result.tar',
+    'tau.tar',
   ]);
 
   // The service puts nothing at the caller's paths, which it never learns; the
@@ -683,6 +702,7 @@ test('a run that succeeded gives back what its agent left, got back from its box
   assert.deepEqual(await readdir(join(work, 'taus', sessionId)), [
     'call.tar',
     'result.tar',
+    'tau.tar',
   ]);
 });
 
@@ -1167,10 +1187,11 @@ test("a tau's session submits a run from its box as the host does, in its own pr
   const elsewhere = await mkdtemp(join(tmpdir(), 'tau-elsewhere-'));
   t.after(() => rm(elsewhere, {recursive: true, force: true}));
   // What a session names as its project is not its runs'.
-  const {about, archive} = callOf(tauDir, call, work);
+  const {about, tau, archive} = callOf(tauDir, call, work);
   const {sessionId: child, prompt} = await service.submit(
     from(parent),
     {...about, project: elsewhere},
+    tau,
     archive,
   );
   assert.equal(prompt, EXPANDED);
@@ -1179,8 +1200,9 @@ test("a tau's session submits a run from its box as the host does, in its own pr
   assert.equal(entry.project, await realpath(work));
   assert.equal((await listed(service, child)).parent, parent);
   // The host names its project.
+  const again = callOf(tauDir, call, work);
   await assert.rejects(
-    service.submit(HOST, {title: 'tau'}, callOf(tauDir, call, work).archive),
+    service.submit(HOST, {title: 'tau'}, again.tau, again.archive),
     /names its project, an absolute path/u,
   );
 });
@@ -1544,9 +1566,9 @@ const ADMIN = 'admin';
 
 /**
  * A gateway in this process, on sockets of the test's, its boxes Docker's,
- * its one user the admin {@link ADMIN}, in memory,
- * with the tau service served, as dsh-tau serves it, its calls served by
- * whichever backend `served` names.
+ * its one user the admin {@link ADMIN}, in memory, with dsh-tau's service
+ * served, a TAU runner, as dsh-tau serves it, its calls served by whichever
+ * backend `served` names.
  */
 async function realFleet(
   t: {after(fn: () => Promise<void>): void},
@@ -1639,8 +1661,9 @@ test(
         },
         args: {style: 'terse'},
       });
-      // The tau service's command is there, for the agent to run taus.
-      assert.match((await exec('tau --help')).stdout, /^usage: tau check/u);
+      // The command of the gateway's service tau is there, for the agent to run
+      // TAUs.
+      assert.match((await exec('tau --help')).stdout, /^usage: tau agents/u);
       assert.equal((await exec('echo "$TAU_ADAPTOR"')).stdout.trim(), 'fleet');
       assert.equal((await exec('cat /tau/in/notes.md')).stdout, 'buy milk\n');
       assert.equal((await exec('test -d /tau/out/pages')).code, 0);
@@ -1740,15 +1763,16 @@ test(
         'terse, terse\n',
       );
       assert.equal(sessions.calls.length, 1);
-      // The box's tau command reaches the backend, through the tau service, as
-      // this run's session, whose child its run is.
+      // The box's tau command reaches the runner, through the gateway's service
+      // tau, as this run's session, whose child its run is, its id the
+      // runner's.
       const held = (await service.tauRuns.boxFor(sessionId)) as RunBox;
       const started = await held.api.exec({
         program: {
           argv: [
             'sh',
             '-c',
-            'mkdir -p /tmp/child && echo Hi. > /tmp/child/PROMPT.md && cd /tmp && tau start child',
+            'mkdir -p /tmp/child && echo Hi. > /tmp/child/PROMPT.md && cd /tmp && tau start ./child',
           ],
         },
       });
@@ -1756,7 +1780,7 @@ test(
       const child = Buffer.from(started.stdout)
         .toString()
         .trim()
-        .slice('fleet:'.length);
+        .slice('fleet:dsh-tau/'.length);
       assert.deepEqual(
         (await service.list(from(sessionId))).map(status => [
           status.sessionId,

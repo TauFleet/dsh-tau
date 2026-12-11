@@ -3,10 +3,10 @@
  * and the run's result, as it packs it from what the agent left there,
  * both here, on the host: the box is the agent's, so nothing of the run's
  * backend runs in it. The run's things are placed in a folder here as the
- * box will have them, with tau's backend SDK, and put in the box as one
+ * box will have them, with tau's runner helpers, and put in the box as one
  * tree; once the run ended, what the agent left at the places of its `out`
  * and `replace` files is got back from the box into a folder here, and
- * packed and checked as tau's backend SDK collects a result.
+ * packed and checked as arun's backend helpers collect a result.
  * @module @sleepymug/dsh-tau/tau/placement
  */
 
@@ -16,7 +16,6 @@ import {join, posix} from 'node:path';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {Code, ConnectError} from '@connectrpc/connect';
-import {type Admitted, createBackendSdk} from '@sleepymug/tau/backend';
 import {
   checkOutputs,
   checkReport,
@@ -24,8 +23,10 @@ import {
   kindAt,
   type Outcome,
   type Output,
-} from '@sleepymug/tau/core';
-import {decodeResult, packResult, unpackCall} from '@sleepymug/tau/wire-tar';
+} from '@sleepymug/arun';
+import {decodeResult, packResult, unpackCall} from '@sleepymug/arun/wire-tar';
+import {unpackTau} from '@sleepymug/tau/format';
+import {type AdmittedTau, admitTau} from '@sleepymug/tau/runner';
 import {packTree, unpackTree} from '@sleepymug/fleet-protocol/pack';
 import {FileType} from '@sleepymug/fleet-protocol/box';
 import {messageOf} from '../util/error.ts';
@@ -53,21 +54,35 @@ export interface Setup {
   init?: string;
 }
 
+/** A run's files, as it was admitted: its TAU's and its call's archives. */
+export interface Submitted {
+  /** The file of the TAU's archive. */
+  tau: string;
+  /** The file of the call's archive. */
+  call: string;
+  /** The agent the run is of. */
+  agent: string;
+}
+
 /**
- * Lay a run's box out from its call: place, in `scratch`, as the box will
- * have them, the tau the call carries, each file's content, each `out`
- * directory's folder, the run's context, and tau's primers, with dsh-tau's
- * additions (../primers/primers.ts); put them in
- * the box, at its root, as one tree; and remove `scratch`.
- * @param call - the file of the run's call, as it was admitted.
+ * Lay a run's box out from its TAU and its call: place, in `scratch`, as the
+ * box will have them, the TAU, each file's content, each `out` directory's
+ * folder, the run's context, and tau's primers, with dsh-tau's additions
+ * (../primers/primers.ts); put them in the box, at its root, as one tree; and
+ * remove `scratch`.
  */
 export async function furnish(
   box: FleetBoxPort,
-  call: string,
+  {tau, call, agent}: Submitted,
   scratch: string,
 ): Promise<Setup> {
   try {
-    const setup = await layOut(createReadStream(call), scratch);
+    const setup = await layOut(
+      createReadStream(tau),
+      createReadStream(call),
+      agent,
+      scratch,
+    );
     await box.put(packTree(scratch), '/');
     return setup;
   } finally {
@@ -76,24 +91,25 @@ export async function furnish(
 }
 
 /**
- * Lay a run's box out from its call in `root`, as the box will have it at its
- * root.
+ * Lay a run's box out from its TAU and its call, of the agent `agent`, in
+ * `root`, as the box will have it at its root.
  */
 export async function layOut(
+  bytes: AsyncIterable<Uint8Array>,
   call: AsyncIterable<Uint8Array>,
+  agent: string,
   root: string,
 ): Promise<Setup> {
   const at = (path: string): string => join(root, path);
   for (const folder of Object.values(FOLDERS)) {
     await mkdir(at(folder), {recursive: true});
   }
-  const sdk = createBackendSdk();
-  let admitted: Admitted | undefined;
+  const tau = await unpackTau(bytes, at(SELF));
+  let admitted: AdmittedTau | undefined;
   const places: {[name: string]: string} = {};
   await unpackCall(call, {
-    tau: at(SELF),
     place(envelope) {
-      admitted = sdk.admit(envelope, at(SELF));
+      admitted = admitTau(tau, envelope, agent);
       const place = placer();
       for (const [name, file] of Object.entries(admitted.envelope.files)) {
         places[name] = place(name, file);
@@ -101,8 +117,8 @@ export async function layOut(
       return rooted(places, at);
     },
   });
-  const {tau, envelope} = admitted as Admitted;
-  (admitted as Admitted).place(rooted(places, at));
+  const {envelope} = admitted as AdmittedTau;
+  (admitted as AdmittedTau).place(rooted(places, at));
   const run = tau.expand(envelope, places, SELF);
   for (const [name, {mode, kind}] of Object.entries(envelope.files)) {
     if (mode === 'out' && kind === 'dir') {
@@ -127,8 +143,8 @@ export async function layOut(
 /**
  * Keep the result of a run, which ended as `outcome` says, in `file`: for a
  * run that succeeded, what the agent left at the place of each `out` and
- * `replace` file, got back from the box into `scratch`, checked as tau's
- * backend SDK checks it, failing the run when it does not fit the run's
+ * `replace` file, got back from the box into `scratch`, checked as arun's
+ * backend helpers check it, failing the run when it does not fit the run's
  * files, or the box cannot give it; a run that failed gives back nothing.
  * @param box - gives the run's box, asked for only when a run succeeded.
  * @param files - each file of the run, with where its box has it.
@@ -215,8 +231,8 @@ async function fetch(
 }
 
 /**
- * The result's archive of a run that ended as `outcome` says, as tau's
- * backend SDK collects it: if it succeeded, what is at each `out` and
+ * The result's archive of a run that ended as `outcome` says, as arun's
+ * backend helpers collect it: if it succeeded, what is at each `out` and
  * `replace` file's place, `at`, checked; if that does not fit, a run that
  * failed, giving back nothing.
  */

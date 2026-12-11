@@ -37,6 +37,6 @@ test("tau's primers are skills, TAU.md as tau and TAU_DEV.md as tau-dev, each fo
     )?.text,
     SECTION,
   );
-  assert.match(SECTION, /`tau run <dir> name=value …`/u);
+  assert.match(SECTION, /`tau run \.\/<dir> name=value …`/u);
   assert.match(SECTION, /`tau` skill .* `tau-dev` skill/u);
 });

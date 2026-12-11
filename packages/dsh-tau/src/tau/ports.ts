@@ -10,7 +10,7 @@
 
 import type {Client} from '@connectrpc/connect';
 import type {Box} from '@sleepymug/fleet-protocol/box';
-import type {Outcome} from '@sleepymug/tau/core';
+import type {Outcome} from '@sleepymug/arun';
 import type {Caller, Entry} from './registry.ts';
 
 /** A box's API, `fleet.box.v1.Box`, as a Connect client. */
@@ -28,6 +28,11 @@ export interface BoxSpec {
 /** A service registered with the gateway. */
 export interface ServiceInfo {
   name: string;
+  /**
+   * Whether it is a plain service: neither an arun backend nor a TAU runner,
+   * whose agents a box reaches through the gateway's `tau` alone.
+   */
+  plain: boolean;
 }
 
 /** What the runs use of fleet's gateway: its boxes. */
@@ -37,7 +42,7 @@ export interface FleetPort {
   /** Every box the gateway keeps, by its id, with its labels. */
   list(): Promise<Array<{id: string; labels: Record<string, string>}>>;
   box(id: string): FleetBoxPort;
-  /** The services registered now, which a run's box is made with. */
+  /** The services registered now, whose plain ones a run's box is made with. */
   services(): Promise<ServiceInfo[]>;
 }
 
@@ -94,9 +99,11 @@ export interface Held {
   release: () => void;
 }
 
-/** What a submit says of its run, besides the call. */
+/** What a submit says of its run, besides the TAU and the call. */
 export interface About {
-  /** What names the run, in `list` and dsh's web UI. */
+  /**
+   * The agent the run is of, which names the run, in `list` and dsh's web UI.
+   */
   title: string;
   /**
    * The caller's folder, absolute, unless it is a tau's session, whose runs are
@@ -177,10 +184,11 @@ export interface RunLifecycle {
   /** Every session's registry entry, oldest first. */
   list(): Promise<Entry[]>;
   /**
-   * Admit a call, and set up a box for its run, stopped, and register the
-   * session.
+   * Admit a TAU and a call, and set up a box for its run, stopped, and register
+   * the session.
    */
   create(
+    tau: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
     about: About,
     caller?: Caller,

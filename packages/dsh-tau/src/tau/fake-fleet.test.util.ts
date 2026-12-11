@@ -86,7 +86,7 @@ export class FakeFleet implements FleetPort {
   readonly made: Map<string, FakeBox> = new Map();
   failing: string | undefined;
   left: Left;
-  /** The services registered, which every box is made with. */
+  /** The services registered, whose plain ones every box is made with. */
   registered: ServiceInfo[] = [];
   /**
    * How a process a box spawns, such as a run's init, ends, after writing what

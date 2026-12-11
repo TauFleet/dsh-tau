@@ -1,10 +1,10 @@
 # dsh-tau
 
-tau and fleet in dsh: dsh-tau runs each run of a tau
+tau and fleet in dsh: dsh-tau runs each run of a TAU
 ([tau](https://github.com/TauFleet/tau)) as a dsh session in a box of
-fleet's gateway ([fleet](https://github.com/TauFleet/fleet)), serves the
-backend as the gateway's tau service, whose `tau` command every session runs
-TAUs with.
+fleet's gateway ([fleet](https://github.com/TauFleet/fleet)), serving the
+backend as a TAU runner, which the gateway's service `tau`, whose `tau`
+command every session runs TAUs with, carries runs of TAUs to.
 
 | Package | What it is | Docs |
 |---|---|---|

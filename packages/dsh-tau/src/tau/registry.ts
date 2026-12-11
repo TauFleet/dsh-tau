@@ -19,8 +19,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import {basename, join} from 'node:path';
-import type {Envelope} from '@sleepymug/tau/core';
-import type {Outcome} from '@sleepymug/tau/core';
+import type {Envelope, Outcome} from '@sleepymug/arun';
 import {KeyedQueue} from '../util/queue.ts';
 import {FOLDERS} from './layout.ts';
 
@@ -42,8 +41,10 @@ export type Caller = {kind: 'host'} | {kind: 'session'; sessionId: string};
 export const HOST: Caller = {kind: 'host'};
 
 /**
- * In a session's folder: the run's call; the tau it carries, read from it while
- * it is admitted; and the run's result.
+ * In a session's folder: the run's call, arun's archive of it; the TAU it runs,
+ * its archive, as its submit brought it
+ * (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md); and the run's
+ * result.
  */
 export interface SessionFiles {
   folder: string;
@@ -65,7 +66,7 @@ export interface Entry {
    * changes.
    */
   box: string;
-  /** What names the run, as its caller gave it. */
+  /** What names the run: the agent's name, as its submit gave it. */
   title: string;
   /**
    * The dsh workspace the session is in, which the web UI lists it under,
@@ -270,7 +271,7 @@ export class Registry {
     return {
       folder,
       call: join(folder, 'call.tar'),
-      tau: join(folder, 'self'),
+      tau: join(folder, 'tau.tar'),
       result: join(folder, 'result.tar'),
     };
   }

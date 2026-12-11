@@ -55,7 +55,7 @@ A scenario is JSON, its paths relative to its file, such as
   caller's folder and the report as extra files, and a call to make; its
   agent reads the box README and the shout's `tau.json`, then writes a
   program in `/fleet/programs`, which reads the call from the run's context
-  and runs the shout twice at once with the tau service's client,
+  and runs the shout twice at once with the client of the gateway's `tau`,
   `defaultClient()` of `@sleepymug/tau`, each run with an `out` of its own,
   and keeps one;
   the call's `$${out}` reaches each shout as its own place.
@@ -88,13 +88,16 @@ told so after the prompt, defines the term.
   installs it. It runs fleet-trace's dsh, on a free port, with
   `$FLEET_ADDRESS` naming the scratch gateway's address and `$FLEET_TOKEN`
   the admin's token, so dsh-tau's boxes are
-  the scratch gateway's, and its tau service registers there; dsh is ready
-  once the gateway lists the tau service, and the driver listens.
-- **The run** is started and finished through the gateway's tau service,
-  as `tau start --adaptor fleet` and `tau finish` do it on the host, with
-  tau's client and its rpc adaptor over fleet's transport to the tau
-  service at the scratch gateway's address, as its admin, which pack the call and put the result at the caller's
-  paths, the scripted model told the run's prompt by dsh-tau's registry in
+  the scratch gateway's, and its service, `dsh-tau`, a TAU runner,
+  registers there; dsh is ready once the gateway lists `dsh-tau`, and the
+  driver listens.
+- **The run** is started and finished through the gateway's service `tau`,
+  which carries it to dsh-tau's, as `tau start --adaptor fleet` and
+  `tau finish` do it on the host, with tau's client and its rpc adaptor
+  over fleet's transport to `tau` at the scratch gateway's address, as its
+  admin, which pack the TAU and the call and put the result at the
+  caller's paths, the scripted model told the run's prompt, of the
+  session its id, `dsh-tau/<session>`, names, by dsh-tau's registry in
   the scratch home, with the caller's folder made from `files`, and the
   folder of each file's path in `call`, where an `out` goes.
 - **A session** is made through the driver (`driver.ts`), a dsh plugin of

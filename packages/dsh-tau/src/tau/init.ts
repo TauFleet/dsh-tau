@@ -8,12 +8,12 @@
  * @module @sleepymug/dsh-tau/tau/init
  */
 
-import {initDecision} from '@sleepymug/tau/backend';
+import {initDecision} from '@sleepymug/tau/runner';
 import type {InitEnd} from './ports.ts';
 
 /**
- * What an init's end has the run do, as tau's backend SDK says: an end without
- * a code falls back.
+ * What an init's end has the run do, as tau's runner helpers say: an end
+ * without a code falls back.
  */
 export function nextOf({code}: InitEnd): 'skip' | 'run' | 'fallback' {
   return initDecision(code ?? undefined);

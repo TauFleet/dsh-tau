@@ -7,10 +7,11 @@ command, `tau`:
   (https://github.com/TauFleet/fleet/blob/main/docs/install.md);
 - dsh-tau, a dsh bundle in a profile with dsh's web app, such as dsh's
   own `web` profile, whose sessions stay as dsh has them: the tau backend,
-  each run of a tau a dsh session in a box of the gateway's, served as the
-  gateway's tau service (docs/dsh-tau/index.md);
-- tau's command, `tau`, whose fleet adaptor runs taus on dsh-tau's backend,
-  through the gateway.
+  each run of a TAU a dsh session in a box of the gateway's, served as
+  dsh-tau's service, a TAU runner, which the gateway's own service `tau`
+  carries runs of TAUs to (docs/dsh-tau/index.md);
+- tau's command, `tau`, whose fleet adaptor runs TAUs on dsh-tau's backend,
+  through the gateway's `tau`.
 
 On linux, with Docker and pnpm on the PATH:
 
@@ -54,8 +55,8 @@ On linux, with Docker and pnpm on the PATH:
 
 5. tau's config file, `~/.config/tau/config.yaml`
    (https://github.com/TauFleet/tau/blob/main/docs/spec/client.md#the-config-file),
-   so that `tau` runs taus on dsh-tau's backend by default, through tau's
-   fleet adaptor, which fleet takes to the gateway's tau service, at the
+   so that `tau` runs TAUs on dsh-tau's backend by default, through tau's
+   fleet adaptor, which fleet takes to the gateway's service `tau`, at the
    gateway's address:
 
    ```yaml
@@ -71,12 +72,14 @@ On linux, with Docker and pnpm on the PATH:
    ```
 
 Then, with `fleet-gateway` running, `dsh web` starts dsh with the web UI and
-the tau backend, and `tau run <tau-dir> --call <call.json>` runs a tau,
+the tau backend, and `tau run ./<tau-dir> name=value …` runs a TAU,
 as tau's config file says, or with `--adaptor fleet`. Each session the web
 UI makes runs one with the same command, in its bash, as the host, where its
 sandbox lets it write (docs/dsh-tau/primers/index.md); and in each tau's
-box, the `tau` command, of the tau dsh-tau is installed with, runs one, as
-the box's run's.
+box, the `tau` command, of the tau the gateway is installed with, runs one,
+as the box's run's. The gateway has one TAU runner of each user's at a
+time: dsh-tau's, of the user it reaches the gateway as; a second dsh of
+that user's fails to load its tau backend.
 
 dsh-tau reaches the gateway as a user, as fleet's client config says,
 `$FLEET_ADDRESS` and `$FLEET_TOKEN`, else `~/.config/fleet/config.yaml`,

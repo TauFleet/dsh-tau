@@ -1,27 +1,42 @@
 # dsh-tau/tau
 
-The tau backend, the backend of tau's rpc adaptor (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md): tau's client, the `tau` command or its SDK, hands it
-runs, and the backend runs each as a box on fleet's gateway
-(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md) and a dsh session, watches it until its agent is
-done, then gives back how it ended, with what it left at its `out` and
-`replace` files, and releases runs. It runs in dsh's process, in the profile
-dsh-tau is installed in, such as dsh's `web` (docs/install.md), beside the
-gateway, which runs on its own. It is built on tau's backend SDK (https://github.com/TauFleet/tau/blob/main/docs/spec/backend.md). A run comes as a **call** and goes back as a
-**result**, the archives of https://github.com/TauFleet/tau/blob/main/docs/spec/serialization.md: the caller's
-adaptor packs the call from its files, and checks the result and puts it
-at its paths, so the backend never learns a caller's paths, and serves a
-caller on the host and one in a box alike. A submit mints the session's
-id, makes the run's box on the gateway, lays it out from the call, here,
-on the host, and expands its prompt, then makes the dsh session, in the
-caller's folder as its workspace, so the web UI lists it there, and gives
-it the prompt, once the tau's init, if it has one, asks for the agent. The
-session's bash and file tools work in its box, through dsh-tau's world
-(docs/dsh-tau/world/index.md). Once the run ended, what it gave back is got
-back from the box, here too, so nothing of the backend runs in a box. And
-the backend is served as the tau service, through the gateway, whose
-package, tau, puts the `tau` command in every box, whose runs are that
-box's run's, and which the host's `tau` command reaches as a client of the
-gateway.
+The tau backend, a **TAU runner** of fleet's gateway
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/agents.md): the
+gateway's service `tau`, which tau's client, the `tau` command or its SDK,
+calls through tau's fleet adaptor, carries to it each run of a TAU, the TAU
+with the call, as tau's `Taus` has them
+(https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md), and each call on
+the run, as arun's `Runs` has them
+(https://github.com/TauFleet/arun/blob/main/docs/spec/rpc.md); and the backend
+runs each as a box on fleet's gateway
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md) and a
+dsh session, watches it until its agent is done, then gives back how it ended,
+with what it left at its `out` and `replace` files, and releases runs. It runs
+in dsh's process, in the profile dsh-tau is installed in, such as dsh's `web`
+(docs/install.md), beside the gateway, which runs on its own. It is built on
+tau's runner helpers (https://github.com/TauFleet/tau/blob/main/docs/spec/runner.md),
+on arun's backend helpers (https://github.com/TauFleet/arun/blob/main/docs/spec/backend.md).
+A run comes as a **TAU** and a **call**, and goes back as a **result**: the
+TAU's archive, as tau's
+https://github.com/TauFleet/tau/blob/main/docs/spec/serialization.md has it,
+and the call's and the result's, as arun's
+https://github.com/TauFleet/arun/blob/main/docs/spec/serialization.md has
+them. The caller's adaptor packs the TAU and the call from its files, and
+checks the result and puts it at its paths, so the backend never learns a
+caller's paths, and serves a caller on the host and one in a box alike. A
+submit mints the session's id, makes the run's box on the gateway, lays it out
+from the TAU and the call, here, on the host, and expands its prompt, then
+makes the dsh session, in the caller's folder as its workspace, so the web UI
+lists it there, and gives it the prompt, once the TAU's init, if it has one,
+asks for the agent. The session's bash and file tools work in its box, through
+dsh-tau's world (docs/dsh-tau/world/index.md). Once the run ended, what it gave
+back is got back from the box, here too, so nothing of the backend runs in a
+box. The backend keeps no TAUs of its own, and has no agents: the TAUs
+registered as agents are the gateway's, which brings each with its run. And it
+is served as dsh-tau's service, `dsh-tau`, through the gateway, which gives a
+run's id as `dsh-tau/<session>`; the gateway's `tau` puts the `tau` command in
+every box, whose runs are that box's run's, and the host's `tau` command
+reaches it as a client of the gateway.
 
 ## Provides
 
@@ -89,69 +104,73 @@ Four dsh plugins, which dsh-tau's `cordis.patch.yml` mounts:
 - `tau-backend` (`@sleepymug/dsh-tau/tau/plugin`): the tau backend
   (`service.ts`). It builds on `ctx.tauRuns`, `ctx.fleet`,
   dsh's session controller, its workspace registry and its agents. It
-  serves the backend as the tau service through the gateway
-  (`tau-service.ts`, below), with `ctx.fleet.serve`, its registration
-  closed as the plugin unloads: `tau.v1.Runs`, tau's rpc adaptor's service
-  (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md), each call as `backend.ts` has the backend
-  serve it:
+  serves the backend as dsh-tau's service through the gateway, a TAU
+  runner (`tau-service.ts`, below), with `ctx.fleet.serve`, its
+  registration closed as the plugin unloads: arun's `arun.v1.Agents` and
+  `arun.v1.Runs` (https://github.com/TauFleet/arun/blob/main/docs/spec/rpc.md),
+  and tau's `tau.v1.Taus`
+  (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md), each call as
+  `backend.ts` has the backend serve it:
 
 | Method | What it does |
 |---|---|
-| `Submit`, `{ start: { title, project? } }`, then the call | Start a run of the call, which carries the tau: admit it, make its box on the gateway and lay it out, make the dsh session, titled `title`, in the dsh workspace of `project`, and give it its prompt, or, for a tau with an init, leave that to the run's watch. Answers `{ id }`, the session's id. A call that does not fit its tau, or breaks the spec, and a run from outside a box that names no absolute `project`, are `invalid_argument`. |
-| `Status { id }` | Where the run is, at once, as tau's status has it: `{ running }`, or, once it ended, `{ ended: { result: 1, ok, failure? } }`, a run having one result. |
-| `Result { id }` | Answer `{ result: 1 }`, then send the run's result, the same each time, at once, refused while the run is running, `failed_precondition`; the caller's adaptor checks it, and puts what it gave back at the caller's paths. |
-| `Trace { id }` | The run's trace, `{ format: "dsh-session-events", events }`, its session's events, ended or not (below). |
-| `Release { id }` | Release the run, and every run it started: no caller reaches it after. One that ended keeps its session, unarchived, and its box until the reaper reaps it, after its archive grace; one that has not stops its init, if it runs, has its session archived, which stops its turn, its box removed, running or not, and the run forgotten. |
+| `Taus.Submit`, `{ start: { agent, project? } }`, then the TAU, then the call | Start a run of the TAU for the call: admit them, make its box on the gateway and lay it out, make the dsh session, titled `agent`, in the dsh workspace of `project`, and give it its prompt, or, for a TAU with an init, leave that to the run's watch. Answers `{ id }`, the session's id. A TAU or a call that breaks the spec, a call that does not fit its TAU, and a run from outside a box that names no absolute `project`, are `invalid_argument`. |
+| `Runs.Status { id }` | Where the run is, at once, as arun's status has it: `{ running }`, or, once it ended, `{ ended: { result: 1, ok, failure? } }`, a run having one result. |
+| `Runs.Result { id }` | Answer `{ result: 1 }`, then send the run's result, the same each time, at once, refused while the run is running, `failed_precondition`; the caller's adaptor checks it, and puts what it gave back at the caller's paths. |
+| `Runs.Trace { id }` | The run's trace, `{ format: "dsh-session-events", events }`, its session's events, ended or not (below). |
+| `Runs.Release { id }` | Release the run, and every run it started here: no caller reaches it after. One that ended keeps its session, unarchived, and its box until the reaper reaps it, after its archive grace; one that has not stops its init, if it runs, has its session archived, which stops its turn, its box removed, running or not, and the run forgotten. |
+| `Runs.List` | Every run the caller reaches, oldest first, each its id, its agent, and where it is, as `Status` has it. |
+| `Agents.List`, `Agents.Describe`, `Runs.Submit` | None: the backend has no agents; it runs the TAUs it is brought. `Describe` and `Submit` are `not_found`. |
 
 A run the caller does not reach is `not_found`, as one that is not there.
-The backend's `list(caller)`, which no call of the service asks, gives
-every run the caller reaches, oldest first, each where it is, `running`,
-`ended` or `finished`, its prompt, and once it ended, when and how:
-`{ ok, text, failure? }`; and the run that started it, its `parent`, if one
-did.
+The backend's `list(caller)` gives every run the caller reaches, oldest
+first, each where it is, `running`, `ended` or `finished`, its prompt, and
+once it ended, when and how: `{ ok, text, failure? }`; and the run that
+started it, its `parent`, if one did.
 
 Each of the backend's operations takes who calls it, a run's caller,
 which the way in says, never the request: the host, which reaches every
 run; or a tau's session, which reaches only the runs it started: any other is as
 if it were not there. Who calls makes no difference to a run's files,
 which only the caller reads and writes. The backend's `backendFor(caller)`
-(`backend.ts`) is the backend as `caller`'s, a `RunBackend` of tau's rpc
-adaptor, to the two ways in, both through the gateway, each with tau's
-client and its rpc adaptor:
+(`backend.ts`) is the backend as `caller`'s, a `TauBackend` of tau's rpc
+routes, to the two ways in, both through the gateway's service `tau`,
+which carries each call on as from its caller, each with tau's client and
+its fleet adaptor:
 
-- the host's `tau` command calls it as a client of the gateway, at
-  `/services/tau` on the gateway's clients' socket, as tau's config file
-  says (docs/install.md); the gateway tells the service the call is a
-  client's, and the backend serves it as the host's, whose runs are in the
-  folder it names;
+- the host's `tau` command calls it as a client of the gateway, as tau's
+  config file says (docs/install.md); the gateway tells the service the
+  call is a client's, and the backend serves it as the host's, whose runs
+  are in the folder it names;
 - a tau's session calls it from its box, with the `tau` command there,
-  through the tau service, whose calls the gateway carries from the box,
-  saying which box each comes from (below); its runs are in its own
-  project.
+  whose calls the gateway carries from the box, saying which box each
+  comes from (below); its runs are in its own project.
 
 A session on the host, such as the web UI's, runs the host's `tau` command
 in its bash (docs/dsh-tau/primers/index.md), so it calls the backend as the
 host does, and its runs are the host's.
 
-The tau service (`tau-service.ts`, `tauService(sessionOfBox, backendFor)`)
+dsh-tau's service (`tau-service.ts`, `tauService(sessionOfBox, backendFor)`)
 is what the backend serves through the gateway
-(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/services/index.md), for as long as `tau-backend` is loaded,
-registered before the backend watches any run, since every run's box is
-made with it. It is private, as a service is by default: the service of the
-gateway's user dsh is, reached from the boxes that user made, every run's
-box among them, since dsh makes them, so each user's dsh serves a `tau` of
-its own, and a nested run's box is that user's too:
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/services/index.md),
+for as long as `tau-backend` is loaded, registered before the backend
+watches any run. It is a TAU runner, of which the gateway has one at a time
+of each user's; and private, as a service is by default: the runner of the
+gateway's user dsh is, whose runs, and those of the boxes that user made,
+every run's box among them, since dsh makes them, the gateway's `tau`
+carries to it, so each user's dsh runs that user's TAUs:
 
 | Field | What it is |
 |---|---|
-| `name` | `tau`, so its path through the gateway is `/services/tau`. |
-| `description` | That it runs taus, each in a box of its own, as the box's run, which waits for each. |
-| `schema`, `services` | tau's own, `descriptors()` and `Runs` of `@sleepymug/tau/rpc`, with its comments. |
-| `package` | tau itself, `TAU_PACKAGE`, as installed beside dsh-tau, which the gateway stages and puts in every box made with the service: its `tau` command, linked in `/fleet/bin`, on the box's PATH, and the package, its client, as `/fleet/node_modules/@sleepymug/tau`. |
-| `client` | How a program uses the package, `CLIENT`: `defaultClient()` of `@sleepymug/tau`, the client the `tau` command runs on, runs taus, in a script that `tau exec` runs, wherever it is, `run` waiting for one, `start` giving a run, whose `finish` and `release` let several run at once; and where the package's `TAU.md` is in the box, `/fleet/services/tau/TAU.md`, for what a call is and what a run promises; for the box README. |
-| `commands` | What `tau` does, `COMMANDS`: runs a tau and waits for it, `tau run <dir> name=value name:=json …`, a pair for each file and arg, as `tau usage <dir>` shows them, printing its result as JSON, or starts it, `tau start`, so that several run at once, for `tau finish <id> name=path …`, given where the outputs go, `tau exec <script>` running a script on its SDK, `tau --help` saying the rest; for the box README. |
-| `env` | `TAU_ADAPTOR=fleet`, for every process in a box, so the `tau` command runs taus through tau's fleet adaptor, which fleet's transport takes to the service through the box's services socket. |
-| `routes` | tau's `runsRoutes`, each call served by the backend for its caller, as the fleet SDK's `callerOf` reads the gateway's: from a box, the session whose box it is (`sessionOfBox`), a box that is no run's refused, `permission_denied`; from a client of the gateway, the host. |
+| `name` | `dsh-tau`, so a run's id through the gateway is `dsh-tau/<session>`. |
+| `description` | That it runs TAUs, each a dsh session in a box of its own, for the gateway's service `tau`. |
+| `kind` | `tau-runner`. |
+| `schema`, `services` | arun's and tau's own, `descriptors()` of `@sleepymug/arun/rpc` and `@sleepymug/tau/rpc`, each file once, with their comments; `Agents`, `Runs` and `Taus`. |
+| `routes` | tau's `routes`, each call served by the backend for its caller, as the fleet SDK's `callerOf` reads the gateway's: from a box, the session whose box it is (`sessionOfBox`), a box that is no run's refused, `permission_denied`; from a client of the gateway, the host. |
+
+A box has the `tau` command, its client, and `TAU_ADAPTOR=fleet` from the
+gateway's own service `tau`, which every run's box is made with
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/agents.md).
 
 The patch also declares `tau`, the agent preset a tau's session has, last
 in the web UI's list: a persona, the tau's prompt plugin
@@ -187,7 +206,7 @@ their boxes:
 - `boxFor(sessionId)`, the started box of a tau's session, a `RunBox`, its
   id and `api`, the box API of the started box, which a call does not
   start, the world's own holds keeping it started; started if it is not,
-  and set up again from the run's call if it is gone; it fails while the
+  and set up again from the run's TAU and call if it is gone; it fails while the
   session is archived;
 - `hold(sessionId, occupant)`, the same, occupied by `occupant`, a turn, a
   shell (docs/dsh-tau/shell/index.md), a process, a call or a file call,
@@ -199,46 +218,53 @@ their boxes:
 
 - **Setting up the box** (`runs.ts`), the first part of a submit, goes in
   this order:
-  1. It admits the call as it comes (`admission.ts`), before it keeps
-     anything or makes a box, writing it to the session's folder,
-     `$DSH_HOME/tau/runs/<session id>/call.tar`, as it reads it: tau's
-     `decodeCall` checks it whole, as https://github.com/TauFleet/tau/blob/main/docs/spec/serialization.md has
-     it, and the tau it carries, which comes first, is extracted beside it,
-     and removed once the call is admitted, or refused. tau's backend SDK
-     admits the call (`admit`): it checks the envelope against `tau.json`,
-     each file's mode and kind, each extra file's name, and the args
-     against the schema. Where each file is placed is the layout's (below).
-     Then it reads what the tau asks of dsh-tau, its entry in `tau.json`'s
-     `backends`, `dsh-tau` (below), refusing a key it does not know.
-     Problems name the tau by the run's title. Here `session-<uuid>` is
-     minted, the form dsh's session ids take, which the dsh session gets.
+  1. It admits the TAU and the call as they come (`admission.ts`), before
+     it keeps anything or makes a box, writing each to the session's
+     folder, `$DSH_HOME/tau/runs/<session id>/tau.tar` and `call.tar`, as
+     it reads it: tau's `unpackTau` checks the TAU's archive, as
+     https://github.com/TauFleet/tau/blob/main/docs/spec/serialization.md has
+     it, extracting the TAU into a folder of the session's, removed once
+     the call is admitted, or refused; arun's `decodeCall` checks the call
+     whole, as https://github.com/TauFleet/arun/blob/main/docs/spec/serialization.md
+     has it. tau's runner helpers admit the call (`admitTau`): they check
+     the envelope against `tau.json`, each file's mode and kind, each extra
+     file's name, and the args against the schema. Where each file is
+     placed is the layout's (below). Then it reads what the TAU asks of
+     dsh-tau, its entry in `tau.json`'s `backends`, `dsh-tau` (below),
+     refusing a key it does not know. Problems name the TAU by the run's
+     agent. Here `session-<uuid>` is minted, the form dsh's session ids
+     take, which the dsh session gets.
   2. It makes the box on fleet's gateway (`create`), its labels
-     `dsh.session`, the session's id, `tau.title`, the run's title, and,
+     `dsh.session`, the session's id, `tau.title`, the run's agent, and,
      for a run a session started, `tau.parent`, that session's id; its
      environment `BOX_ENV`, `TAU_CONTEXT=/tau/context.json`; its
-     `services`, every service registered at that moment, the tau service
-     among them, since the gateway fixes a box's services as it makes it;
-     and the image the tau asks for, or else the config's, if it names one.
+     `services`, every plain service registered at that moment, the
+     gateway's `tau` among them, since the gateway fixes a box's services
+     as it makes it, and no arun backend or TAU runner, dsh-tau's own
+     among them, whose agents a box reaches through `tau` alone; and the
+     image the TAU asks for, or else the config's, if it names one.
      A tau that asks for one the gateway has not admitted, `NO_IMAGE`, is
      refused, `FAILED_PRECONDITION`, saying which, and how to admit one.
-  3. It starts the box, and lays it out from the call (`furnish`, below).
+  3. It starts the box, and lays it out from the TAU and the call
+     (`furnish`, below).
   4. It writes the registry entry, with the box's id, the files it
-     checked, and what the layout said; the call stays until the run is
-     released.
+     checked, and what the layout said; the TAU and the call stay until
+     the run is released.
 
   The box then stops once it has been idle for the idle time, unless the
   run's start uses it first, as a submit's does. A failure removes the box
   and the session's folder. A tau's session's run is in the session's own
   project; the host's in the folder it names, through its symlinks.
-- **Laying out the box** (`placement.ts`, `furnish(box, call, scratch)`),
-  on the host, built on tau's backend SDK: the box is the agent's, so
-  nothing of the backend runs in it. It reads the call with tau's
-  `unpackCall` into a scratch folder of the session's, as the box will
-  have it at its root: it places the tau, admits the call against it
-  (`admit`), gives each file its place (`layout.ts`), places the content of
-  the `in` and `replace` files there, and checks them (`place`); then it
-  expands the args, the prompt, and the tau's init, if it has one, with the
-  places (`expand`), makes each `out` folder that is a `dir`, writes the
+- **Laying out the box** (`placement.ts`, `furnish(box, submitted,
+  scratch)`), on the host, built on tau's runner helpers: the box is the
+  agent's, so nothing of the backend runs in it. It reads the TAU and the
+  call, with tau's `unpackTau` and arun's `unpackCall`, into a scratch
+  folder of the session's, as the box will have it at its root: it places
+  the TAU, admits the call against it (`admitTau`), gives each file its
+  place (`layout.ts`), places the content of the `in` and `replace` files
+  there, and checks them (`place`); then it expands the args, the prompt,
+  and the TAU's init, if it has one, with the places (`expand`), makes
+  each `out` folder that is a `dir`, writes the
   run's context, `/tau/context.json` (https://github.com/TauFleet/tau/blob/main/docs/spec/context.md), and puts
   tau's `TAU.md` and `TAU_DEV.md`, as its tau library has them, each
   followed by dsh-tau's addition (`primers/`, below), in `/tau`. It
@@ -269,7 +295,7 @@ their boxes:
   | tau's `TAU.md`, what a tau takes and what a run of one promises, with dsh-tau's addition, for the agent to read | `/tau/TAU.md` |
   | tau's `TAU_DEV.md`, how to make a tau, with dsh-tau's addition, for the agent to read | `/tau/TAU_DEV.md` |
 
-  A place keeps its base name, as tau's backend SDK asks: a file whose
+  A place keeps its base name, as arun's backend helpers ask: a file whose
   base name is taken in its folder is in a folder of its own there, named
   for the file, with a suffix if that is taken too: `/tau/in/notes.md`,
   then `/tau/in/extra/notes.md` for the file `extra`. An `out` file has no content
@@ -280,7 +306,7 @@ their boxes:
   written, by what the agent runs.
 - **The registry** (`registry.ts`) has one JSON file per session,
   `$DSH_HOME/tau/runs/<session id>.json`: who started the run, its
-  caller; the box, the gateway's id of it; the run's title, the
+  caller; the box, the gateway's id of it; the run's title, its agent, the
   project, the expanded prompt and the request id it is sent under, the
   tau's init, its expanded command and where it runs in the box, if it has
   one, each file (its name, mode, kind and base name, what `tau.json` says
@@ -291,8 +317,8 @@ their boxes:
   and when its box was last left by what used it after the run ended, and
   when the box was last set up again, if it was. Beside it, a
   folder of the session's own, `$DSH_HOME/tau/runs/<session id>/`, holds
-  the call, `call.tar`, and the run's result, `result.tar`, until the run
-  is released. An entry is written last, so an entry means a box that is
+  the TAU, `tau.tar`, the call, `call.tar`, and the run's result,
+  `result.tar`, until the run is released. An entry is written last, so an entry means a box that is
   set up, and before the dsh session is made; forgetting a session deletes
   its entry first, then its folder. So the entry is what makes a session,
   and a folder without one is what a dsh that died on the way left. A
@@ -355,9 +381,10 @@ their boxes:
   it watches every run whose entry has not ended, so a run cut short by a
   restart ends there, with dsh's `interrupted`, and one whose start was cut
   short before its prompt ends as a failure that says so. The plugin
-  registers the tau service before it loads, so a backend whose service
-  another server serves, as another dsh's, `NAME_TAKEN`, fails to load,
-  and records nothing.
+  registers dsh-tau's service before it loads, so a backend whose service
+  the gateway refuses, `NAME_TAKEN`, as while another of the user's TAU
+  runners is registered, as another dsh's, fails to load, and records
+  nothing.
 - **What a run gives back**, once its last turn completed, is got back
   from its box, on the host (`packIn`, `placement.ts`): for each `out` and
   `replace` file, only what is at its place, `Box.Stat`, then `Box.Get`, into
@@ -415,25 +442,27 @@ their boxes:
   such as a box terminal or a turn of a person's, whichever is later. It
   archives the run's session, which removes its box (below); a run its
   caller released it forgets too, with its folder, and one not released
-  keeps its entry, call and result, for its caller to take. What it
+  keeps its entry, TAU, call and result, for its caller to take. What it
   decides on is in the registry, so a backend started later reaps as this
   one would. A session archived once, then unarchived, is reaped no more.
   Each reap is one of the run's operations, after those before it.
 - **A run from a box is the box's run's.** The `tau` command in a tau's
-  box is tau's client, whose rpc adaptor, as the service's environment
-  says, calls `tau.v1.Runs` at `/services/tau` on the box's services
-  socket, the box's own, on which the gateway knows the box, and the
-  gateway carries each call to the service, saying which box it comes
-  from, which a box cannot say for itself; and the service serves it as the calls of the
-  session whose box that is, as the runs know it (`sessionOfBox`). So a run
-  a box starts is that session's, in its project, its `parent` that
-  session, reached by it alone, besides the host; and the client in the box
-  packs the call from the box's files, and puts the result at the box's
-  paths, which the backend never learns. A program in the box may run taus with
-  the service's client, `defaultClient()` of `@sleepymug/tau`, too, as the
-  same session. A box
-  that is no run's, such as one a person made with `fleet box create
-  --service tau`, runs no taus.
+  box is tau's client, whose fleet adaptor, as the gateway's `tau` has the
+  box's environment say, calls the gateway's service `tau` on the box's
+  services socket, the box's own, on which the gateway knows the box, and
+  the gateway carries a run of a TAU, and each call on it, to the runner,
+  saying which box it comes from, which a box cannot say for itself; and
+  the service serves it as the calls of the session whose box that is, as
+  the runs know it (`sessionOfBox`). So a run of a TAU a box starts is that
+  session's, in its project, its `parent` that session, reached by it
+  alone, besides the host; and the client in the box packs the TAU and the
+  call from the box's files, and puts the result at the box's paths, which
+  the backend never learns. A program in the box may run TAUs with the
+  client of `tau`, `defaultClient()` of `@sleepymug/tau`, too, as the same
+  session. A run of another backend's agent, which a box starts by its
+  name, is that backend's, which knows the box as its caller, and nothing
+  of the box's session. A box that is no run's, such as one a person made
+  with `fleet box create --service tau`, runs no TAUs here.
 - **The taus share lanes.** Every model call of a tau's session, its
   turns', its compaction's and its title's, whatever its provider, takes a
   lane of `tau-lanes`' one pool before it reaches its provider, and
@@ -476,7 +505,8 @@ their boxes:
   gateway tells it, which it follows from when the runs know the session;
   what waits for it to start; the host files copied in; and whether it is
   archived. It is given its box's id, the gateway, the platform, the idle
-  time, and what sets it up again from the run's call, which the runs do.
+  time, and what sets it up again from the run's TAU and call, which the
+  runs do.
 - **Which sessions are a tau's.** The runs read the registry's entries when
   the plugin loads, each session's project and box with its id, and keep
   them as sessions are created and deleted, so that `isTau` and
@@ -497,19 +527,19 @@ their boxes:
   callers, has its box removed through the gateway once the run has
   ended, since the run's result is got back from the box as it ends: a
   stop-and-archive cancels the run's turn, and the run ends soon after.
-  Its entry, call and result stay, so its caller can still take its
+  Its entry, TAU, call and result stay, so its caller can still take its
   result, and only releasing it forgets it. Its entry records the first
   time its own session was archived, which the reaper reads. While the
   session is archived,
   `boxFor` fails, and so does the world's work in the box. A session that
   no longer is archived has no box until its next use.
-- **A box gone is set up again** from the run's call, which the session's
-  folder keeps, when a start of it fails because the gateway says it is
-  gone (`BOX_GONE`), its container removed by other means, or does not
-  know it (`NO_BOX`), as after an unarchive: the call is admitted again,
-  a new box made with the same labels and environment, from the image its
-  tau asks for, or else the config's, and every service
-  registered now, laid out from the call, as when the run started, and the
+- **A box gone is set up again** from the run's TAU and call, which the
+  session's folder keeps, when a start of it fails because the gateway
+  says it is gone (`BOX_GONE`), its container removed by other means, or
+  does not know it (`NO_BOX`), as after an unarchive: the TAU and the call
+  are admitted again, a new box made with the same labels and environment,
+  from the image its TAU asks for, or else the config's, and every plain
+  service registered now, laid out from them, as when the run started, and the
   entry records its id,
   the files and the working directory as they are now, and when. The box is then as it was when the run began: what the
   agent did in the box is gone.
@@ -621,12 +651,13 @@ their boxes:
 - **A box gone** when the session is deleted still lets the session be
   forgotten.
 - **The calls**, however they come, through the gateway or in this
-  process, go through tau's `runsRoutes`, which checks each request as from
+  process, go through tau's `routes`, which checks each request as from
   a client the backend does not trust, and then to the backend for its
   caller, `backendFor(caller)`, so what a box sends is checked as what the
   host does. The host's are its users', each saying a token, as every
   call of the gateway's does (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#users); a box's caller is the box the gateway
-  says, never what the box says.
+  says, never what the box says, which the gateway's `tau` carries on to
+  the runner.
 - **Printing.** The backend prints what it does, the expanded prompt
   included, through its platform's `log` (docs/dsh-tau/index.md): on
   dsh's stderr, after `dsh-tau:`. dsh's logger shows no info.
@@ -653,8 +684,8 @@ their boxes:
 
 ## Not yet
 
-- A call and a result are kept whole, however large, in the session's
-  folder.
+- A TAU, a call and a result are kept whole, however large, in the
+  session's folder.
 - A bash command in a box has no timeout of its own: one that waits for
   input, or serves, holds the run until it is cancelled, through dsh. A
   later design of limits may bound it.
@@ -662,9 +693,12 @@ their boxes:
   person asks the run's session in the web UI later is not collected
   again, though tau's protocol lets a later result have the next number.
 - A call whose connection is lost, as when dsh restarts, fails; the
-  host's `tau finish` asks again when run again. While dsh is down, the
-  tau service is not registered, so the `tau` command in a box, and the
-  host's, find no service to reach, `NO_SERVICE`.
+  host's `tau finish` asks again when run again. While dsh is down, its
+  runner is not registered, so the gateway's `tau` refuses a run of a TAU,
+  and a call on a run of `dsh-tau/<session>` finds no run.
+- A run's end releases the runs it started here, and no other backend's:
+  a run of another backend's agent that a box started and did not finish
+  is that backend's to keep until it is released.
 - A box left by a dsh that died while it set up a run stays. `fleet box
   list` shows it, its labels naming its session, and `fleet box rm`
   removes it.
@@ -688,11 +722,12 @@ their boxes:
 ## Built on
 
 - fleet's gateway (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md), through `@sleepymug/fleet`
-  (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md): `create`, `serviceList`, `serve` and
+  (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md): `create`, `serviceList`, with each service's `kind`, `serve` and
   `callerOf`, and of each `FleetBox`, `api`, `info`, `watch`, `start`,
   `stop`, `remove`, `put` and `get`,
   with `reasonOf`; the box API's `Spawn` and `Stat`;
-  `@sleepymug/fleet-protocol`'s box API, failures and layout; and
+  `@sleepymug/fleet-protocol`'s box API, failures, layout and services'
+  kinds; and
   `@sleepymug/fleet-protocol/pack`'s trees, for what is put in a box and got from
   it.
 - dsh's `domain/changed` (`@deepseek-ai/dsh-storage-domain`), for the
@@ -701,12 +736,14 @@ their boxes:
   notice.
 - `@deepseek-ai/dsh-llm`'s `llm/stream` waterfall, which every model call
   goes through, for the lanes.
-- `@sleepymug/tau`: the backend SDK, `@sleepymug/tau/backend` (`admit`,
-  `place`, `expand`, `initDecision`); the core's `checkOutputs` and
-  `checkReport`; `wire-tar`'s `decodeCall`, `unpackCall`, `decodeResult`
-  and `packResult`; `transfer`'s `extractContent`; the rpc adaptor's
-  `runsRoutes`, `Runs` and `descriptors`, `@sleepymug/tau/rpc`; and tau's
-  package itself, the tau service's.
+- `@sleepymug/arun`: `checkOutputs`, `checkReport` and `kindAt`, and the
+  protocol's types; `@sleepymug/arun/wire-tar`'s `decodeCall`,
+  `unpackCall`, `decodeResult` and `packResult`; and
+  `@sleepymug/arun/rpc`'s `Agents`, `Runs` and `descriptors`.
+- `@sleepymug/tau`: the runner helpers, `@sleepymug/tau/runner`
+  (`admitTau`, `place`, `initDecision`); `@sleepymug/tau/format`'s
+  `unpackTau`, and a TAU's `expand`; and `@sleepymug/tau/rpc`'s `routes`,
+  `Taus` and `descriptors`.
 - `@connectrpc/connect`, for the service's failures, and
   `@bufbuild/protobuf`, for the box API's requests.
 - dsh's session controller, workspace registry and agents

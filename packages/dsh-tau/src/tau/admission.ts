@@ -1,20 +1,20 @@
 /**
- * Admitting a run's call, as tau's backend SDK does
- * (https://github.com/TauFleet/tau/blob/main/docs/spec/backend.md): its tau,
- * which comes first, read into a folder of its own, the call checked against
- * it, and then every content read, and so the whole call checked, before
- * anything is made of it. Where the box places each file is its layout's
- * (./placement.ts); here, only whether the call fits, and what the tau asks of
- * dsh-tau, its entry in tau.json's `backends`, as dsh-tau's addition to
+ * Admitting a run's call, as tau's runner helpers do
+ * (https://github.com/TauFleet/tau/blob/main/docs/spec/runner.md): its TAU,
+ * which its submit brings first, read into a folder of its own, the call
+ * checked against it, and then every content read, and so the whole call
+ * checked, before anything is made of it. Where the box places each file is its
+ * layout's (./placement.ts); here, only whether the call fits, and what the TAU
+ * asks of dsh-tau, its entry in tau.json's `backends`, as dsh-tau's addition to
  * TAU_DEV.md (../../primers/TAU_DEV.md) says.
  * @module @sleepymug/dsh-tau/tau/admission
  */
 
 import {rm} from 'node:fs/promises';
-import {type Admitted, createBackendSdk} from '@sleepymug/tau/backend';
-import type {Envelope} from '@sleepymug/tau/core';
-import {extractContent} from '@sleepymug/tau/transfer';
-import {decodeCall} from '@sleepymug/tau/wire-tar';
+import type {Envelope} from '@sleepymug/arun';
+import {decodeCall} from '@sleepymug/arun/wire-tar';
+import {unpackTau} from '@sleepymug/tau/format';
+import {type AdmittedTau, admitTau} from '@sleepymug/tau/runner';
 import {messageOf} from '../util/error.ts';
 
 /** dsh-tau's name in tau.json's `backends`, whose entry is its own. */
@@ -39,29 +39,30 @@ export interface Accepted {
   image?: string;
 }
 
-/** Where a call's tau is read into, and what names it in a refusal. */
+/** Where a run's TAU is read into, and what names it in a refusal. */
 export interface AdmitOptions {
   /**
-   * A folder the tau is read into, which is removed once the call is admitted,
+   * A folder the TAU is read into, which is removed once the call is admitted,
    * or refused.
    */
   scratch: string;
-  /** What names the tau in a refusal, in place of `scratch`. */
-  title: string;
+  /** The agent the run is of, which names the TAU in a refusal too. */
+  agent: string;
 }
 
 /**
- * Admit a call, tau's archive of the run's envelope, the tau, and the content
- * of its files.
+ * Admit a run: `tau`, tau's archive of the TAU it runs, and `call`, arun's
+ * archive of its envelope and the content of its files.
  */
 export async function admit(
+  tau: AsyncIterable<Uint8Array>,
   call: AsyncIterable<Uint8Array>,
-  {scratch, title}: AdmitOptions,
+  {scratch, agent}: AdmitOptions,
 ): Promise<Accepted> {
   try {
-    return await read(call, scratch);
+    return await read(tau, call, scratch, agent);
   } catch (error) {
-    throw new Error(messageOf(error).replaceAll(scratch, `the tau ${title}`), {
+    throw new Error(messageOf(error).replaceAll(scratch, `the TAU ${agent}`), {
       cause: error,
     });
   } finally {
@@ -70,34 +71,25 @@ export async function admit(
 }
 
 async function read(
+  bytes: AsyncIterable<Uint8Array>,
   call: AsyncIterable<Uint8Array>,
   tauDir: string,
+  agent: string,
 ): Promise<Accepted> {
+  const tau = await unpackTau(bytes, tauDir);
   const {json, contents} = await decodeCall(call);
-  let admitted: Admitted | undefined;
+  let admitted: AdmittedTau;
+  try {
+    admitted = admitTau(tau, json, agent);
+  } catch (error) {
+    throw new Error(`dsh-tau: ${messageOf(error)}`, {cause: error});
+  }
   for await (const content of contents) {
-    if (content.file !== undefined) {
-      if (admitted === undefined) {
-        throw new Error(
-          'dsh-tau: the call breaks the spec: its tau does not come first',
-        );
-      }
-      for await (const _ of content.entries) {
-        // Read past: a file's entries are not extracted.
-      }
-      continue;
-    }
-    await extractContent(content, tauDir);
-    try {
-      admitted = createBackendSdk().admit(json, tauDir);
-    } catch (error) {
-      throw new Error(`dsh-tau: ${messageOf(error)}`, {cause: error});
+    for await (const _ of content.entries) {
+      // Read past: a file's entries are not extracted.
     }
   }
-  if (admitted === undefined) {
-    throw new Error('dsh-tau: the call breaks the spec: it carries no tau');
-  }
-  const {envelope, tau} = admitted;
+  const {envelope} = admitted;
   const {image} = askedOf(tau.backends[BACKEND] ?? {});
   return {
     files: Object.fromEntries(
@@ -114,7 +106,7 @@ async function read(
   };
 }
 
-/** What the tau asks of dsh-tau, its entry in `backends`, checked. */
+/** What the TAU asks of dsh-tau, its entry in `backends`, checked. */
 function askedOf(asked: {readonly [key: string]: unknown}): {image?: string} {
   const {image, ...rest} = asked;
   const [key] = Object.keys(rest);

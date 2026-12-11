@@ -1,11 +1,12 @@
 # dsh-tau
 
-The tau backend on dsh: its dsh bundle runs each run of a tau as a dsh
+The tau backend on dsh: its dsh bundle runs each run of a TAU as a dsh
 session in a box of its own, which fleet's gateway keeps
-(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md). It has the tau backend and the runs of taus with
-their boxes (docs/dsh-tau/tau/index.md), the tau service it serves
-through the gateway, whose package, tau, puts the `tau` command in every
-box; the world a tau's session's tools work in, its box
+(https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md). It has the tau backend and the runs of TAUs with
+their boxes (docs/dsh-tau/tau/index.md), served through the gateway as
+dsh-tau's service, a TAU runner, which the gateway's own service `tau`,
+whose package, tau, puts the `tau` command in every box, carries runs of
+TAUs to; the world a tau's session's tools work in, its box
 (docs/dsh-tau/world/index.md); the box terminal, a shell in a tau's box
 from the web UI (docs/dsh-tau/shell/index.md); tau's primers, every
 session's skills, and its prompt's section on running TAUs with the `tau`
@@ -16,8 +17,9 @@ through the box API. This page is how its parts are put together; each
 part's page is what it does.
 
 dsh-tau is one of the gateway's clients, and the fleet server of one of
-its services: it knows boxes by the gateway's ids and labels, and the
-gateway knows nothing of dsh or of tau.
+its services, a TAU runner: it knows boxes by the gateway's ids and labels,
+and the gateway knows nothing of dsh, and of agents, only arun's API and
+tau's format.
 
 ## Design
 
@@ -55,7 +57,7 @@ gateway knows nothing of dsh or of tau.
   the web client's services.
 - **The gateway is reached through its client.** `tau-runs`
   connects one client, `ctx.fleet`, on the gateway's clients' socket,
-  which every watch of a run's box, and the tau service's tunnel, are held
+  which every watch of a run's box, and dsh-tau's service's tunnel, are held
   on; the client makes its connection again when the gateway loses it, and
   takes them back (https://github.com/TauFleet/fleet/blob/main/docs/fleet/index.md).
 - **The plugins put the parts together.** Each dsh plugin checks its
@@ -86,7 +88,7 @@ gateway knows nothing of dsh or of tau.
   | The tau's prompt, the first message | The task, and what the TAU relies on; no part writes into it but its placeholders' expansion. What happens on the way, init falling back or the box set up again, is said after it, in the backend's words | The tau's author's |
   | `/tau/TAU.md`, `/tau/TAU_DEV.md` (`primers/`, `src/primers/primers.ts`) | What a TAU, a call and a run are, and how to make one; then what dsh-tau adds to the format, its `backends` entry | tau's, then dsh-tau's addition |
   | `/fleet/README.md` | What the box runs, its image, and what it has beside what every box has, as the image's operator describes it; what the box's services are, and how a program reaches them | fleet's, the gateway's |
-  | Each service's part of the README | What the service does, its commands and its client; the tau service's says how to run TAUs from the box, and points to TAU.md, in its package, for what a call is (`tau/tau-service.ts`) | The service's |
+  | Each service's part of the README | What the service does, its commands and its client; the gateway's `tau`'s says how to run TAUs from the box, and points to TAU.md, in its package, for what a call is | The service's |
 
   So a fact is said once, by whoever keeps it true: the prompt says only what
   holds of every box, Node.js and bash, never an image's tools, which the
@@ -121,8 +123,9 @@ Beside each part's own modules:
   `fleet-gateway init` writes, or `$FLEET_TOKEN`, through `@sleepymug/fleet`, the box API's and the gateway API's
   types, `@sleepymug/fleet-protocol`, and fleet-protocol's pack's trees,
   `@sleepymug/fleet-protocol/pack`.
-- `@sleepymug/tau`, for the backend SDK, the rpc adaptor's service,
-  `tau.v1.Runs`; and tau's package itself, the tau service's, for the `tau` command in the
-  boxes.
+- `@sleepymug/arun`, for arun's protocol, its backend's checks, its
+  archives and its services, `arun.v1.Agents` and `arun.v1.Runs`; and
+  `@sleepymug/tau`, for its runner helpers, its format and its service,
+  `tau.v1.Taus`.
 - `@connectrpc/connect` and `@bufbuild/protobuf`, for the box API's calls
-  and the tau service's.
+  and dsh-tau's service's.

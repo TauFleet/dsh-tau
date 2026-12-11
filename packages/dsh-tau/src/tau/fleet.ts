@@ -6,6 +6,7 @@
  */
 
 import {BoxState as State, type Fleet, type FleetBox} from '@sleepymug/fleet';
+import {ServiceKind} from '@sleepymug/fleet-protocol/gateway';
 import type {BoxState, FleetBoxPort, FleetPort} from './ports.ts';
 
 const STATES: Readonly<Record<number, BoxState>> = {
@@ -24,7 +25,10 @@ export function fleetOf(client: Fleet): FleetPort {
       (await client.list()).map(({id, labels}) => ({id, labels})),
     box: id => boxOf(client.box(id)),
     services: async () =>
-      (await client.serviceList()).map(({name}) => ({name})),
+      (await client.serviceList()).map(({name, kind}) => ({
+        name,
+        plain: kind === ServiceKind.PLAIN,
+      })),
   };
 }
 

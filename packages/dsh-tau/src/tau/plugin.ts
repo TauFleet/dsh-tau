@@ -1,11 +1,12 @@
 /**
- * tau-backend, the tau backend (./service.ts), as a dsh plugin: dsh-tau's
+ * tau-backend, the TAU runner (./service.ts), as a dsh plugin: dsh-tau's
  * cordis.patch.yml mounts it in the profile it is installed in. It puts the
- * backend together from the runs of taus and their boxes, `ctx.tauRuns`
+ * runner together from the runs of TAUs and their boxes, `ctx.tauRuns`
  * (./runs-plugin.ts), and dsh's sessions (../dsh/sessions.ts), made with the
- * `tau` agent preset; serves it as the tau service through fleet's gateway
- * (./tau-service.ts), for a box's `tau` command, whose runs are those of the
- * run the box is, and the host's `tau` command, as a client of the gateway;
+ * `tau` agent preset; serves it as dsh-tau's service through fleet's gateway,
+ * a TAU runner (./tau-service.ts), which the gateway's service `tau` carries
+ * runs of TAUs to, from a box's `tau` command, whose runs are those of the
+ * run the box is, and from the host's `tau` command, a client of the gateway;
  * and has it follow which sessions dsh archives, whose runs have no box
  * (../dsh/archive.ts), and a tau's session's agent occupy its box while it
  * runs (../dsh/turns.ts); and runs the reaper (./reaper.ts), which archives
@@ -74,8 +75,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     ...(archiveGraceMs === undefined ? {} : {archiveGraceMs}),
   });
   const reaper = new Reaper({reap: now => service.reap(now), platform});
-  // The service first, whose package every run's box is made with; a backend
-  // whose service another serves watches no runs.
+  // The service first: a runner whose service the gateway refuses, as while
+  // another TAU runner is registered, watches no runs.
   const registration = await ctx.fleet.serve(
     tauService(
       box => runs.sessionOfBox(box),

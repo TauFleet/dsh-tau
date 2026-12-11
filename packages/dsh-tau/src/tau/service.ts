@@ -1,25 +1,28 @@
 /**
- * The tau backend (docs/dsh-tau/tau/index.md), the backend of tau's rpc adaptor
- * (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md), which its calls
- * reach through ./backend.ts: it submits a run of a call, tau's archive of a
- * run, with its box (./runs.ts) and its dsh session, in the caller's folder as
- * its workspace, which it gives the prompt, once the tau's init, if it has one,
- * asks for the agent (./init.ts); watches the run until its agent is done, or
- * its init did the run, has its box pack what it gave back, and records how it
- * ended; gives where it is, at once, and back its result, once it ended, for
- * the caller's adaptor to check and put at the caller's paths, and its trace,
- * its dsh session's events; and releases the run, removing its box. It never
- * learns a caller's paths, so it serves the host, through the gateway, which
- * reaches every run, and a tau's session, from its box, which reaches only the
- * runs it started, alike; a run's end releases those it
- * started whose result it did not take, and its release all it started. The
- * service reaches dsh's sessions only through {@link Sessions}.
+ * The TAU runner (docs/dsh-tau/tau/index.md), which fleet's gateway carries
+ * runs of TAUs to, as tau's `Taus` has them
+ * (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md), and calls on
+ * them, as arun's `Runs` has them
+ * (https://github.com/TauFleet/arun/blob/main/docs/spec/rpc.md), which reach it
+ * through ./backend.ts: it submits a run of a TAU, for a call, with its box
+ * (./runs.ts) and its dsh session, in the caller's folder as its workspace,
+ * which it gives the prompt, once the TAU's init, if it has one, asks for the
+ * agent (./init.ts); watches the run until its agent is done, or its init did
+ * the run, has its box pack what it gave back, and records how it ended; gives
+ * where it is, at once, and back its result, once it ended, for the caller's
+ * adaptor to check and put at the caller's paths, and its trace, its dsh
+ * session's events; and releases the run, removing its box. It never learns a
+ * caller's paths, so it serves the host, a client of the gateway, which reaches
+ * every run, and a tau's session, from its box, which reaches only the runs it
+ * started, alike; a run's end releases those it started here whose result it
+ * did not take, and its release all it started here. The service reaches dsh's
+ * sessions only through {@link Sessions}.
  * @module @sleepymug/dsh-tau/tau/service
  */
 
 import {Code, ConnectError} from '@connectrpc/connect';
-import type {Outcome, Status, Trace} from '@sleepymug/tau/core';
-import type {RunBackend} from '@sleepymug/tau/rpc';
+import type {Outcome, Status, Trace} from '@sleepymug/arun';
+import type {TauBackend} from '@sleepymug/tau/rpc';
 import type {Platform} from '../platform.ts';
 import {abortable} from '../util/abort.ts';
 import {messageOf} from '../util/error.ts';
@@ -136,7 +139,7 @@ export class TauService {
    * The backend, as tau's rpc adaptor reaches it, for `caller`, whom the way in
    * names (./backend.ts).
    */
-  backendFor(caller: Caller): RunBackend {
+  backendFor(caller: Caller): TauBackend {
     return backendFor(this, caller);
   }
 
@@ -151,20 +154,22 @@ export class TauService {
   }
 
   /**
-   * Submit a run of a call: set up its box (./runs.ts), start it, make the dsh
-   * session, and give it the prompt, unless its tau has an init, which the
-   * watch runs first. A failure on the way undoes it all. Then the run is
-   * watched until it ends.
+   * Submit a run of a TAU for a call: set up its box (./runs.ts), start it,
+   * make the dsh session, and give it the prompt, unless its TAU has an init,
+   * which the watch runs first. A failure on the way undoes it all. Then the
+   * run is watched until it ends.
    * @param caller - who submits it: the host, through the gateway, or a tau's
    *     session, from its box.
-   * @param call - tau's archive of the call, which carries the tau.
+   * @param tau - tau's archive of the TAU.
+   * @param call - arun's archive of the call.
    */
   async submit(
     caller: Caller,
     about: About,
+    tau: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
   ): Promise<Started> {
-    const started = await this.runs.create(call, about, caller);
+    const started = await this.runs.create(tau, call, about, caller);
     const {sessionId} = started;
     let project: string | undefined;
     let init = false;

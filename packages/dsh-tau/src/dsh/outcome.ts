@@ -6,7 +6,7 @@
  * @module @sleepymug/dsh-tau/dsh/outcome
  */
 
-import type {Outcome as Result} from '@sleepymug/tau/core';
+import type {Outcome as Result} from '@sleepymug/arun';
 
 /** An event of a session's log, as far as an outcome reads it. */
 export type LoggedEvent =

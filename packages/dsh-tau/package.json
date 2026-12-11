@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/dsh-tau",
-  "description": "The tau backend on dsh: each run of a tau a dsh session in a box of its own, which fleet's gateway keeps, laid out from the run's call and its result got back from the box here; its tau service, served through the gateway, whose package, tau, puts the tau command in every box, so that a tau's agent runs taus; and tau's primers, with which any session runs one with the tau command",
+  "description": "The tau backend on dsh, a TAU runner of fleet's gateway: each run of a TAU a dsh session in a box of its own, which the gateway keeps, laid out from the run's TAU and call and its result got back from the box here, served through the gateway as dsh-tau, which the gateway's own service tau, whose package puts the tau command in every box, carries runs of TAUs to, so that a TAU's agent runs TAUs; and tau's primers, with which any session runs one with the tau command",
   "version": "0.0.1",
   "type": "module",
   "exports": {
@@ -110,6 +110,7 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
+    "@sleepymug/arun": "0.1.0",
     "@sleepymug/fleet-protocol": "0.0.1",
     "@sleepymug/fleet": "0.0.1",
     "@sleepymug/tau": "0.1.0",

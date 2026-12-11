@@ -1,11 +1,12 @@
 /**
- * The runs of taus, and their boxes (docs/dsh-tau/tau/index.md), which the tau
- * backend (./service.ts) serves to tau's rpc adaptor: a run's call, tau's
- * archive of the run's envelope with the content of its files, and the tau
- * (https://github.com/TauFleet/tau/blob/main/docs/spec/serialization.md), is
- * admitted (./admission.ts) and kept in the session's folder; a box is made for
- * it by fleet's gateway, with every service registered then, which dsh-tau lays
- * out from the call (./placement.ts); the session is registered
+ * The runs of TAUs, and their boxes (docs/dsh-tau/tau/index.md), which the TAU
+ * runner (./service.ts) serves through fleet's gateway: a run's TAU, tau's
+ * archive of it, and its call, arun's archive of the run's envelope with the
+ * content of its files
+ * (https://github.com/TauFleet/tau/blob/main/docs/spec/rpc.md), are admitted
+ * (./admission.ts) and kept in the session's folder; a box is made for it by
+ * fleet's gateway, with every plain service registered then, which dsh-tau
+ * lays out from them (./placement.ts); the session is registered
  * (./registry.ts); and its box is kept (./session-box.ts), started, stopped,
  * removed and set up again, with the tau's init run in it. Once the run ended,
  * what its agent left is got back from its box, and packed as its result, which
@@ -24,13 +25,13 @@ import {create} from '@bufbuild/protobuf';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {SpawnRequestSchema} from '@sleepymug/fleet-protocol/box';
 import {Reason, reasonOf} from '@sleepymug/fleet';
-import type {Outcome} from '@sleepymug/tau/core';
+import type {Outcome} from '@sleepymug/arun';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {spool, streamOf} from '../util/stream.ts';
 import {admit, type Accepted} from './admission.ts';
 import {CONTEXT, CONTEXT_VARIABLE} from './layout.ts';
-import {furnish, packIn, placed} from './placement.ts';
+import {furnish, packIn, placed, type Submitted} from './placement.ts';
 import type {
   About,
   FleetPort,
@@ -170,17 +171,20 @@ export class TauRuns implements TauBoxes, RunLifecycle {
   }
 
   /**
-   * Set up a box for a run of a call. First the call is admitted as it comes,
-   * and kept in the session's folder. Then the box is made by the gateway, with
-   * every service registered now, and laid out from the call, which says the
-   * prompt, the files and where things are, started to be; and the session is
-   * registered. The box then stops once it is idle, unless the run's start uses
-   * it first. A failure removes the box and the session's folder.
-   * @param call - tau's archive of the call, which carries the tau.
-   * @param caller - the host's `tau` command, or a session: a tau's, from its
-   *     box, whose runs are in its project.
+   * Set up a box for a run of a TAU, for a call. First the TAU and the call
+   * are admitted as they come, and kept in the session's folder. Then the box
+   * is made by the gateway, with every plain service registered now, and laid
+   * out from them, which say the prompt, the files and where things are,
+   * started to be; and the session is registered. The box then stops once it
+   * is idle, unless the run's start uses it first. A failure removes the box
+   * and the session's folder.
+   * @param tau - tau's archive of the TAU.
+   * @param call - arun's archive of the call.
+   * @param caller - the host, or a session: a tau's, from its box, whose runs
+   *     are in its project.
    */
   async create(
+    tau: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
     about: About,
     caller: Caller = HOST,
@@ -192,9 +196,9 @@ export class TauRuns implements TauBoxes, RunLifecycle {
     try {
       let accepted;
       try {
-        accepted = await admit(spool(call, files.call), {
-          scratch: files.tau,
-          title: about.title,
+        accepted = await admit(spool(tau, files.tau), spool(call, files.call), {
+          scratch: this.scratch(sessionId),
+          agent: about.title,
         });
       } catch (error) {
         // A call that does not fit its tau, or breaks the spec, is its caller's
@@ -234,7 +238,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       await box.start();
       setup = await furnish(
         box,
-        this.registry.files(sessionId).call,
+        this.submitted(sessionId, about.title),
         this.scratch(sessionId),
       );
       await this.registry.put({
@@ -270,9 +274,10 @@ export class TauRuns implements TauBoxes, RunLifecycle {
 
   /**
    * Make a session's box with the gateway, its labels naming the session, with
-   * every service registered now, and give its id. It runs `asked`, the image
-   * its tau asks for, or else the runs' image, or else the gateway's default;
-   * a tau that asks for one the gateway has not admitted cannot run here.
+   * every plain service registered now, the gateway's `tau` among them, and
+   * give its id. It runs `asked`, the image its TAU asks for, or else the runs'
+   * image, or else the gateway's default; a TAU that asks for one the gateway
+   * has not admitted cannot run here.
    */
   private async makeBox(
     sessionId: string,
@@ -284,7 +289,9 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       return await this.fleet.create({
         labels: {[SESSION_LABEL]: sessionId, ...labels},
         env: BOX_ENV,
-        services: (await this.fleet.services()).map(service => service.name),
+        services: (await this.fleet.services())
+          .filter(({plain}) => plain)
+          .map(({name}) => name),
         ...(image === undefined ? {} : {image}),
       });
     } catch (error) {
@@ -303,10 +310,10 @@ export class TauRuns implements TauBoxes, RunLifecycle {
   }
 
   /**
-   * Set a session's box up again from the run's call, which is kept, in a
-   * box made anew, its old one gone; what the agent did in the box before is
-   * gone. The entry records the new box, and when, so the agent is told once
-   * (../preset/reset.ts).
+   * Set a session's box up again from the run's TAU and call, which are kept,
+   * in a box made anew, its old one gone; what the agent did in the box before
+   * is gone. The entry records the new box, and when, so the agent is told
+   * once (../preset/reset.ts).
    * @returns the new box's id.
    */
   private async rebuild(sessionId: string): Promise<string> {
@@ -314,10 +321,11 @@ export class TauRuns implements TauBoxes, RunLifecycle {
     const files = this.registry.files(sessionId);
     let id: string | undefined;
     try {
-      const accepted = await admit(createReadStream(files.call), {
-        scratch: files.tau,
-        title: entry.title,
-      });
+      const accepted = await admit(
+        createReadStream(files.tau),
+        createReadStream(files.call),
+        {scratch: this.scratch(sessionId), agent: entry.title},
+      );
       const parent: Record<string, string> =
         entry.caller?.kind === 'session'
           ? {'tau.parent': entry.caller.sessionId}
@@ -330,7 +338,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       await this.fleet.box(id).start();
       const setup = await furnish(
         this.fleet.box(id),
-        files.call,
+        this.submitted(sessionId, entry.title),
         this.scratch(sessionId),
       );
       await this.registry.update(sessionId, {
@@ -343,7 +351,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       const run = this.runs.get(sessionId);
       if (run !== undefined) run.cwd = setup.cwd;
       this.platform.log(
-        `set up the box of ${sessionId} again, from its call, in ${id}, its box ${entry.box} gone`,
+        `set up the box of ${sessionId} again, from its TAU and its call, in ${id}, its box ${entry.box} gone`,
       );
       return id;
     } catch (error) {
@@ -632,9 +640,15 @@ export class TauRuns implements TauBoxes, RunLifecycle {
     );
   }
 
+  /** The TAU and the call a session's run was admitted with, as kept. */
+  private submitted(sessionId: string, agent: string): Submitted {
+    const {tau, call} = this.registry.files(sessionId);
+    return {tau, call, agent};
+  }
+
   /**
-   * A folder of a session's, where its box is laid out, and its result got
-   * back, while it is.
+   * A folder of a session's, where its TAU is read as it is admitted, its box
+   * laid out, and its result got back, while it is.
    */
   private scratch(sessionId: string): string {
     return join(

@@ -5,8 +5,9 @@
  * its own, whose profile links the dsh-tau fleet-trace is installed with, and
  * fleet-trace's driver (./driver.ts), and routes the model to the scripted
  * one (./model.ts); dsh itself, fleet-trace's, started on a free port;
- * there, a run of the tau, through the gateway's tau service, which dsh-tau
- * serves, as `tau run --adaptor fleet` does it on the host, or a session
+ * there, a run of the tau, through the gateway's service tau, which carries
+ * it to dsh-tau's, a TAU runner, as `tau run --adaptor fleet` does it on the
+ * host, or a session
  * given a prompt, as the web UI makes one, through the driver's; and, once
  * it has ended, every run released, every box removed, dsh and the gateway
  * stopped and the temporary folder removed. What the model was sent is
@@ -34,7 +35,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {type Call, createClient, type WireAdaptor} from '@sleepymug/tau';
+import {type Call, createClient, type TauAdaptor} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {createRpcAdaptor, FLEET_SERVICE} from '@sleepymug/tau/rpc';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
@@ -104,6 +105,12 @@ const IMAGE = process.env.FLEET_TRACE_IMAGE;
 
 /** The scratch gateway's one user, an admin, as whom its clients call. */
 const ADMIN = 'fleet-trace';
+
+/**
+ * dsh-tau's service, a TAU runner, whose runs' ids through the gateway's
+ * service tau are `dsh-tau/<session>`.
+ */
+const RUNNER = 'dsh-tau';
 
 /** Where the scratch gateway is, and the admin's token its clients say. */
 interface ScratchGateway {
@@ -199,11 +206,11 @@ export async function runScenario(
     dsh.stdout?.pipe(log, {end: false});
     dsh.stderr?.pipe(log, {end: false});
     const running = dsh;
-    // dsh is ready once its tau service is registered with the gateway, and its
-    // driver listens.
+    // dsh is ready once dsh-tau's service is registered with the gateway, and
+    // its driver listens.
     const ready = async (): Promise<boolean> =>
       existsSync(driverSocket(home)) &&
-      (await services(gateway)).includes('tau');
+      (await services(gateway)).includes(RUNNER);
     await Promise.race([
       untilAsync(
         async () =>
@@ -235,11 +242,13 @@ export async function runScenario(
       const client = createClient({adaptors: {rpc: runs}});
       const run = await failing(
         'start',
-        client.start(resolve(dirname(scenarioFile), scenario.tau), call, {
-          cwd: work,
-        }),
+        client.start(
+          {tau: resolve(dirname(scenarioFile), scenario.tau)},
+          call,
+          {cwd: work},
+        ),
       );
-      const id = run.id.slice('rpc:'.length);
+      const id = run.id.slice(`rpc:${RUNNER}/`.length);
       model.prompt = promptOf(home, id).trim();
       // The run is released with the others, once its caller's folder is kept.
       const ended = await Promise.race([
@@ -397,7 +406,7 @@ async function admin(fleetHome: string): Promise<string> {
   return await users.createToken(ADMIN, 'fleet-trace');
 }
 
-/** A transport to the scratch gateway's tau service, as its admin. */
+/** A transport to the scratch gateway's service tau, as its admin. */
 function transportOf({address, token}: ScratchGateway) {
   return serviceTransport(FLEET_SERVICE, {
     FLEET_ADDRESS: address,
@@ -535,7 +544,7 @@ function drive(socket: string, request: Request): Promise<Settled> {
  */
 async function releaseRuns(
   gateway: ScratchGateway,
-  runs: WireAdaptor,
+  runs: TauAdaptor,
 ): Promise<void> {
   const client = await Fleet.connect(gateway);
   try {
@@ -547,7 +556,7 @@ async function releaseRuns(
     const known = new Set(sessions.map(session => session.id));
     for (const {id, parent} of sessions) {
       if (parent === undefined || !known.has(parent)) {
-        await failing('release', runs.release(id));
+        await failing('release', runs.release(`${RUNNER}/${id}`));
       }
     }
   } finally {

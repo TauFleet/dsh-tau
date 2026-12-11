@@ -14,7 +14,7 @@
  */
 
 import {posix} from 'node:path';
-import type {CallFile, Mode} from '@sleepymug/tau/core';
+import type {CallFile, Mode} from '@sleepymug/arun';
 
 /** The folder for the files of each mode. */
 export const FOLDERS: {readonly [M in Mode]: string} = {
