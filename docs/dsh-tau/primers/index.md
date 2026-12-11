@@ -36,10 +36,10 @@ every agent has what it registers, whatever its preset:
 - **It writes where its sandbox lets it,** since the `tau` command runs in
   the session's bash, under dsh's sandbox: it puts a run's outputs at their
   paths itself, so under `workspace-write`, under the session's folder and
-  the temporary folders alone. `tau run` keeps no record of its run in tau's
-  state directory, which the sandbox does not let it write, so it runs
-  there; `tau start` does, so under the sandbox it is refused, and several
-  runs go at once as several `tau run`s, `tau run … & tau run … & wait`.
+  the temporary folders alone. The command keeps no record of a run in
+  tau's state directory, which the sandbox does not let it write, so `tau
+  run` runs there, and `tau start` too, its `tau finish <id>` given where
+  the outputs go as pairs.
 - **tau's primers are skills**, which a session loads when it needs them,
   rather than a section of every prompt: the runtime skills `tau` and
   `tau-dev`, registered at the top, in dsh's skill registry, each the

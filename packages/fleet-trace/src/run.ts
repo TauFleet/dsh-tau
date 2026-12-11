@@ -227,7 +227,7 @@ export async function runScenario(
       const call = scenario.call ?? {};
       // The folder of each file's path, where an `out` goes.
       const paths = Object.values(call.files ?? {}).flatMap(file =>
-        typeof file === 'object' && 'path' in file ? file.path : file,
+        typeof file === 'object' && 'mode' in file ? (file.path ?? []) : file,
       );
       for (const path of paths) {
         mkdirSync(dirname(resolve(work, path)), {recursive: true});

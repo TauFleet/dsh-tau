@@ -39,7 +39,8 @@ export const DESCRIPTION =
 export const COMMANDS: Record<string, string> = {
   tau:
     'Runs a TAU and waits for it, `tau run <dir> name=value name:=json …`, a pair for each file and arg, as `tau usage <dir>` ' +
-    'shows them, printing its result as JSON; or starts it, `tau start`, so that several run at once; `tau exec <script>` runs a ' +
+    'shows them, printing its result as JSON; or starts it, `tau start`, so that several run at once, for `tau finish <id> name=path …`, ' +
+    'given where the outputs go; `tau exec <script>` runs a ' +
     'script on its SDK, wherever it is; `tau --help` says the rest.',
 };
 

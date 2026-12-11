@@ -21,10 +21,10 @@ import {
   type Call,
   type CallFile,
   checkInputs,
-  type Delivery,
   kindAt,
   loadTau,
   type Report,
+  type Targets,
 } from '@sleepymug/tau/core';
 import {readContents} from '@sleepymug/tau/transfer';
 import {encodeCall, packCall, unpackResult} from '@sleepymug/tau/wire-tar';
@@ -161,7 +161,7 @@ function callOf(
 ): {
   about: {title: string; project: string};
   archive: AsyncIterable<Uint8Array>;
-  delivery: Delivery;
+  targets: Targets;
 } {
   const tau = loadTau(tauDir);
   const resolved = tau.resolve(call, cwd);
@@ -190,14 +190,14 @@ function callOf(
       exclude: tau.exclude,
       inputs,
     }),
-    delivery: {files, targets},
+    targets,
   };
 }
 
 /**
  * Where the caller of each run started here has its outputs, by its session.
  */
-const deliveries = new Map<string, Delivery>();
+const deliveries = new Map<string, Targets>();
 
 /**
  * Submit a run of the tau at `tauDir` for `call`, packed in `cwd`, as a caller
@@ -210,9 +210,9 @@ async function startIn(
   call: Call,
   cwd: string,
 ): Promise<Started> {
-  const {about, archive, delivery} = callOf(tauDir, call, cwd);
+  const {about, archive, targets} = callOf(tauDir, call, cwd);
   const started = await service.submit(caller, about, archive);
-  deliveries.set(started.sessionId, delivery);
+  deliveries.set(started.sessionId, targets);
   return started;
 }
 
@@ -223,9 +223,9 @@ async function create(
   call: Call,
   cwd: string,
 ): Promise<Started> {
-  const {about, archive, delivery} = callOf(tauDir, call, cwd);
+  const {about, archive, targets} = callOf(tauDir, call, cwd);
   const started = await service.tauRuns.create(archive, about);
-  deliveries.set(started.sessionId, delivery);
+  deliveries.set(started.sessionId, targets);
   return started;
 }
 
@@ -242,9 +242,9 @@ async function deliver(
   sessionId: string,
   archive: AsyncIterable<Uint8Array>,
 ): Promise<Result> {
-  const delivery = deliveries.get(sessionId);
-  assert.ok(delivery !== undefined, `no caller of ${sessionId}`);
-  return resultOf(await unpackResult(archive, delivery));
+  const targets = deliveries.get(sessionId);
+  assert.ok(targets !== undefined, `no caller of ${sessionId}`);
+  return resultOf(await unpackResult(archive, targets));
 }
 
 /**
