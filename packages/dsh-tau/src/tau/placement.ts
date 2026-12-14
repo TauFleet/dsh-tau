@@ -153,7 +153,7 @@ export async function layOut(
 export async function packIn(
   box: () => Promise<FleetBoxPort>,
   outcome: Outcome,
-  files: {[name: string]: Envelope['files'][string] & {place?: string}},
+  files: {[name: string]: Envelope['files'][string] & {place: string}},
   file: string,
   scratch: string,
 ): Promise<Outcome> {
@@ -164,9 +164,6 @@ export async function packIn(
         const running = await box();
         const at: {[name: string]: string} = {};
         for (const [name, {mode, place}] of Object.entries(files)) {
-          if (place === undefined) {
-            throw new Error(`the box has no place for ${name}`);
-          }
           at[name] = join(scratch, place);
           if (mode !== 'in') await fetch(running, place, scratch);
         }

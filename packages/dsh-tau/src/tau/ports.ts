@@ -104,7 +104,7 @@ export interface About {
   /**
    * The agent the run is of, which names the run, in `list` and dsh's web UI.
    */
-  title: string;
+  agent: string;
   /**
    * The caller's folder, absolute, unless it is a tau's session, whose runs are
    * in its own project.

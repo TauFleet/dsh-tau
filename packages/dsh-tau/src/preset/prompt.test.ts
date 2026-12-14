@@ -25,7 +25,7 @@ async function prompted(run: Partial<Run> = {}): Promise<Context> {
   const ctx = new Context();
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
-  const entry: Run = {files: {}, ...run};
+  const entry: Run = {files: {}, skills: [], ...run};
   ctx.provide('tauRuns', {
     isTau: (sessionId: string) => sessionId === SESSION,
     entry: async () => entry,
@@ -163,15 +163,8 @@ test("a tau's prompt lists the run's files, each with what to do with it, its ki
     }),
     'Your files:\n\n- `list`, a file to read, at /tau/in/list.txt',
   );
-  // A run without files, and an entry written before the box reported places,
-  // get none.
+  // A run without files gets none.
   assert.equal(tauPrompt.files({files: {}}), '');
-  assert.equal(
-    tauPrompt.files({
-      files: {list: {mode: 'in', kind: 'file', base: 'list.txt'}},
-    }),
-    '',
-  );
 });
 
 test('in a box, bash says what it does there, and the skill tool is hidden from a session whose tau has no skills', () => {
@@ -213,15 +206,11 @@ test('in a box, bash says what it does there, and the skill tool is hidden from 
     },
   });
   assert.equal(tools[1]?.description, "dsh's read.");
-  // A tau with skills, or an entry written before skills were kept, keeps it.
+  // A tau with skills keeps it.
   assert.deepEqual(
     tauPrompt
       .boxed(assembly, {files: {}, skills: ['greet']})
       .tools.map(({name}) => name),
-    ['bash', 'skill', 'read'],
-  );
-  assert.deepEqual(
-    tauPrompt.boxed(assembly, {files: {}}).tools.map(({name}) => name),
     ['bash', 'skill', 'read'],
   );
 });

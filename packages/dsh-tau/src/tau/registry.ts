@@ -18,10 +18,9 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import {basename, join} from 'node:path';
+import {join} from 'node:path';
 import type {Envelope, Outcome} from '@sleepymug/arun';
 import {KeyedQueue} from '../util/queue.ts';
-import {FOLDERS} from './layout.ts';
 
 /**
  * The ids the service mints: `session-` and a UUID, the form dsh's sessions
@@ -56,18 +55,15 @@ export interface SessionFiles {
 /** A session's entry: its box, what its run needs, and how far it went. */
 export interface Entry {
   sessionId: string;
-  /**
-   * Who started the run, who alone, but the host, reaches it; the host for
-   * an entry written before callers were.
-   */
-  caller?: Caller;
+  /** Who started the run, who alone, but the host, reaches it. */
+  caller: Caller;
   /**
    * The session's box, the gateway's id of it, which a box set up again
    * changes.
    */
   box: string;
-  /** What names the run: the agent's name, as its submit gave it. */
-  title: string;
+  /** The agent the run is of, as its submit named it, which names the run. */
+  agent: string;
   /**
    * The dsh workspace the session is in, which the web UI lists it under,
    * and its working folder: the caller's folder, through symlinks, or a
@@ -117,22 +113,18 @@ export interface Entry {
   /**
    * Each file of the run, by name, as the call has it, checked against the tau:
    * its mode, its kind, and its base name; what `tau.json` says it is, for a
-   * file it declares; and where the box has it, as its layout placed it, which
-   * an entry written before it did lacks.
+   * file it declares; and where the box has it, as its layout placed it.
    */
   files: {
     [name: string]: Envelope['files'][string] & {
       description?: string;
-      place?: string;
+      place: string;
     };
   };
   /** The agent's working directory in the box, as its layout placed it. */
   cwd: string;
-  /**
-   * The names of the tau's skills; none for an entry written before they were
-   * kept.
-   */
-  skills?: readonly string[];
+  /** The names of the TAU's skills. */
+  skills: readonly string[];
   createdAt: string;
 }
 
@@ -196,16 +188,7 @@ export class Registry {
   async find(sessionId: string): Promise<Entry | undefined> {
     if (!SESSION_ID.test(sessionId)) return undefined;
     try {
-      const entry = JSON.parse(
-        await readFile(this.file(sessionId), 'utf8'),
-      ) as Omit<Entry, 'cwd' | 'title'> & Partial<Entry> & {tauDir?: string};
-      // What an entry written before the layout reported them, or before runs
-      // had titles, has.
-      return {
-        ...entry,
-        title: entry.title ?? basename(entry.tauDir ?? 'tau'),
-        cwd: entry.cwd ?? FOLDERS.replace,
-      };
+      return JSON.parse(await readFile(this.file(sessionId), 'utf8')) as Entry;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;

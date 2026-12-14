@@ -198,7 +198,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       try {
         accepted = await admit(spool(tau, files.tau), spool(call, files.call), {
           scratch: this.scratch(sessionId),
-          agent: about.title,
+          agent: about.agent,
         });
       } catch (error) {
         // A call that does not fit its tau, or breaks the spec, is its caller's
@@ -229,7 +229,7 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       caller.kind === 'session' ? {'tau.parent': caller.sessionId} : {};
     const id = await this.makeBox(
       sessionId,
-      {'tau.title': about.title, ...parent},
+      {'tau.agent': about.agent, ...parent},
       accepted.image,
     );
     const box = this.fleet.box(id);
@@ -238,14 +238,14 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       await box.start();
       setup = await furnish(
         box,
-        this.submitted(sessionId, about.title),
+        this.submitted(sessionId, about.agent),
         this.scratch(sessionId),
       );
       await this.registry.put({
         sessionId,
         caller,
         box: id,
-        title: about.title,
+        agent: about.agent,
         project,
         prompt: setup.prompt,
         ...(setup.init === undefined
@@ -324,21 +324,21 @@ export class TauRuns implements TauBoxes, RunLifecycle {
       const accepted = await admit(
         createReadStream(files.tau),
         createReadStream(files.call),
-        {scratch: this.scratch(sessionId), agent: entry.title},
+        {scratch: this.scratch(sessionId), agent: entry.agent},
       );
       const parent: Record<string, string> =
-        entry.caller?.kind === 'session'
+        entry.caller.kind === 'session'
           ? {'tau.parent': entry.caller.sessionId}
           : {};
       id = await this.makeBox(
         sessionId,
-        {'tau.title': entry.title, ...parent},
+        {'tau.agent': entry.agent, ...parent},
         accepted.image,
       );
       await this.fleet.box(id).start();
       const setup = await furnish(
         this.fleet.box(id),
-        this.submitted(sessionId, entry.title),
+        this.submitted(sessionId, entry.agent),
         this.scratch(sessionId),
       );
       await this.registry.update(sessionId, {

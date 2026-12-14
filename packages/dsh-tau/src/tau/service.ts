@@ -28,7 +28,7 @@ import {abortable} from '../util/abort.ts';
 import {messageOf} from '../util/error.ts';
 import {KeyedQueue} from '../util/queue.ts';
 import {fellBack, nextOf} from './init.ts';
-import {backendFor, noRun} from './backend.ts';
+import {backendFor, noRun, statusOf} from './backend.ts';
 import type {About, RunLifecycle, Started} from './ports.ts';
 import {HOST, type Caller, type Entry} from './registry.ts';
 
@@ -46,8 +46,8 @@ export interface RunStatus {
    * The run that started this one from its box, if one did.
    */
   parent?: string;
-  /** What names the run, as its caller gave it. */
-  title: string;
+  /** The agent the run is of, which names the run. */
+  agent: string;
   /** The caller's folder, the dsh workspace the session is in. */
   project: string;
   /** The tau's prompt, expanded with where the box has each file. */
@@ -179,7 +179,7 @@ export class TauService {
         project = entry.project;
         init = entry.init !== undefined;
         await this.runs.start(sessionId);
-        await this.sessions.create(sessionId, entry.project, entry.title);
+        await this.sessions.create(sessionId, entry.project, entry.agent);
         if (init) return;
         await this.sessions.prompt(
           sessionId,
@@ -211,12 +211,7 @@ export class TauService {
    * ended, then ended, with its one result, numbered 1, and how it ended.
    */
   async status(caller: Caller, sessionId: string): Promise<Status> {
-    const {ended} = await this.reach(caller, sessionId);
-    if (ended === undefined) return {state: 'running'};
-    const {ok, failure} = ended.result;
-    return failure === undefined
-      ? {state: 'ended', result: 1, ok}
-      : {state: 'ended', result: 1, ok, failure};
+    return statusOf((await this.reach(caller, sessionId)).ended?.result);
   }
 
   /**
@@ -385,7 +380,7 @@ export class TauService {
   ): Promise<void> {
     const children = (await this.runs.list()).filter(
       entry =>
-        entry.caller?.kind === 'session' &&
+        entry.caller.kind === 'session' &&
         entry.caller.sessionId === parent &&
         entry.releasedAt === undefined &&
         which(entry),
@@ -419,7 +414,7 @@ export class TauService {
       if (entry === undefined || seen.has(entry.sessionId)) return false;
       if (archived.has(entry.sessionId)) return true;
       seen.add(entry.sessionId);
-      if (entry.caller?.kind !== 'session') return false;
+      if (entry.caller.kind !== 'session') return false;
       return (
         archived.has(entry.caller.sessionId) ||
         under(entries.get(entry.caller.sessionId), seen)
@@ -623,10 +618,10 @@ function listed(entry: Entry): RunStatus {
         : 'running';
   return {
     sessionId: entry.sessionId,
-    ...(entry.caller?.kind === 'session'
+    ...(entry.caller.kind === 'session'
       ? {parent: entry.caller.sessionId}
       : {}),
-    title: entry.title,
+    agent: entry.agent,
     project: entry.project,
     prompt: entry.prompt,
     state,
@@ -652,7 +647,7 @@ function visible(caller: Caller, entry: Entry): boolean {
 function reaches(caller: Caller, entry: Entry): boolean {
   return (
     caller.kind === 'host' ||
-    (entry.caller?.kind === 'session' &&
+    (entry.caller.kind === 'session' &&
       entry.caller.sessionId === caller.sessionId)
   );
 }

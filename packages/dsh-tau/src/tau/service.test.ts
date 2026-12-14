@@ -166,7 +166,7 @@ function callOf(
   call: Call,
   cwd: string,
 ): {
-  about: {title: string; project: string};
+  about: {agent: string; project: string};
   tau: AsyncIterable<Uint8Array>;
   archive: AsyncIterable<Uint8Array>;
   targets: Targets;
@@ -193,7 +193,7 @@ function callOf(
     inputs[name] = from;
   }
   return {
-    about: {title: agent.name, project: cwd},
+    about: {agent: agent.name, project: cwd},
     tau: packTau(tau),
     archive: packCall({
       agent: agent.name,
@@ -382,7 +382,7 @@ test("setting up a run's box makes it with the gateway, with every plain service
   // Made for the session, with its run's context, and with every plain service
   // registered now, the agents a box reaches through the gateway's tau alone.
   assert.deepEqual(fleet.made.get(created.box)?.spec, {
-    labels: {'dsh.session': created.sessionId, 'tau.title': 'tau'},
+    labels: {'dsh.session': created.sessionId, 'tau.agent': 'tau'},
     env: BOX_ENV,
     services: ['notes'],
   });
@@ -432,7 +432,7 @@ test("setting up a run's box makes it with the gateway, with every plain service
 
   const entry = await new Registry(join(work, 'taus')).get(created.sessionId);
   assert.equal(entry.box, created.box);
-  assert.equal(entry.title, 'tau');
+  assert.equal(entry.agent, 'tau');
   assert.equal(entry.project, project);
   assert.equal(entry.prompt, EXPANDED);
   assert.match(entry.promptRequestId, /^[0-9a-f-]{36}$/u);
@@ -526,7 +526,7 @@ test('submit refuses a TAU or a call that breaks the spec, or a call that does n
   const {work, tauDir, call} = await fixture(t);
   const boxes = new FakeFleet(work, LEFT);
   const service = make(work, () => {}, new FakeSessions(), boxes);
-  const about = {title: 'tau', project: work};
+  const about = {agent: 'tau', project: work};
   const tau = await bytesOf(packTau(loadTau(tauDir)));
   const whole = await bytesOf(callOf(tauDir, call, work).archive);
   await assert.rejects(
@@ -546,7 +546,7 @@ test('submit refuses a TAU or a call that breaks the spec, or a call that does n
   await assert.rejects(
     service.submit(
       HOST,
-      {...about, title: 'mine'},
+      {...about, agent: 'mine'},
       packTau({dir: join(work, 'empty'), exclude: []}),
       encodeCall({files: {}, args: {}}, readContents([])),
     ),
@@ -611,7 +611,7 @@ test("a run starts its box, makes the dsh session in the caller's folder with th
     {...(await listed(service, sessionId)), createdAt: ''},
     {
       sessionId,
-      title: 'tau',
+      agent: 'tau',
       project,
       prompt: EXPANDED,
       state: 'running',
@@ -1202,7 +1202,7 @@ test("a tau's session submits a run from its box as the host does, in its own pr
   // The host names its project.
   const again = callOf(tauDir, call, work);
   await assert.rejects(
-    service.submit(HOST, {title: 'tau'}, again.tau, again.archive),
+    service.submit(HOST, {agent: 'tau'}, again.tau, again.archive),
     /names its project, an absolute path/u,
   );
 });
@@ -1785,7 +1785,7 @@ test(
         (await service.list(from(sessionId))).map(status => [
           status.sessionId,
           status.parent,
-          status.title,
+          status.agent,
         ]),
         [[child, sessionId, 'child']],
       );

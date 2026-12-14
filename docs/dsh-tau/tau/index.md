@@ -235,7 +235,7 @@ their boxes:
      agent. Here `session-<uuid>` is minted, the form dsh's session ids
      take, which the dsh session gets.
   2. It makes the box on fleet's gateway (`create`), its labels
-     `dsh.session`, the session's id, `tau.title`, the run's agent, and,
+     `dsh.session`, the session's id, `tau.agent`, the run's agent, and,
      for a run a session started, `tau.parent`, that session's id; its
      environment `BOX_ENV`, `TAU_CONTEXT=/tau/context.json`; its
      `services`, every plain service registered at that moment, the
@@ -306,7 +306,7 @@ their boxes:
   written, by what the agent runs.
 - **The registry** (`registry.ts`) has one JSON file per session,
   `$DSH_HOME/tau/runs/<session id>.json`: who started the run, its
-  caller; the box, the gateway's id of it; the run's title, its agent, the
+  caller; the box, the gateway's id of it; the run's agent, the
   project, the expanded prompt and the request id it is sent under, the
   tau's init, its expanded command and where it runs in the box, if it has
   one, each file (its name, mode, kind and base name, what `tau.json` says
@@ -331,7 +331,7 @@ their boxes:
      `tau` preset, gives it dsh's `danger-full-access` permission preset,
      no sandbox and approval `never`, in its log, since its box is its own
      and nothing in it waits on a person, and titles it with the run's
-     title;
+     agent;
   3. queues the prompt under the entry's request id;
   4. records in the entry when the session got its prompt.
 

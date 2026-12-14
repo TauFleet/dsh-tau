@@ -13,10 +13,10 @@
  */
 
 import {Code, ConnectError} from '@connectrpc/connect';
-import type {Status} from '@sleepymug/arun';
+import type {Outcome, Status} from '@sleepymug/arun';
 import type {TauBackend} from '@sleepymug/tau/rpc';
 import type {Caller} from './registry.ts';
-import type {RunStatus, TauService} from './service.ts';
+import type {TauService} from './service.ts';
 
 /** What the backend asks of the service. */
 export type Operations = Pick<
@@ -38,7 +38,7 @@ export function backendFor(service: Operations, caller: Caller): TauBackend {
       (
         await service.submit(
           caller,
-          project === undefined ? {title: agent} : {title: agent, project},
+          project === undefined ? {agent} : {agent, project},
           tau,
           call,
         )
@@ -50,8 +50,8 @@ export function backendFor(service: Operations, caller: Caller): TauBackend {
     runs: async () =>
       (await service.list(caller)).map(run => ({
         id: run.sessionId,
-        agent: run.title,
-        status: statusOf(run),
+        agent: run.agent,
+        status: statusOf(run.result),
       })),
     register: async () => {
       throw keepsNone();
@@ -70,8 +70,11 @@ export function noRun(sessionId: string): ConnectError {
   );
 }
 
-/** Where a run is, as arun's status has it, from what the service lists. */
-function statusOf({result}: RunStatus): Status {
+/**
+ * Where a run is, as arun's status has it, from how it ended, if it did: it
+ * has one result, numbered 1.
+ */
+export function statusOf(result: Outcome | undefined): Status {
   if (result === undefined) return {state: 'running'};
   const {ok, failure} = result;
   return failure === undefined

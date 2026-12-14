@@ -2,12 +2,12 @@
  * Where a run of a tau has its things in its box, which dsh-tau lays out
  * (./placement.ts): each `in` file in /tau/in, each `replace` file in
  * /tau/workspace, the working directory, and each `out` file in /tau/out, under
- * the base name its place keeps, as tau's backend SDK asks, and the tau's own
- * directory at /tau/self. A file whose base name is taken in its folder is in a
- * folder of its own there, named for the file, with a suffix if that is taken
- * too: notes.md, then extra/notes.md, for the file extra. The run's context is
- * /tau/context.json, which `TAU_CONTEXT` names for every process in the box
- * (https://github.com/TauFleet/tau/blob/main/docs/spec/context.md); and tau's
+ * the base name its place keeps, as arun's backend helpers ask, and the tau's
+ * own directory at /tau/self. A file whose base name is taken in its folder is
+ * in a folder of its own there, named for the file, with a suffix if that is
+ * taken too: notes.md, then extra/notes.md, for the file extra. The run's
+ * context is /tau/context.json, which `TAU_CONTEXT` names for every process in
+ * the box (https://github.com/TauFleet/tau/blob/main/docs/spec/context.md); and tau's
  * TAU.md, what a tau is, and TAU_DEV.md, how to make one, for the agent to
  * read, in /tau.
  * @module @sleepymug/dsh-tau/tau/layout

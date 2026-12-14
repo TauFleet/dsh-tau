@@ -107,13 +107,11 @@ export const BASH_TIMEOUT =
 
 /**
  * The run's files, each with what to do with it, its kind, its place and what
- * it is; nothing for a run without files, or an entry without places.
+ * it is; nothing for a run without files.
  */
 export function files({files}: Pick<Entry, 'files'>): string {
   const all = Object.entries(files);
-  if (all.length === 0 || all.some(([, file]) => file.place === undefined)) {
-    return '';
-  }
+  if (all.length === 0) return '';
   const kinds = {file: 'a file', dir: 'a directory'};
   const does = {
     in: 'to read, at',
@@ -183,7 +181,7 @@ export function boxed(
       .filter(
         tool =>
           tool.name !== 'skill' ||
-          entry?.skills === undefined ||
+          entry === undefined ||
           entry.skills.length > 0,
       )
       .map(tool => (tool.name === 'bash' ? bash(tool) : tool)),

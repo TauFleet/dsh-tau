@@ -10,18 +10,12 @@
  * @module @sleepymug/dsh-tau/tau/tau-service
  */
 
-import {create} from '@bufbuild/protobuf';
-import {FileDescriptorSetSchema} from '@bufbuild/protobuf/wkt';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {callerOf, type ServiceDefinition} from '@sleepymug/fleet';
+import {Agents, Runs} from '@sleepymug/arun/rpc';
 import {
-  Agents,
-  descriptors as arunDescriptors,
-  Runs,
-} from '@sleepymug/arun/rpc';
-import {
-  descriptors as tauDescriptors,
   routes,
+  routesDescriptors,
   type TauBackend,
   Taus,
 } from '@sleepymug/tau/rpc';
@@ -46,18 +40,11 @@ export function tauService(
   sessionOfBox: (box: string) => string | undefined,
   backendFor: (caller: Caller) => TauBackend,
 ): ServiceDefinition {
-  // Each file once, by its name, of what both have.
-  const files = new Map(
-    [...arunDescriptors().file, ...tauDescriptors().file].map(file => [
-      file.name,
-      file,
-    ]),
-  );
   return {
     name: SERVICE,
     description: DESCRIPTION,
     kind: 'tau-runner',
-    schema: create(FileDescriptorSetSchema, {file: [...files.values()]}),
+    schema: routesDescriptors(),
     services: [Agents, Runs, Taus],
     routes: routes(context => {
       const {from} = callerOf(context);
