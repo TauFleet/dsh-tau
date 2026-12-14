@@ -16,11 +16,12 @@ function stepOf(session: string): ToolActivationContext {
 /** The runs, with the one run's session `SESSION`, whose TAU has `skills`. */
 function runsWith(
   skills: string[],
-): Pick<Context['arunRuns'], 'isRun' | 'entry'> {
+): Pick<Context['arunRuns'], 'runOf' | 'entry'> {
   return {
-    isRun: (sessionId: string) => sessionId === SESSION,
+    runOf: (sessionId: string) =>
+      sessionId === SESSION ? sessionId : undefined,
     entry: async () => ({harness: {skills}}),
-  } as unknown as Pick<Context['arunRuns'], 'isRun' | 'entry'>;
+  } as unknown as Pick<Context['arunRuns'], 'runOf' | 'entry'>;
 }
 
 test('the skill tool is offered to a session whose TAU has skills, and to no other', async () => {

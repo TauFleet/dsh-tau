@@ -3,8 +3,8 @@
  * the catalog of the TAU's skills, and the tool that loads one, offered only
  * to a session whose TAU has skills. A tool's declaration is its provider's,
  * so this plugin is tool-skill, whose `skill` it registers with a condition
- * of its own, which dsh checks each step: the session is a run's, and its
- * TAU has skills (../tau/admission.ts).
+ * of its own, which dsh checks each step: the session is a run's, or a
+ * member's of one, and its TAU has skills (../tau/admission.ts).
  * @module @sleepymug/dsh-tau/preset/tool-skill
  */
 
@@ -22,14 +22,17 @@ export const name = 'tau-tool-skill';
 export const inject: string[] = [...toolSkill.inject, 'arunRuns'];
 export const Config: typeof toolSkill.Config = toolSkill.Config;
 
-/** Whether a step's session is a run's whose TAU has skills. */
+/**
+ * Whether a step's session is a run's, or a member's of one, whose TAU has
+ * skills.
+ */
 export function hasSkills(
-  runs: Pick<Context['arunRuns'], 'isRun' | 'entry'>,
+  runs: Pick<Context['arunRuns'], 'runOf' | 'entry'>,
 ): (context: ToolActivationContext) => Promise<boolean> {
   return async ({agent}) => {
-    const sessionId = agent.session.header.id;
-    if (!runs.isRun(sessionId)) return false;
-    const {harness} = await runs.entry(sessionId);
+    const run = runs.runOf(agent.session.header.id);
+    if (run === undefined) return false;
+    const {harness} = await runs.entry(run);
     return (harness as TauPlan).skills.length > 0;
   };
 }
