@@ -4,9 +4,9 @@
  * followed by dsh-tau's addition, in its `primers/`, what it does of them as a
  * backend: what a tau asks of it in `backends`
  * (https://github.com/TauFleet/tau/blob/main/docs/spec/metadata.md) is its
- * addition to TAU_DEV.md's alone. Every session that works on the host has them
- * (./plugin.ts), and the `tau` preset shadows them (../preset/prompt.ts): a
- * tau's session reads them in its box, where the box's layout puts them
+ * addition to TAU_DEV.md's alone. Every session that works on the host has
+ * them (./plugin.ts), and dsh-arun's box-prompt hides them, the host's, from a
+ * run: a tau's session reads them in its box, where the box's layout puts them
  * (../tau/placement.ts).
  * @module @sleepymug/dsh-tau/primers/primers
  */

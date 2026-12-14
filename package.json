@@ -21,7 +21,7 @@
   },
   "packageManager": "pnpm@12.6.0",
   "devDependencies": {
-    "@deepseek-ai/dsh": "0.2.1-rc.4",
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@sleepymug/fleet-trace": "workspace:*",
     "@types/node": "26.6.2",
     "eslint": "9.39.5",

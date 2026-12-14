@@ -5,26 +5,21 @@
  * files are: that the TAU's own directory is /tau/self (../tau/layout.ts);
  * where tau's TAU.md and TAU_DEV.md are, and when to read each; and that the
  * box's `tau` command runs TAUs. It leaves out dsh-tau's section on running
- * TAUs from the host, which the host's sessions have (../primers/plugin.ts),
- * and hides the skill tool from a session whose TAU has no skills. And it
- * shadows the skills of tau's primers, which every session has
- * (../primers/primers.ts), with skills the model cannot load: a TAU's session
- * reads the primers in its box.
+ * TAUs from the host, which the host's sessions have (../primers/plugin.ts).
+ * The skills of tau's primers, which every session has (../primers/primers.ts),
+ * are the host's, which dsh-arun's box-prompt hides: a TAU's session reads the
+ * primers in its box.
  * @module @sleepymug/dsh-tau/preset/prompt
  */
 
 import type {Context} from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-agent';
-import type {} from '@deepseek-ai/dsh-skill';
-import type {PromptAssembly} from '@deepseek-ai/dsh-system-prompt';
-import type {} from '@sleepymug/dsh-arun/services';
-import type {TauPlan} from '../tau/admission.ts';
+import type {PromptPresentation} from '@deepseek-ai/dsh-system-prompt';
 import {DEV_PRIMER, PRIMER, SELF} from '../tau/layout.ts';
 import {SECTION_NAME as HOST_TAU_SECTION} from '../primers/plugin.ts';
-import {PRIMERS} from '../primers/primers.ts';
 
 export const name = 'tau-prompt';
-export const inject: string[] = ['systemPrompt', 'arunRuns', 'skills'];
+export const inject: string[] = ['systemPrompt'];
 
 /** The section of what a TAU's run's session is told of TAUs, by its name. */
 export const SECTION_NAME = 'tau:where';
@@ -41,21 +36,13 @@ export const WHERE: string =
 
 /**
  * The prompt of a session, as dsh assembled it, for a TAU's run: dsh-tau's
- * section on running TAUs from the host left out, and the skill tool hidden
- * from a session whose TAU has no skills.
+ * section on running TAUs from the host left out.
  */
-export function forTau(
-  assembly: PromptAssembly,
-  plan: Pick<TauPlan, 'skills'> | undefined,
-): PromptAssembly {
+export function forTau(assembly: PromptPresentation): PromptPresentation {
   return {
     ...assembly,
     sections: assembly.sections.filter(
       section => section.name !== HOST_TAU_SECTION,
-    ),
-    tools: assembly.tools.filter(
-      tool =>
-        tool.name !== 'skill' || plan === undefined || plan.skills.length > 0,
     ),
   };
 }
@@ -66,28 +53,9 @@ export function apply(ctx: Context): void {
     order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX') + 2,
     text: WHERE,
   });
-  const runs = ctx.arunRuns;
   ctx.on(
     'system-prompt/assemble',
-    async (_assembly, {agent}, next) => {
-      const assembly = await next();
-      const sessionId = agent?.session.header.id;
-      if (sessionId === undefined || !runs.isRun(sessionId)) {
-        return forTau(assembly, undefined);
-      }
-      const {harness} = await runs.entry(sessionId);
-      return forTau(assembly, harness as TauPlan);
-    },
+    async (_assembly, _context, next) => forTau(await next()),
     {prepend: true},
   );
-  // In the preset's layer, so they win over the host's, for its agents alone.
-  for (const {name, description} of PRIMERS) {
-    ctx.skills.register({
-      name,
-      description,
-      source: 'runtime',
-      content: '',
-      invocation: {modelInvocable: false, userInvocable: false},
-    });
-  }
 }

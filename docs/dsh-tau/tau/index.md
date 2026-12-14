@@ -104,8 +104,9 @@ subprocess runtime
 (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/world.md), and over
 them dsh's local bash, bash in the foreground only, whose commands run until
 they end, unless the model gives one a timeout, since a program that runs taus
-waits for each, read/write/edit and read_image, through dsh-arun's `tool-fs`,
-the tau's skills; and compaction. What its rows register reaches only the
+waits for each, described as it is in a box, through dsh-arun's `tool-bash`,
+read/write/edit and read_image, the tau's skills, and the `skill` tool for a
+TAU with skills (`preset/tool-skill.ts`); and compaction. What its rows register reaches only the
 sessions of that preset
 (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/preset.md).
 
@@ -195,8 +196,11 @@ sessions of that preset
   not change; to read tau's `TAU.md` before running a TAU, and `TAU_DEV.md`
   before making or changing one; and that the box's service `tau`'s command
   runs TAUs. It leaves out dsh-tau's section on running TAUs from the host,
-  `tau:host`, which is false in a box, and drops the `skill` tool for a TAU
-  without skills.
+  `tau:host`, which is false in a box.
+- **The `skill` tool** is offered only to a session whose TAU has skills:
+  the preset mounts dsh's `tool-skill` through `preset/tool-skill.ts`, which
+  registers its `skill` with a condition dsh checks each step, the session's
+  run's TAU having skills.
 - **What the model is told of its box set up again** is the runner's
   `resetNotice`: that `/tau/self`, `/tau/in`, `/tau/workspace` and `/tau/out`
   hold again what they held as the run began, before any init, and whatever
@@ -204,10 +208,9 @@ sessions of that preset
   stands, so it does not do it again.
 - **tau's primers are no skills in a box.** Every session on the host has
   `TAU.md` and `TAU_DEV.md` as the skills `tau` and `tau-dev`
-  (docs/dsh-tau/primers/index.md), which the prompt plugin shadows in the
-  preset's layer of dsh's skill registry with skills of the same names the
-  model cannot load, so a TAU's run's session lists neither, and reads the
-  files in its box.
+  (docs/dsh-tau/primers/index.md), which are the host's, so dsh-arun's
+  `box-prompt` hides them from a run's session, as it does every skill of the
+  host's: a TAU's run's session lists neither, and reads the files in its box.
 - **The tau's skills** are dsh's: the preset mounts dsh's file-system skill
   provider with one root, `/tau/self/skills`, each skill a folder in it with a
   `SKILL.md`, and none of dsh's project, user or bundled roots, and dsh's
@@ -250,7 +253,7 @@ sessions of that preset
   pack's trees, for what is put in a box.
 - `@deepseek-ai/schemastery` for tau-model's volatile config; dsh's
   `@deepseek-ai/dsh-skill`, `dsh-system-prompt`, `dsh-skill-filesystem`,
-  `dsh-tool-skill`, `dsh-bash-local`, `dsh-tool-bash` and
+  `dsh-tool-skill`, `dsh-tools`, `dsh-bash-local`, `dsh-tool-fs` and
   `dsh-agent-tool-presentation` for the `tau` preset.
 
 ## How it runs

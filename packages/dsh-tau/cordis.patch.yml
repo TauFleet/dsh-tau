@@ -138,20 +138,19 @@
                   timeoutMs: 2147483647
                   maxTimeoutMs: 2147483647
 
-              # bash, foreground only: a call waits for its command. A command
-              # past its timeout is killed rather than moved to the background;
-              # what it started in the background of its own keeps running.
+              # bash, described as it is in a box, foreground only: a call
+              # waits for its command. A command past its timeout is killed
+              # rather than moved to the background; what it started in the
+              # background of its own keeps running.
               - id: tool-bash
-                name: '@deepseek-ai/dsh-tool-bash'
+                name: '@sleepymug/dsh-arun/preset/tool-bash'
                 config:
                   enableRunInBackground: false
                   promoteOnTimeout: false
 
-              # read / write / edit, and read_image, which dsh's tool-fs
-              # alone cannot reach the box's isolated fs from: dsh-arun's
-              # plugin says why.
+              # read / write / edit, and read_image.
               - id: tool-fs
-                name: '@sleepymug/dsh-arun/preset/tool-fs'
+                name: '@deepseek-ai/dsh-tool-fs'
 
               # The tau's skills, each /tau/self/skills/<name>/SKILL.md, read
               # from the session's box, and only those: no project, user or
@@ -166,9 +165,10 @@
                     - /tau/self/skills
                   watch: false
 
-              # skill: the catalog of the skills above, and the tool that loads one.
+              # skill: the catalog of the skills above, and the tool that
+              # loads one, offered only to a session whose TAU has skills.
               - id: tool-skill
-                name: '@deepseek-ai/dsh-tool-skill'
+                name: '@sleepymug/dsh-tau/preset/tool-skill'
 
           # Not model tools: automatic compaction, /compact, and old tool-result pruning.
           - id: compaction

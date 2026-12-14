@@ -45,7 +45,8 @@ every agent has what it registers, whatever its preset:
   rather than a section of every prompt: the runtime skills `tau` and
   `tau-dev`, registered at the top, in dsh's skill registry, each the
   file's text, then dsh-tau's addition's. A TAU's run's session does not list
-  them: the `tau` preset shadows them, and its box has the files; and it
+  them: they are the host's, which dsh-arun's `box-prompt` hides from a
+  run's session, and its box has the files; and the `tau` preset
   leaves out `tau:host`, which is false in a box, saying in its place where
   the box has the primers (docs/dsh-tau/tau/index.md).
 

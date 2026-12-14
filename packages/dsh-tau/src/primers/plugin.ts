@@ -7,8 +7,8 @@
  * in its bash, and points to the skills. A session that works on the host runs
  * them as the host does, through fleet's gateway, its runs the host's; a
  * tau's session, in its box, as its run's, which the `tau` preset tells it of
- * in their place, leaving the section out and shadowing the skills
- * (../preset/prompt.ts).
+ * in their place, leaving the section out (../preset/prompt.ts); the skills
+ * are the host's, which dsh-arun's box-prompt hides from it.
  * @module @sleepymug/dsh-tau/primers/plugin
  */
 

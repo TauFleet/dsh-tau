@@ -20,10 +20,10 @@ On linux, with Docker and pnpm on the PATH:
    check:
 
    ```
-   npm install --global @deepseek-ai/dsh@0.2.1-rc.4
+   npm install --global @deepseek-ai/dsh@0.2.2-rc.5
    ```
 
-   With pnpm, `pnpm add --global @deepseek-ai/dsh@0.2.1-rc.4`, its build
+   With pnpm, `pnpm add --global @deepseek-ai/dsh@0.2.2-rc.5`, its build
    scripts unapproved: on linux, dsh's native dependencies run from what
    their packages bring.
 
