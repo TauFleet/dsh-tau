@@ -1,90 +1,41 @@
-# dsh-tau's bundle patch: list dsh-tau after @deepseek-ai/dsh-base and
-# @deepseek-ai/dsh-web-app in a profile's bundles, as in dsh's own `web`
-# profile, which dsh-tau is installed in as it is (docs/install.md). It needs
-# fleet's gateway running, `fleet-gateway`, whose boxes the runs of taus are in.
-# Every session the web UI makes stays as dsh has it, with its sandbox, its
-# permission presets and its agent presets, and dsh's web UI shows every
-# session's files and terminal on the host, a tau's too; dsh-tau adds
-# tau-backend, the tau backend (docs/dsh-tau/tau/index.md), which makes each
-# tau's session through dsh's session controller, with the `tau` agent preset
-# below, whose tools work in the session's box, and registers the tau service
-# with the gateway, which puts the `tau` command in every box; tau's primers,
-# with which any session runs a tau with the `tau` command; and, in place of dsh-base's `spill-local`, a
-# spill store that keeps a tau's session's results in its conversation
-# (docs/dsh-tau/world/index.md). A patch's `name` only asserts an existing
-# row's module, so swapping a module means disabling its row and inserting a
-# replacement under a new id.
+# dsh-tau's bundle patch: list dsh-tau after @deepseek-ai/dsh-base,
+# @deepseek-ai/dsh-web-app and @sleepymug/dsh-arun in a profile's bundles, as in
+# dsh's own `web` profile, which dsh-tau is installed in as it is
+# (docs/install.md). dsh-arun runs the runs, each a dsh session in a box of
+# fleet's gateway, which must be running, `fleet-gateway`; dsh-tau is the TAU
+# runner on it, a harness of dsh-arun's (docs/dsh-tau/tau/index.md), which
+# serves fleet's service `tau`, whose package, tau, puts the `tau` command in
+# every run's box. Every session the web UI makes stays as dsh has it, with its
+# sandbox, its permission presets and its agent presets, with tau's primers,
+# with which any session runs a TAU with the `tau` command.
 
-# ═══ The runs of taus with their boxes ═══
-
-# `ctx.tauRuns`: which sessions are a tau's, and their boxes, which the
-# gateway keeps, in the registry $DSH_HOME/tau/runs/; and `ctx.fleet`,
-# the gateway's client, at the gateway's address and with a user's token as
-# the fleet SDK finds them, $FLEET_ADDRESS and $FLEET_TOKEN, or the client
-# config's, which `fleet-gateway init` writes. It needs nothing of dsh's, so the
-# spill store below, and the `tau` preset's box, build on it.
-- insert:
-    - id: tau-runs
-      name: '@sleepymug/dsh-tau/tau/runs-plugin'
-      config:
-        dshHome: !!js dshHomePath()
-        # A box nothing uses, no turn, process or file call, is stopped by
-        # the gateway after this long, and started again on its next use.
-        idleStopMs: 60000
-
-# ═══ Spill files: none for a tau's session ═══
-
-# dsh's local spill store, which tau-world-spill mounts where only it sees it,
-# for every session that is not a tau's.
-- id: spill-local
-  disabled: true
-
-# A tau's session has no spill files: they would sit on the host, where its
-# model cannot read them, so its results stay in its conversation.
-- insert:
-    - id: tau-world-spill
-      name: '@sleepymug/dsh-tau/world/spill'
-
-# ═══ tau-backend, and tau's primers ═══
+# ═══ The TAU runner, and tau's primers ═══
 
 - insert:
-    # `ctx.tauModel`: the model every tau's session starts on, in place
-    # of dsh's default, which the `tau` preset's tau-preset-model gives it,
-    # and a person can switch in its chat box as any session's: `provider`
-    # and `model` together, as dsh's model picker names them, and
+    # `ctx.tauModel`: the model every TAU's run's session starts on, in place
+    # of dsh's default, which the `tau` preset's start-model gives it, and a
+    # person can switch in its chat box as any session's: `provider` and
+    # `model` together, as dsh's model picker names them, and
     # `reasoningEffort`, each unset to follow dsh's default model, which a
     # person picks in the web UI. A profile sets them with a row of its own,
-    # whose config replaces this one's whole, such as
+    # whose config replaces this one's whole, such as, for a model of fleet's
+    # gateway, on dsh-arun's route `fleet`,
     #   - id: tau-model
-    #     config: { provider: openai-codex, model: gpt-6-astra, reasoningEffort: high }
-    # or the web UI's Tau model page, and a change reaches the next tau's
+    #     config: { provider: fleet, model: anthropic/claude-sonnet-4-5, reasoningEffort: high }
+    # or the web UI's Tau model page, and a change reaches the next TAU's run's
     # session to start.
     - id: tau-model
       name: '@sleepymug/dsh-tau/tau/model-plugin'
 
-    # How many of the taus' model calls stream at once, at most: every call
-    # of a tau's session, its turns', its compaction's and its title's,
-    # whatever its provider, takes a lane of one pool, and waits for one
-    # while all are taken; other sessions' calls are not counted. `lanes`
-    # unset is no cap. A profile sets it with a row of its own, such as
-    #   - id: tau-lanes
-    #     config: { lanes: 4 }
-    # and a change reaches the next call to take or give back a lane.
-    - id: tau-lanes
-      name: '@sleepymug/dsh-tau/tau/lanes-plugin'
-
-    # The tau backend, served as the gateway's tau service, tau.v1.Runs, which
-    # a box's `tau` command calls through the box's services socket, as the
-    # box's run's, and the host's `tau --adaptor fleet` at the gateway's
-    # address, as the host's; each run's session is made through dsh's session
-    # controller. A run that ended keeps its session unarchived, and its box,
-    # for its archive grace, from its end or its box's last use, whichever is
-    # later, so a person can look into it, as with the box terminal; then the
-    # reaper archives the session, which removes its box. `archiveGraceMs`
-    # sets it, 20 minutes unset; a profile sets it with a row of its own,
-    # whose config replaces this one's whole, such as
+    # The TAU runner, served by dsh-arun as fleet's service `tau`: arun's
+    # Agents and Runs, which the gateway's `arun` carries to it, and tau's
+    # Taus and Registry, which a `tau` command calls directly, a box's as the
+    # box's run's, the host's as its user's. Its agents are the TAUs registered
+    # with it, in $DSH_HOME/tau/taus/. `image` names the image of a run's box
+    # whose TAU asks for none, an admitted one's name; a profile sets it with a
+    # row of its own, whose config replaces this one's whole, such as
     #   - id: tau-backend
-    #     config: { dshHome: !!js dshHomePath(), archiveGraceMs: 3600000 }
+    #     config: { dshHome: !!js dshHomePath(), image: default }
     - id: tau-backend
       name: '@sleepymug/dsh-tau/tau/plugin'
       config:
@@ -93,38 +44,29 @@
     # tau's primers as skills, and the system prompt's section on running
     # TAUs with the `tau` command in bash (docs/dsh-tau/primers/index.md), for
     # every session, whatever its agent preset. The `tau` preset shadows the
-    # skills and leaves the section out for a tau's session, which reads the
-    # primers in its box.
+    # skills and leaves the section out for a TAU's run's session, which reads
+    # the primers in its box.
     - id: tau-primers
       name: '@sleepymug/dsh-tau/primers/plugin'
 
-# ═══ The box terminal ═══
+# ═══ The web client's page ═══
 
-# The shells of taus' boxes, on dsh's web connection below /api/tau/shell/,
-# which the web UI's box terminal, a tab of its right sidebar, opens in the
-# box of the session on screen (docs/dsh-tau/shell/index.md).
-- insert:
-    - id: tau-shell
-      name: '@sleepymug/dsh-tau/shell/plugin'
-
-# ═══ The web client's pages ═══
-
-# dsh-tau's browser half, lib/client.js, which dsh's web client loads only
-# for a row that names the package itself: the tau model page, on the
-# Plugins page's tau-model row (src/client/).
+# dsh-tau's browser half, lib/client.js, which dsh's web client loads only for
+# a row that names the package itself: the tau model page, on the Plugins
+# page's tau-model row (src/client/).
 - insert:
     - id: dsh-tau
       name: '@sleepymug/dsh-tau'
 
-# ── The agent preset of a tau's session ──
+# ── The agent preset of a TAU's run's session ──
 #
-# tau-backend makes a tau's session with the `tau` preset (src/tau/plugin.ts),
-# which the web UI lists last. Its bash and file tools have a world of their
-# own, the session's box: a file system and a subprocess runtime that serve
-# nothing else, and bash over that, unconfined, since the box is the
-# session's own; its programs, which bash runs with `node`, run there too.
-# A session that is not a tau's, as one a person gives this preset, reaches
-# nothing through them, and its steps fail (src/preset/reset.ts).
+# dsh-arun makes a TAU's run's session with the `tau` preset, the harness's
+# (src/tau/harness.ts), which the web UI lists last. Its bash and file tools
+# have dsh-arun's box world, the session's box: a file system and a subprocess
+# runtime that serve nothing else, and bash over that, unconfined, since the
+# box is the session's own; its programs, which bash runs with `node`, run
+# there too. A session that is not a run's, as one a person gives this preset,
+# reaches nothing through them, and its steps fail (dsh-arun's box-reset).
 - insert:
     - id: preset-tau
       name: '@deepseek-ai/dsh-agent-preset'
@@ -137,23 +79,30 @@
             config:
               prefix: 'You are an agent powered by the {{model}} model, running a TAU, an agent packaged as a directory: its prompt, the first user message, is your task.'
 
-          # Where the model works, its box and the run's files, how its run
-          # ends, and what it runs programs with, in place of dsh's sections
-          # about the host, which are false in a box, dsh-tau's on running
-          # TAUs from the host too; none of the host's tools; and none of the
-          # skills of tau's primers, which the box has as files.
+          # Where the model works, its box, how its run ends, and its working
+          # directory and files, after what the TAU's own section says, in place
+          # of dsh's sections about the host, which are false in a box; and
+          # none of the host's tools.
+          - id: box-prompt
+            name: '@sleepymug/dsh-arun/preset/prompt'
+            config:
+              after: 'tau:where'
+
+          # The TAU's own directory, tau's primers and the `tau` command;
+          # dsh-tau's section on running TAUs from the host left out, and none
+          # of the skills of tau's primers, which the box has as files.
           - id: tau-prompt
             name: '@sleepymug/dsh-tau/preset/prompt'
 
-          # The box ready before each step, set up again from the run's call
+          # The box ready before each step, set up again from the run's plan
           # if it is gone, as after an archive, which the model is told once.
-          - id: tau-reset
-            name: '@sleepymug/dsh-tau/preset/reset'
+          - id: box-reset
+            name: '@sleepymug/dsh-arun/preset/reset'
 
           # The session's start on the model the tau-model row's config
           # names, in place of dsh's default, and its system prompt naming it.
-          - id: tau-preset-model
-            name: '@sleepymug/dsh-tau/preset/model'
+          - id: start-model
+            name: '@sleepymug/dsh-arun/preset/model'
 
           # The tools as they are, whatever the host presents (dsh's
           # DSH_TOOLS_MODE): a program the model writes runs in the box, with
@@ -172,10 +121,10 @@
               shell: true
             config:
               - id: box-fs
-                name: '@sleepymug/dsh-tau/world/box-fs'
+                name: '@sleepymug/dsh-arun/world/box-fs'
 
               - id: box-subprocess
-                name: '@sleepymug/dsh-tau/world/box-subprocess'
+                name: '@sleepymug/dsh-arun/world/box-subprocess'
 
               # The `ctx.shell` of the tools below, which runs bash through
               # the box's subprocess runtime above. A command runs until it
@@ -199,10 +148,10 @@
                   promoteOnTimeout: false
 
               # read / write / edit, and read_image, which dsh's tool-fs
-              # alone cannot reach the box's isolated fs from: the plugin
-              # says why.
+              # alone cannot reach the box's isolated fs from: dsh-arun's
+              # plugin says why.
               - id: tool-fs
-                name: '@sleepymug/dsh-tau/preset/tool-fs'
+                name: '@sleepymug/dsh-arun/preset/tool-fs'
 
               # The tau's skills, each /tau/self/skills/<name>/SKILL.md, read
               # from the session's box, and only those: no project, user or

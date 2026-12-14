@@ -1,4 +1,4 @@
-/** The copy of dsh-tau's pages, in the web client's built-in languages. */
+/** The copy of dsh-tau's page, in the web client's built-in languages. */
 
 /** The page's dictionary namespace. */
 export const NS = 'tau.model';
@@ -54,80 +54,4 @@ export const zh: Record<TauModelKey, string> = {
   saveFailed: '部署未接受此选择，已保留以便修改。',
   save: '保存',
   saving: '正在保存…',
-};
-
-/** The tau lanes page's dictionary namespace. */
-export const LANES_NS = 'tau.lanes';
-
-/** The tau lanes page's English copy. */
-export const lanesEn = {
-  summary: "How many of the taus' model calls run at once.",
-  hint: "Every model call of a tau's session, whatever its provider, takes one of these lanes while it streams, and waits while all are taken. Other sessions are not counted. Leave it empty for no cap.",
-  lanesLabel: 'Lanes',
-  noCap: 'No cap',
-  malformed: 'Enter a whole number from 1, or leave it empty for no cap.',
-  conflict:
-    'This setting was changed elsewhere while you edited it. Discard your edits to see it.',
-  unavailable: 'tau-lanes is not loaded, so it cannot be configured right now.',
-  readOnly: 'This deployment stores settings read-only.',
-  saveFailed:
-    'The deployment did not accept this value; it was left for you to correct.',
-  save: 'Save',
-  saving: 'Saving…',
-};
-
-/** The tau lanes page's dictionary keys. */
-export type TauLanesKey = keyof typeof lanesEn;
-
-/** The tau lanes page's Chinese copy. */
-export const lanesZh: Record<TauLanesKey, string> = {
-  summary: 'tau 的模型调用同时进行的数量。',
-  hint: '每个 tau 会话的模型调用，无论提供方，流式输出期间占用一个通道，通道全部占用时等待。其他会话不计入。留空表示不限。',
-  lanesLabel: '通道数',
-  noCap: '不限',
-  malformed: '请输入不小于 1 的整数，或留空表示不限。',
-  conflict: '编辑期间此设置已在别处更改。放弃编辑以查看。',
-  unavailable: 'tau-lanes 未加载，暂时无法配置。',
-  readOnly: '此部署的设置为只读。',
-  saveFailed: '部署未接受此值，已保留以便修改。',
-  save: '保存',
-  saving: '正在保存…',
-};
-
-/** The box terminal's dictionary namespace. */
-export const SHELL_NS = 'tau.shell';
-
-/** The box terminal's English copy. */
-export const shellEn = {
-  title: 'Box terminal',
-  description: "A shell in this tau's box",
-  starting: 'Opening a shell in the box…',
-  exited: 'The shell exited with {code}.',
-  signalled: 'The shell ended on {signal}.',
-  ended: 'The shell ended.',
-  lost: 'The shell was lost with its box: {message}',
-  noBox: "This session is not a tau's, so it has no box to open a shell in.",
-  failed: 'The shell could not be opened: {message}',
-  disconnected: "The connection to the shell's output dropped.",
-  reconnect: 'Reconnect',
-  restart: 'New shell',
-};
-
-/** The box terminal's dictionary keys. */
-export type TauShellKey = keyof typeof shellEn;
-
-/** The box terminal's Chinese copy. */
-export const shellZh: Record<TauShellKey, string> = {
-  title: '盒子终端',
-  description: '在此 tau 的盒子中打开 shell',
-  starting: '正在盒子中打开 shell…',
-  exited: 'shell 已退出，退出码 {code}。',
-  signalled: 'shell 因 {signal} 结束。',
-  ended: 'shell 已结束。',
-  lost: 'shell 随盒子丢失：{message}',
-  noBox: '此会话不是 tau 的会话，没有可打开 shell 的盒子。',
-  failed: '无法打开 shell：{message}',
-  disconnected: '与 shell 输出的连接已断开。',
-  reconnect: '重新连接',
-  restart: '新建 shell',
 };

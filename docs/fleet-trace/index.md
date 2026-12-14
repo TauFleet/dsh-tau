@@ -2,9 +2,9 @@
 
 Shows what fleet's models are sent. `fleet-trace` runs a tau, or a session
 given a prompt, as the web UI makes one, against a scripted model on a
-scratch gateway and dsh with dsh-tau, and dumps every request dsh makes
-of the model: the system prompt, the tools, and the conversation, each call and
-each result as sent. It is for working on the prompt and the tools, not a
+scratch gateway and dsh with dsh-arun and dsh-tau, and dumps every request the
+model gets of dsh's, which the gateway calls it with: the system prompt, the
+tools, and the conversation, each call and each result as sent. It is for working on the prompt and the tools, not a
 test of the model.
 
 ## Provides
@@ -75,29 +75,36 @@ told so after the prompt, defines the term.
   folder, its one user an admin, `fleet-trace`, with a token, in the
   home's `users.json`, and runs `fleet-gateway` on it, of the fleet fleet-trace is
   installed with
-  (https://github.com/TauFleet/fleet/blob/main/docs/fleet-gateway/index.md#the-command),
+  (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/index.md#the-command),
   its own image `$FLEET_TRACE_IMAGE`, or `node:26.9.0-trixie`, which Docker
-  must have, so build first, `pnpm build`, and pull it; and, once the
+  must have, so build first, `pnpm build`, and pull it; its config file, in
+  the temporary folder, has the scripted model its custom provider, `mock`,
+  an OpenAI-compatible one, whose key is the public credential
+  (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/models.md);
+  and, once the
   gateway listens, the notes service, `fleet-notes`
   (https://github.com/TauFleet/notes),
   registered there. What they write is `fleet.log`.
 - **A scratch dsh.** Each run makes a dsh home in the same folder, whose
-  profile, `fleet`, links fleet-trace's dsh-tau, after dsh's base and web
-  bundles, as dsh's `web` profile has them, mounts fleet-trace's driver,
-  and routes the model to the scripted one; dsh's own `plugin install`
+  profile, `fleet`, links fleet-trace's dsh-arun and dsh-tau, after dsh's base
+  and web bundles, as dsh's `web` profile has them, mounts fleet-trace's driver,
+  and has dsh's default model the scripted one, `mock/mock-model` of
+  dsh-arun's route `fleet`
+  (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/models.md), so
+  that every session it runs is on it, through the gateway: a run's, a run's
+  run's, and the session a prompt is given; dsh's own `plugin install`
   installs it. It runs fleet-trace's dsh, on a free port, with
   `$FLEET_ADDRESS` naming the scratch gateway's address and `$FLEET_TOKEN`
-  the admin's token, so dsh-tau's boxes are
-  the scratch gateway's, and its service, `dsh-tau`, a TAU runner,
-  registers there; dsh is ready once the gateway lists `dsh-tau`, and the
-  driver listens.
-- **The run** is started and finished through the gateway's service `tau`,
-  which carries it to dsh-tau's, as `tau start --adaptor fleet` and
-  `tau finish` do it on the host, with tau's client and its rpc adaptor
-  over fleet's transport to `tau` at the scratch gateway's address, as its
-  admin, which pack the TAU and the call and put the result at the
+  the admin's token, so dsh-arun's boxes are
+  the scratch gateway's, and dsh-tau's service, `tau`, registers there; dsh
+  is ready once the gateway lists `tau`, and the driver listens.
+- **The run** is started through dsh-tau's service `tau`, and finished
+  through the gateway's `arun`, as `tau start --adaptor fleet` and
+  `tau finish` do it on the host, with tau's client and its fleet adaptor,
+  given the transports to the scratch gateway's services, at its address, as
+  its admin, which pack the TAU and the call and put the result at the
   caller's paths, the scripted model told the run's prompt, of the
-  session its id, `dsh-tau/<session>`, names, by dsh-tau's registry in
+  session its id, `tau/<session>`, names, by dsh-arun's registry in
   the scratch home, with the caller's folder made from `files`, and the
   folder of each file's path in `call`, where an `out` goes.
 - **A session** is made through the driver (`driver.ts`), a dsh plugin of
@@ -107,7 +114,8 @@ told so after the prompt, defines the term.
   host, in dsh's sandbox, `workspace-write`. The driver answers once the
   session's agent is done, with how its last turn went.
 - **The scripted model** (`model.ts`) is an OpenAI-compatible endpoint on
-  localhost. A request with tools carrying the prompt, the tau's or the
+  localhost, which the gateway calls for dsh, so that a request is as the
+  gateway's pi-ai sends it. A request with tools carrying the prompt, the tau's or the
   session's, is the scenario's conversation: it answers with the step after
   as many as the request has tool results for, and with `final` after the
   last. A request with tools carrying one of `runs`' phrases is a started
@@ -119,8 +127,8 @@ told so after the prompt, defines the term.
 - **The end.** Once the run has ended, as `finish` says, and what it gave
   back is put at the caller's paths, or the session's agent is done, the
   result and the caller's folder are kept, and every run is released, with
-  its box, the runs found by the labels of the scratch gateway's boxes, each
-  run with those it started; a run that failed says why on stderr. dsh is stopped, its whole
+  its box, the runs found by the labels dsh-arun gives the scratch gateway's
+  boxes, each run with those it started; a run that failed says why on stderr. dsh is stopped, its whole
   process group; every box the scratch gateway still has is removed, whatever
   a run left; the notes service and the gateway are stopped; and the
   temporary folder removed. A run that stops when dsh exits says so, with its log. An
@@ -129,12 +137,14 @@ told so after the prompt, defines the term.
 
 ## Built on
 
-- tau's client and its rpc adaptor, `createRpcAdaptor` and
-  `rpcTransport`, for the runs; and `@sleepymug/dsh-tau/paths`, for where
-  dsh-tau's registry keeps a run's prompt.
+- tau's client and its fleet adaptor, `createFleetAdaptor`, given fleet's
+  service client's transports, for the runs; and `@sleepymug/dsh-arun/paths`,
+  for where dsh-arun's registry keeps a run's prompt.
 - `@sleepymug/fleet`, for the services registered, the runs' boxes, and
   the boxes left at the end.
 - `fleet` and `fleet-notes`, as installed with fleet-trace, run on this Node.
+- The gateway's models, its config file's custom providers, for the
+  scripted model, and dsh-arun's route `fleet`, which calls them.
 - dsh's workspace registry, session controller and agents, for the
   driver, whose types it writes out, so it imports nothing of dsh's.
 - dsh, as installed with fleet-trace, run on this Node.

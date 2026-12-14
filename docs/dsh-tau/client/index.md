@@ -1,19 +1,17 @@
 # dsh-tau/client
 
-dsh-tau's browser half: what dsh's web client loads of it. It has two
-pages: the tau model page, which sets the model every tau's session starts
-on, `tau-model`'s config (docs/dsh-tau/tau/index.md), from the models the
-chat box's model picker offers; and the tau lanes page, which sets how
-many of the taus' model calls stream at once, `tau-lanes`' config. And
-the box terminal's tab, a shell in a tau's box, whose own page says what
-it does (docs/dsh-tau/shell/index.md).
+dsh-tau's browser half: what dsh's web client loads of it, the tau model
+page, which sets the model every TAU's run's session starts on,
+`tau-model`'s config (docs/dsh-tau/tau/index.md), from the models the chat
+box's model picker offers. The box terminal's tab, a shell in a run's box, is
+dsh-arun's, whose bundle loads beside dsh-tau's
+(https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/client.md).
 
 ## Provides
 
 - `@sleepymug/dsh-tau/client`, `lib/client.js`, the bundle dsh's web
   client loads for the package (`dsh.client` in its `package.json`), whose
-  plugin puts the pages on the Plugins page, and the box terminal's tab
-  type in the right sidebar.
+  plugin puts the page on the Plugins page.
 - `dsh-tau` (`@sleepymug/dsh-tau`), the row the bundle is loaded
   for, which does nothing on the host: dsh loads a package's `./client`
   only for a row that names the package itself, and every other row of
@@ -25,20 +23,14 @@ row's display metadata), which the row opens:
 
 | Field | What it offers |
 |---|---|
-| Model | dsh's default, named as it is now, then each provider's models, as the chat box's picker offers them; a saved model the catalog no longer has, under "Saved but currently unavailable". |
+| Model | dsh's default, named as it is now, then each provider's models, as the chat box's picker offers them, the gateway's under dsh-arun's route `fleet` among them; a saved model the catalog no longer has, under "Saved but currently unavailable". |
 | Reasoning effort | The model's own, then each effort the model offers, or, for dsh's default, the default model's; a saved effort the model does not offer, as such. Shown only for a model that has efforts, or an effort saved. |
 
 Choosing a model makes its effort the model's own. A save writes the
 three fields at once, `provider` and `model` set, or both unset for dsh's
 default, and `reasoningEffort` set or unset, into the profile's patch, as
-dsh's settings write it, and the next tau's session to start starts on
-them.
-
-The tau lanes page is the `tau-lanes` row's, titled "Tau lanes"
-(`locale/tau/lanes-plugin/`): one number, `lanes`, a whole number from 1,
-or empty for no cap, which a save sets, or unsets. A draft that is
-neither cannot be saved, and says so. A change reaches the next call to
-take or give back a lane.
+dsh's settings write it, and the next TAU's run's session to start starts
+on them.
 
 ## Design
 
@@ -62,14 +54,9 @@ take or give back a lane.
   which also drops the draft.
 - **What the page offers** (`catalog.ts`) is the catalog's, by provider,
   with what is saved among it whether the catalog has it or not, so the
-  page always shows what a tau's session starts on.
-- **A page is there while dsh serves its row** (`configForms.whileServed`),
-  so a profile whose tau-model or tau-lanes row is off shows
-  no page for it.
-- **The lanes page's state** (`lanes-controller.ts`) is the model page's,
-  without a catalog: the row's form and a draft of what a person typed,
-  saved fenced by its revision, conflicted by a change made meanwhile
-  that it does not match.
+  page always shows what a TAU's run's session starts on.
+- **The page is there while dsh serves its row** (`configForms.whileServed`),
+  so a profile whose tau-model row is off shows no page for it.
 - **Drop-downs are the browser's own** `<select>`, as dsh's Models page
   has them, styled as dsh's settings fields, with dsh's colors, in one
   style element the plugin adds (`styles.ts`), which dsh's module loader
@@ -80,11 +67,8 @@ take or give back a lane.
   bundled by esbuild as CommonJS, in the wrapper dsh's module loader
   takes: `window.__ModuleLoader__.load({ id, factory })`. It leaves to the
   page only what the shell's module table has, React, cordis and dsh's
-  static UI libraries; the libraries that keep nothing a page shares,
-  xterm and its fit add-on, `BUNDLED`, it carries a copy of, and xterm's
-  stylesheet as text, which the plugin adds as a style element of its
-  own; any other import fails the build, since the page has no copy to
-  share. Another plugin's services, such as
+  static UI libraries; any other import fails the build, since the page has
+  no copy to share. Another plugin's services, such as
   `ctx.configForms`, are reached through cordis, as `inject` names them,
   and their types alone imported.
 - **The client sources** (`src/client/`) import nothing of dsh-tau's
@@ -103,8 +87,5 @@ take or give back a lane.
   (`dsh-client-ui-renderer`, `dsh-client-ui-slots`) and the Plugins page's
   `plugins.row.config` (`dsh-client-ui-plugin-manager`), `ctx.locale`
   (`dsh-client-locale`) and `ctx.remote` (`dsh-api-remotes`), whose types
-  are dsh-tau's dev dependencies; for the box terminal, the right
-  sidebar's (`dsh-client-ui-sidebar-right`) and the theme's
-  (`dsh-client-ui-theme`).
-- esbuild, to bundle, and `@xterm/xterm` and `@xterm/addon-fit`, which
-  the bundle carries.
+  are dsh-tau's dev dependencies.
+- esbuild, to bundle.

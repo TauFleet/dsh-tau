@@ -1,14 +1,15 @@
 /**
  * The scripted model: an OpenAI-compatible chat endpoint on localhost, which
- * dsh's `llm-pi-ai` reaches as the provider `mock`. It answers the
- * scenario's conversation, a request with tools carrying the prompt, the
- * tau's or the session's, with the scenario's next step, one per tool result
- * it has had back, and its final text after the last; the conversation of a
- * run the scenario starts, a request with tools carrying one of the
- * scenario's phrases, likewise, with that phrase's script; any other
- * request, such as dsh's for a session title, with a word. Until it is told
- * the prompt, which a run's start answers with, it holds every request. It
- * writes each request it gets, whole, to its folder.
+ * the scratch gateway calls as its custom provider `mock`, for dsh's sessions,
+ * on dsh-arun's route `fleet`. It answers the scenario's conversation, a
+ * request with tools carrying the prompt, the tau's or the session's, with the
+ * scenario's next step, one per tool result it has had back, and its final
+ * text after the last; the conversation of a run the scenario starts, a
+ * request with tools carrying one of the scenario's phrases, likewise, with
+ * that phrase's script; any other request, such as dsh's for a session title,
+ * with a word. Until it is told the prompt, which a run's start answers with,
+ * it holds every request. It writes each request it gets, whole, to its
+ * folder.
  * @module @sleepymug/fleet-trace/model
  */
 

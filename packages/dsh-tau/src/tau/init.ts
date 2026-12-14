@@ -1,15 +1,91 @@
 /**
  * A tau's init (https://github.com/TauFleet/tau/blob/main/docs/spec/init.md):
- * the command a run's box runs in the agent's working directory before the
- * agent (./runs.ts), whose exit says what comes next: the agent skipped, init's
- * stdout the run's final text; the agent run on the prompt as it is; or, for
- * any other ending, the agent run on the prompt and told, after it, that init
- * failed, with what it wrote (./service.ts).
+ * the command a run's box runs, `sh -c`, in the agent's working directory
+ * before the agent, as the TAU harness's init (./harness.ts), whose exit says
+ * what comes next: the agent skipped, init's stdout the run's final text; the
+ * agent run on the prompt as it is; or, for any other ending, the agent run on
+ * the prompt and told, after it, that init failed, with what it wrote.
  * @module @sleepymug/dsh-tau/tau/init
  */
 
+import {create} from '@bufbuild/protobuf';
+import type {InitStep, PlannedRun, RunBox} from '@sleepymug/dsh-arun/harness';
+import {SpawnRequestSchema} from '@sleepymug/fleet-protocol/box';
 import {initDecision} from '@sleepymug/tau/runner';
-import type {InitEnd} from './ports.ts';
+import type {TauPlan} from './admission.ts';
+
+/** How long a run's init, cancelled, has after SIGTERM before SIGKILL. */
+const INIT_GRACE_MS = 5_000;
+
+/** How a run's init ended. */
+export interface InitEnd {
+  /** Its exit code, or null when a signal killed it. */
+  code: number | null;
+  signal: string | null;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * Run a run's init in its box, `sh -c` with its command, in the agent's working
+ * directory, and say what comes next, as its exit says; the signal ends the
+ * command's process group, by cancelling its call.
+ * @param log - where what it decided is said.
+ */
+export async function runInit(
+  run: PlannedRun<TauPlan>,
+  box: RunBox,
+  signal: AbortSignal,
+  log: (message: string) => void,
+): Promise<InitStep> {
+  const {init} = run.harness;
+  if (init === undefined) {
+    throw new Error(`dsh-tau: the TAU of ${run.id} has no init`);
+  }
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  let end: InitEnd | undefined;
+  for await (const {response} of box.api.spawn(
+    (async function* () {
+      yield create(SpawnRequestSchema, {
+        request: {
+          case: 'start',
+          value: {
+            program: {argv: ['sh', '-c', init.command], cwd: run.cwd},
+            graceMs: INIT_GRACE_MS,
+          },
+        },
+      });
+    })(),
+    {signal},
+  )) {
+    if (response.case === 'stdout') {
+      stdout.push(Buffer.from(response.value));
+    } else if (response.case === 'stderr') {
+      stderr.push(Buffer.from(response.value));
+    } else if (response.case === 'exit') {
+      end = {
+        code: response.value.code ?? null,
+        signal: response.value.signal === '' ? null : response.value.signal,
+        stdout: Buffer.concat(stdout).toString('utf8'),
+        stderr: Buffer.concat(stderr).toString('utf8'),
+      };
+    }
+  }
+  if (end === undefined) {
+    throw new Error('the box said nothing of how the init ended');
+  }
+  const next = nextOf(end);
+  log(
+    `the init of ${run.id} ${end.code === null ? `was killed by ${String(end.signal)}` : `exited with ${end.code}`}: ${next}`,
+  );
+  if (next === 'skip') return {next: 'done', text: end.stdout};
+  return {
+    next: 'prompt',
+    prompt:
+      next === 'run' ? run.prompt : fellBack(run.prompt, init.command, end),
+  };
+}
 
 /**
  * What an init's end has the run do, as tau's runner helpers say: an end

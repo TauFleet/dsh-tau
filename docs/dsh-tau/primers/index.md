@@ -3,8 +3,8 @@
 tau's primers as every session's skills, and the system prompt's section on
 running TAUs. Every session that works on the host, such as the web UI's,
 whatever its agent preset, runs TAUs with the `tau` command in its bash, as
-the host does; a tau's session runs them with the `tau` command in its box
-(docs/dsh-tau/tau/index.md).
+the host does; a TAU's run's session runs them with the `tau` command in its
+box (docs/dsh-tau/tau/index.md).
 
 ## Provides
 
@@ -27,13 +27,13 @@ every agent has what it registers, whatever its preset:
 ## Design
 
 - **A session on the host runs TAUs as the host does:** its bash runs the
-  `tau` command, which reaches the gateway's service `tau`, as
+  `tau` command, which reaches the gateway's `arun`, and dsh-tau's `tau`, as
   the host's client, with the host's config (`~/.config/tau/config.yaml`,
   its adaptor `fleet`, and fleet's client config, its address and token).
   So its runs are the host's, not the session's: the host reaches them, as
   it reaches every run, and archiving the session leaves them be. That is
   the price of one way to run TAUs everywhere, the `tau` command, and the
-  SDK for more (https://github.com/TauFleet/tau/blob/main/TAU.md).
+  SDK for more (https://github.com/TauFleet/tau/blob/dev/TAU.md).
 - **It writes where its sandbox lets it,** since the `tau` command runs in
   the session's bash, under dsh's sandbox: it puts a run's outputs at their
   paths itself, so under `workspace-write`, under the session's folder and
@@ -44,7 +44,7 @@ every agent has what it registers, whatever its preset:
 - **tau's primers are skills**, which a session loads when it needs them,
   rather than a section of every prompt: the runtime skills `tau` and
   `tau-dev`, registered at the top, in dsh's skill registry, each the
-  file's text, then dsh-tau's addition's. A tau's session does not list
+  file's text, then dsh-tau's addition's. A TAU's run's session does not list
   them: the `tau` preset shadows them, and its box has the files; and it
   leaves out `tau:host`, which is false in a box, saying in its place where
   the box has the primers (docs/dsh-tau/tau/index.md).

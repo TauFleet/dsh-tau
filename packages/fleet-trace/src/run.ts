@@ -1,13 +1,15 @@
 /**
  * One run of a scenario on a scratch gateway and dsh: a fleet home of its
  * own in a temporary folder, `fleet-gateway` on it, with the notes service
- * registered, each of the fleet fleet-trace is installed with; a dsh home of
- * its own, whose profile links the dsh-tau fleet-trace is installed with, and
- * fleet-trace's driver (./driver.ts), and routes the model to the scripted
- * one (./model.ts); dsh itself, fleet-trace's, started on a free port;
- * there, a run of the tau, through the gateway's service tau, which carries
- * it to dsh-tau's, a TAU runner, as `tau run --adaptor fleet` does it on the
- * host, or a session
+ * registered, each of the fleet fleet-trace is installed with, and the
+ * scripted model (./model.ts) its custom provider; a dsh home of its own,
+ * whose profile links the dsh-arun and dsh-tau fleet-trace is installed with,
+ * and fleet-trace's driver (./driver.ts), and has every session on the
+ * scripted model through dsh-arun's route `fleet`; dsh itself, fleet-trace's,
+ * started
+ * on a free port; there, a run of the tau, through dsh-tau's service `tau`,
+ * and the gateway's `arun` for the run's life, as `tau run --adaptor fleet`
+ * does it on the host, or a session
  * given a prompt, as the web UI makes one, through the driver's; and, once
  * it has ended, every run released, every box removed, dsh and the gateway
  * stopped and the temporary folder removed. What the model was sent is
@@ -37,8 +39,8 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {type Call, createClient, type TauAdaptor} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
-import {createRpcAdaptor, FLEET_SERVICE} from '@sleepymug/tau/rpc';
-import {tauPaths} from '@sleepymug/dsh-tau/paths';
+import {createFleetAdaptor, FLEET_TAU_SERVICE} from '@sleepymug/tau/rpc';
+import {arunPaths} from '@sleepymug/dsh-arun/paths';
 import {Fleet} from '@sleepymug/fleet';
 import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
@@ -106,11 +108,18 @@ const IMAGE = process.env.FLEET_TRACE_IMAGE;
 /** The scratch gateway's one user, an admin, as whom its clients call. */
 const ADMIN = 'fleet-trace';
 
+/** The scripted model, as the scratch gateway's provider and its model. */
+const MODEL = {provider: 'mock', id: 'mock-model'};
+
 /**
- * dsh-tau's service, a TAU runner, whose runs' ids through the gateway's
- * service tau are `dsh-tau/<session>`.
+ * The labels dsh-arun gives a run's box: its session, the service whose run it
+ * is, and the run that started it.
  */
-const RUNNER = 'dsh-tau';
+const LABELS = {
+  session: 'dsh.session',
+  service: 'dsh.service',
+  parent: 'dsh.parent',
+};
 
 /** Where the scratch gateway is, and the admin's token its clients say. */
 interface ScratchGateway {
@@ -155,7 +164,8 @@ export async function runScenario(
   let notes: ChildProcess | undefined;
   let released = false;
   try {
-    await profile(home, model.port, env);
+    gatewayConfig(scratch, model.port);
+    await profile(home, env);
     const fleetLog = createWriteStream(join(out, 'fleet.log'));
     fleet = startNode(
       [
@@ -210,7 +220,7 @@ export async function runScenario(
     // its driver listens.
     const ready = async (): Promise<boolean> =>
       existsSync(driverSocket(home)) &&
-      (await services(gateway)).includes(RUNNER);
+      (await services(gateway)).includes(FLEET_TAU_SERVICE);
     await Promise.race([
       untilAsync(
         async () =>
@@ -221,10 +231,7 @@ export async function runScenario(
       exited,
       interrupted,
     ]);
-    const runs = createRpcAdaptor({
-      transport: transportOf(gateway),
-      project: work,
-    });
+    const runs = adaptorOf(gateway, work);
     for (const [path, text] of Object.entries(scenario.files ?? {})) {
       mkdirSync(dirname(join(work, path)), {recursive: true});
       writeFileSync(join(work, path), text);
@@ -239,7 +246,7 @@ export async function runScenario(
       for (const path of paths) {
         mkdirSync(dirname(resolve(work, path)), {recursive: true});
       }
-      const client = createClient({adaptors: {rpc: runs}});
+      const client = createClient({adaptors: {fleet: runs}});
       const run = await failing(
         'start',
         client.start(
@@ -248,7 +255,7 @@ export async function runScenario(
           {cwd: work},
         ),
       );
-      const id = run.id.slice(`rpc:${RUNNER}/`.length);
+      const id = run.id.slice(`fleet:${FLEET_TAU_SERVICE}/`.length);
       model.prompt = promptOf(home, id).trim();
       // The run is released with the others, once its caller's folder is kept.
       const ended = await Promise.race([
@@ -286,10 +293,7 @@ export async function runScenario(
     released = true;
   } finally {
     if (!released && dsh?.exitCode === null) {
-      await releaseRuns(
-        gateway,
-        createRpcAdaptor({transport: transportOf(gateway)}),
-      ).catch(() => {});
+      await releaseRuns(gateway, adaptorOf(gateway)).catch(() => {});
     }
     if (dsh !== undefined) await stop(dsh);
     if (fleet?.exitCode === null) await removeBoxes(gateway).catch(() => {});
@@ -319,20 +323,46 @@ export async function runScenario(
 }
 
 /**
- * The profile of a scratch dsh home, `fleet`: dsh's base and web bundles,
- * as dsh's own `web` profile has them, then fleet-trace's dsh-tau, linked;
- * the driver, on its socket in the home; and the model routed to the
- * scripted one, installed with dsh's own `plugin`, in `env`.
+ * The scripted model, as the scratch gateway's custom provider `mock`, in its
+ * config file, which {@link scratchEnv} names: an OpenAI-compatible endpoint,
+ * whose key is its own, the public credential, so that the admin's calls use
+ * it.
  */
-async function profile(
-  home: string,
-  port: number,
-  env: NodeJS.ProcessEnv,
-): Promise<void> {
+function gatewayConfig(scratch: string, port: number): void {
+  writeFileSync(
+    gatewayConfigFile(scratch),
+    [
+      'providers:',
+      `  ${MODEL.provider}:`,
+      '    api: openai-completions',
+      `    baseUrl: http://127.0.0.1:${String(port)}/v1`,
+      '    apiKey: scripted',
+      `    models: [{ id: ${MODEL.id}, name: Mock, contextWindow: 200000, input: [text, image] }]`,
+      '',
+    ].join('\n'),
+  );
+}
+
+/** The scratch gateway's config file, in the scratch folder. */
+function gatewayConfigFile(scratch: string): string {
+  return join(scratch, 'fleet-gateway.yaml');
+}
+
+/**
+ * The profile of a scratch dsh home, `fleet`: dsh's base and web bundles,
+ * as dsh's own `web` profile has them, then fleet-trace's dsh-arun and
+ * dsh-tau, linked; the driver, on its socket in the home; and dsh's default
+ * model the scripted one, through dsh-arun's route `fleet`, so that every
+ * session is on it, a run's and the session a prompt is given; installed with
+ * dsh's own `plugin`, in `env`.
+ */
+async function profile(home: string, env: NodeJS.ProcessEnv): Promise<void> {
   const dir = join(home, 'profiles', 'fleet');
   mkdirSync(dir, {recursive: true});
   const packages = Object.fromEntries(
-    [packageDir('@sleepymug/dsh-tau')].map(path => [packageName(path), path]),
+    [packageDir('@sleepymug/dsh-arun'), packageDir('@sleepymug/dsh-tau')].map(
+      path => [packageName(path), path],
+    ),
   );
   const trace = TRACE;
   const manifest = {
@@ -363,15 +393,7 @@ async function profile(
     [
       '- id: agent-default-model',
       '  name: "@deepseek-ai/dsh-agent-default-model"',
-      '  config: { provider: mock, model: mock-model }',
-      '- id: llm-pi-ai',
-      '  config:',
-      '    providers:',
-      '      mock:',
-      '        apiKeyEnv: FLEET_TRACE_KEY',
-      '        api: openai-completions',
-      `        baseURL: http://127.0.0.1:${String(port)}/v1`,
-      '        models: [{ id: mock-model, name: Mock, contextWindow: 200000, input: [text, image] }]',
+      `  config: { provider: fleet, model: ${MODEL.provider}/${MODEL.id} }`,
       '- insert:',
       '    - id: fleet-trace-driver',
       '      name: "@sleepymug/fleet-trace/driver"',
@@ -406,20 +428,28 @@ async function admin(fleetHome: string): Promise<string> {
   return await users.createToken(ADMIN, 'fleet-trace');
 }
 
-/** A transport to the scratch gateway's service tau, as its admin. */
-function transportOf({address, token}: ScratchGateway) {
-  return serviceTransport(FLEET_SERVICE, {
-    FLEET_ADDRESS: address,
-    FLEET_TOKEN: token,
+/**
+ * tau's fleet adaptor to the scratch gateway's services, as its admin, in the
+ * caller's folder `project`, if any.
+ */
+function adaptorOf(
+  {address, token}: ScratchGateway,
+  project?: string,
+): TauAdaptor {
+  return createFleetAdaptor({
+    ...(project === undefined ? {} : {project}),
+    transport: service =>
+      serviceTransport(service, {FLEET_ADDRESS: address, FLEET_TOKEN: token}),
   });
 }
 
 /**
  * The environment of the programs fleet-trace starts: its own, but for fleet's
  * variables, as a token, a config file or a socket of the developer's, which
- * the scratch gateway and its clients take none of: their config files are
- * none there, in the scratch folder, and the clients reach the gateway at
- * its address, as its admin, with the admin's token.
+ * the scratch gateway and its clients take none of: their config files are in
+ * the scratch folder, the clients' none, the gateway's the scripted model's
+ * ({@link gatewayConfig}), and the clients reach the gateway at its address,
+ * as its admin, with the admin's token.
  */
 function scratchEnv(
   scratch: string,
@@ -434,7 +464,7 @@ function scratchEnv(
     FLEET_ADDRESS: address,
     FLEET_TOKEN: token,
     FLEET_CONFIG: join(scratch, 'fleet.yaml'),
-    FLEET_GATEWAY_CONFIG: join(scratch, 'fleet-gateway.yaml'),
+    FLEET_GATEWAY_CONFIG: gatewayConfigFile(scratch),
   };
 }
 
@@ -448,7 +478,7 @@ function startDsh(home: string, env: NodeJS.ProcessEnv): ChildProcess {
     [DSH, '--profile', 'fleet', '--no-open', '--port', '0'],
     {
       cwd: home,
-      env: {...env, DSH_HOME: home, FLEET_TRACE_KEY: 'scripted'},
+      env: {...env, DSH_HOME: home},
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
@@ -540,7 +570,8 @@ function drive(socket: string, request: Request): Promise<Settled> {
 
 /**
  * Release every run, each with the runs it started: each run's box says
- * its session, and the run that started it, in its labels.
+ * its session, the service whose run it is, and the run that started it, in
+ * its labels; through the gateway's `arun`, which knows it by the service.
  */
 async function releaseRuns(
   gateway: ScratchGateway,
@@ -548,15 +579,17 @@ async function releaseRuns(
 ): Promise<void> {
   const client = await Fleet.connect(gateway);
   try {
-    const sessions = (await client.list()).flatMap(({labels}) =>
-      labels['dsh.session'] === undefined
+    const sessions = (await client.list()).flatMap(({labels}) => {
+      const id = labels[LABELS.session];
+      const service = labels[LABELS.service];
+      return id === undefined || service === undefined
         ? []
-        : [{id: labels['dsh.session'], parent: labels['tau.parent']}],
-    );
+        : [{id, service, parent: labels[LABELS.parent]}];
+    });
     const known = new Set(sessions.map(session => session.id));
-    for (const {id, parent} of sessions) {
+    for (const {id, service, parent} of sessions) {
       if (parent === undefined || !known.has(parent)) {
-        await failing('release', runs.release(`${RUNNER}/${id}`));
+        await failing('release', runs.release(`${service}/${id}`));
       }
     }
   } finally {
@@ -581,13 +614,13 @@ async function services(gateway: ScratchGateway): Promise<string[]> {
   }
 }
 
-/** A run's prompt, as dsh-tau's registry in the dsh home has it. */
+/** A run's prompt, as dsh-arun's registry in the dsh home has it. */
 function promptOf(home: string, sessionId: string): string {
   return String(
     (
       JSON.parse(
         readFileSync(
-          join(tauPaths(home, 'fleet-trace').runs, `${sessionId}.json`),
+          join(arunPaths(home, 'fleet-trace').runs, `${sessionId}.json`),
           'utf8',
         ),
       ) as {prompt?: unknown}

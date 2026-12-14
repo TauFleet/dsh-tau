@@ -1,6 +1,7 @@
 /**
  * Where dsh-tau keeps what it keeps, in the dsh home: each plugin's config
- * names the home, and takes its places from here.
+ * names the home, and takes its places from here. The runs of TAUs are
+ * dsh-arun's, in its own places.
  * @module @sleepymug/dsh-tau/paths
  */
 
@@ -12,8 +13,8 @@ export interface TauPaths {
   home: string;
   /** dsh-tau's own folder in it. */
   tau: string;
-  /** The registry of the runs of taus, with a folder for each. */
-  runs: string;
+  /** The TAUs registered with dsh-tau, each a folder by its name. */
+  taus: string;
 }
 
 /**
@@ -28,9 +29,5 @@ export function tauPaths(dshHome: unknown, plugin: string): TauPaths {
   }
   const home = resolve(dshHome);
   const tau = join(home, 'tau');
-  return {
-    home,
-    tau,
-    runs: join(tau, 'runs'),
-  };
+  return {home, tau, taus: join(tau, 'taus')};
 }
