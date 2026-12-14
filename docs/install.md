@@ -23,8 +23,9 @@ On linux, with Docker and pnpm on the PATH:
    npm install --global @deepseek-ai/dsh@0.2.1-rc.4
    ```
 
-   With pnpm, `pnpm add --global @deepseek-ai/dsh@0.2.1-rc.4`, then
-   `pnpm approve-builds --global` for dsh's native dependencies.
+   With pnpm, `pnpm add --global @deepseek-ai/dsh@0.2.1-rc.4`, its build
+   scripts unapproved: on linux, dsh's native dependencies run from what
+   their packages bring.
 
 2. fleet's gateway, installed and running as fleet's install says
    (https://github.com/TauFleet/fleet/blob/dev/docs/install.md), with
@@ -56,14 +57,13 @@ On linux, with Docker and pnpm on the PATH:
    --dump-config > /dev/null`, the commands above then given `--profile
    tau`, and started as `dsh tau`.
 
-5. tau's config file, `~/.config/tau/config.yaml`
-   (https://github.com/TauFleet/tau/blob/dev/docs/spec/client.md#the-config-file),
-   so that `tau` calls agents through the gateway by default, through tau's
-   fleet adaptor, which fleet takes to the gateway's services `arun` and
-   `tau`, at the gateway's address:
+5. tau's config, so that `tau` calls agents through the gateway by
+   default, through tau's fleet adaptor, which fleet takes to the gateway's
+   services `arun` and `tau`, at the gateway's address
+   (https://github.com/TauFleet/tau/blob/dev/docs/spec/client.md#the-config-file):
 
-   ```yaml
-   adaptor: fleet
+   ```
+   tau config adaptor fleet
    ```
 
 6. Signing in to a model provider, for the models of fleet's gateway,
