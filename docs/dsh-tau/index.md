@@ -70,7 +70,7 @@ Beside each part's own modules:
 ## Built on
 
 - dsh-arun, `@sleepymug/dsh-arun`, whose bundle the profile lists before
-  dsh-tau's (docs/install.md): its harness interface, its services, its
+  dsh-tau's (docs/deploy.md): its harness interface, its services, its
   platform, and its box world's and presets' modules, which the `tau` preset
   mounts.
 - `@sleepymug/tau`, for its format, its runner helpers, its routes and its

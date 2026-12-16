@@ -1,14 +1,15 @@
-# Installing dsh-tau
+# Deploying dsh-tau
 
 dsh-tau runs on dsh-arun, beside fleet's gateway, which keeps the boxes,
 and with tau's command, `tau`:
 
 - fleet's gateway, `fleet-gateway`
-  (https://github.com/TauFleet/fleet/blob/dev/docs/install.md);
+  (https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md);
 - dsh-arun and dsh-tau, two dsh bundles in a profile with dsh's web app,
   such as dsh's own `web` profile, whose sessions stay as dsh has them:
-  dsh-arun runs each run a dsh session in a box of the gateway's
-  (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/index.md), and
+  dsh-arun runs each run a dsh session in a box of the gateway's, as every
+  harness on it is deployed
+  (https://github.com/TauFleet/dsh-arun/blob/dev/docs/deploy.md), and
   dsh-tau is the TAU runner on it, served as fleet's service `tau`
   (docs/dsh-tau/index.md);
 - tau's command, `tau`, whose fleet adaptor calls agents through the
@@ -27,8 +28,8 @@ On linux, with Docker and pnpm on the PATH:
    scripts unapproved: on linux, dsh's native dependencies run from what
    their packages bring.
 
-2. fleet's gateway, installed and running as fleet's install says
-   (https://github.com/TauFleet/fleet/blob/dev/docs/install.md), with
+2. fleet's gateway, installed and running as fleet's deploy guide says
+   (https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md), with
    its first admin and the client config made by `fleet-gateway init`;
    it must be running whenever dsh-tau is.
 
@@ -70,8 +71,8 @@ On linux, with Docker and pnpm on the PATH:
    which dsh-arun offers every session as its route `fleet`
    (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/models.md),
    by the gateway's ids, `<provider>/<model>`: the gateway keeps the
-   credential, as fleet's install says
-   (https://github.com/TauFleet/fleet/blob/dev/docs/install.md), and
+   credential, as fleet's deploy guide says
+   (https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md), and
    `fleet models` lists the models dsh's user can use then:
 
    ```
@@ -94,18 +95,14 @@ as tau's config file says, or with `--adaptor fleet`. Each session the web
 UI makes runs one with the same command, in its bash, as the host, where its
 sandbox lets it write (docs/dsh-tau/primers/index.md); and in each tau's
 box, the `tau` command, of the tau dsh-tau is installed with, runs one, as
-the box's run's. dsh-tau's `tau` is the private service of the user it reaches
-the gateway as, one at a time: a second dsh of that user's fails to load its
-`tau-backend`.
+the box's run's. dsh-tau's `tau` is the private service of the user dsh-arun
+reaches the gateway as, one dsh's at a time, and the boxes of its runs are
+that user's, as every harness's are
+(https://github.com/TauFleet/dsh-arun/blob/dev/docs/deploy.md#the-gateway):
+a second dsh of that user's fails to load its `tau-backend`.
 
-dsh-arun reaches the gateway as a user, as fleet's client config says,
-`$FLEET_ADDRESS` and `$FLEET_TOKEN`, else `~/.config/fleet/config.yaml`,
-which `fleet-gateway init` writes, since every call of the gateway's says
-a user's token
-(https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/index.md#users);
-the boxes of its runs are that user's. A profile names the image of a TAU's
-run's box, an admitted one's name, with a row of its own for `tau-backend` in
-its `cordis.patch.yml`, `~/.dsh/profiles/web/cordis.patch.yml` for the `web`
+A profile names the image of a TAU's run's box, an admitted one's name, with
+a row of its own for `tau-backend` in its `cordis.patch.yml`, `~/.dsh/profiles/web/cordis.patch.yml` for the `web`
 profile, which replaces the row's whole config, so it states the dsh home
 too (docs/dsh-tau/tau/index.md):
 

@@ -1,7 +1,7 @@
 # dsh-tau's bundle patch: list dsh-tau after @deepseek-ai/dsh-base,
 # @deepseek-ai/dsh-web-app and @sleepymug/dsh-arun in a profile's bundles, as in
 # dsh's own `web` profile, which dsh-tau is installed in as it is
-# (docs/install.md). dsh-arun runs the runs, each a dsh session in a box of
+# (docs/deploy.md). dsh-arun runs the runs, each a dsh session in a box of
 # fleet's gateway, which must be running, `fleet-gateway`; dsh-tau is the TAU
 # runner on it, a harness of dsh-arun's (docs/dsh-tau/tau/index.md), which
 # serves fleet's service `tau`, whose package, tau, puts the `tau` command in

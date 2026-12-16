@@ -277,7 +277,7 @@ dsh's base and web bundles, in `$DSH_HOME/profiles/web/package.json`:
 After `pnpm build`, with `fleet-gateway` running, `pnpm exec dsh web`, with
 the dsh the repository pins, serves `tau` with the web host, and the host's
 `tau --adaptor fleet` reaches it through the gateway, at its address, as tau's
-config file says (docs/install.md). On dsh's stderr:
+config file says (docs/deploy.md). On dsh's stderr:
 
 ```
 dsh-arun: serving tau
