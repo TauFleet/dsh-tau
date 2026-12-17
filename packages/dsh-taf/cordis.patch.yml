@@ -1,0 +1,153 @@
+# dsh-taf's bundle patch: list dsh-taf after @deepseek-ai/dsh-base,
+# @deepseek-ai/dsh-web-app and @sleepymug/dsh-arun in a profile's bundles, as in
+# dsh's own `web` profile, which dsh-taf is installed in as it is
+# (docs/deploy.md). dsh-arun runs the runs, each a dsh session in a box of
+# fleet's gateway, which must be running, `fleet-gateway`; dsh-taf is the TAF
+# runner on it, a harness of dsh-arun's (docs/dsh-taf/taf/index.md), which
+# serves fleet's service `taf`, whose package, tau, puts the `tau` command in
+# every run's box. Every session the web UI makes stays as dsh has it, with its
+# sandbox, its permission presets and its agent presets, with tau's primers,
+# with which any session runs a TAF with the `tau` command.
+
+# ═══ The TAF runner, and tau's primers ═══
+
+- insert:
+    # `ctx.tafModel`: the model every TAF's run's session starts on, in place
+    # of dsh's default, which the `taf` preset's start-model gives it, and a
+    # person can switch in its chat box as any session's: `provider` and
+    # `model` together, as dsh's model picker names them, and
+    # `reasoningEffort`, each unset to follow dsh's default model, which a
+    # person picks in the web UI. A profile sets them with a row of its own,
+    # whose config replaces this one's whole, such as, for a model of fleet's
+    # gateway, on dsh-arun's route `fleet`,
+    #   - id: taf-model
+    #     config: { provider: fleet, model: anthropic/claude-sonnet-4-5, reasoningEffort: high }
+    # or the web UI's TAF model page, and a change reaches the next TAF's run's
+    # session to start.
+    - id: taf-model
+      name: '@sleepymug/dsh-taf/taf/model-plugin'
+
+    # The TAF runner, served by dsh-arun as fleet's service `taf`: arun's
+    # Agents and Runs, which the gateway's `arun` carries to it, and tau's
+    # Tafs and Registry, which a `tau` command calls directly, a box's as the
+    # box's run's, the host's as its user's. Its agents are the TAFs registered
+    # with it, in $DSH_HOME/taf/tafs/. `image` names the image of a run's box
+    # whose TAF asks for none, an admitted one's name; a profile sets it with a
+    # row of its own, whose config replaces this one's whole, such as
+    #   - id: taf-backend
+    #     config: { dshHome: !!js dshHomePath(), image: default }
+    - id: taf-backend
+      name: '@sleepymug/dsh-taf/taf/plugin'
+      config:
+        dshHome: !!js dshHomePath()
+
+    # tau's primers as skills, and the system prompt's section on running
+    # TAFs with the `tau` command in bash (docs/dsh-taf/primers/index.md), for
+    # every session, whatever its agent preset. The `taf` preset shadows the
+    # skills and leaves the section out for a TAF's run's session, which reads
+    # the primers in its box.
+    - id: taf-primers
+      name: '@sleepymug/dsh-taf/primers/plugin'
+
+# ═══ The web client's page ═══
+
+# dsh-taf's browser half, lib/client.js, which dsh's web client loads only for
+# a row that names the package itself: the TAF model page, on the Plugins
+# page's taf-model row (src/client/).
+- insert:
+    - id: dsh-taf
+      name: '@sleepymug/dsh-taf'
+
+# ── The agent preset of a TAF's run's session ──
+#
+# dsh-arun makes a TAF's run's session with the `taf` preset, the harness's
+# (src/taf/harness.ts), which the web UI lists last. Its bash and file tools
+# have dsh-arun's box world, the session's box: a file system and a subprocess
+# runtime that serve nothing else, and bash over that, unconfined, since the
+# box is the session's own; its programs, which bash runs with `node`, run
+# there too. A session that is not a run's, as one a person gives this preset,
+# reaches nothing through them, and its steps fail (dsh-arun's box-reset).
+- insert:
+    - id: preset-taf
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: taf
+        order: 100
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: 'You are an agent powered by the {{model}} model, running a TAF, an agent packaged as a directory: its prompt, the first user message, is your task.'
+
+          # Where the model works, its box, how its run ends, and its working
+          # directory and files, after what the TAF's own section says, in place
+          # of dsh's sections about the host, which are false in a box; and
+          # none of the host's tools.
+          - id: box-prompt
+            name: '@sleepymug/dsh-arun/preset/prompt'
+            config:
+              after: 'taf:where'
+
+          # The TAF's own directory, tau's primers and the `tau` command;
+          # dsh-taf's section on running TAFs from the host left out, and none
+          # of the skills of tau's primers, which the box has as files.
+          - id: taf-prompt
+            name: '@sleepymug/dsh-taf/preset/prompt'
+
+          # The box ready before each step, set up again from the run's plan
+          # if it is gone, as after an archive, which the model is told once.
+          - id: box-reset
+            name: '@sleepymug/dsh-arun/preset/reset'
+
+          # The session's start on the model the taf-model row's config
+          # names, in place of dsh's default, and its system prompt naming it.
+          - id: start-model
+            name: '@sleepymug/dsh-arun/preset/model'
+
+          # The tools as they are, whatever the host presents (dsh's
+          # DSH_TOOLS_MODE): a program the model writes runs in the box, with
+          # bash's `node`, not on the host, as PTC's run_code would.
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: native
+
+          # The box, as dsh-arun's box row has it: its file system and
+          # processes, bash, foreground only, as a program that runs TAFs
+          # waits for each, and the file tools; and, in it too, the TAF's
+          # skills, each /taf/self/skills/<name>/SKILL.md, read from the box,
+          # unwatched, as none of the paths are the host's, and the skill
+          # tool, offered only to a session whose TAF has skills.
+          - id: box
+            name: '@sleepymug/dsh-arun/preset/box'
+            config:
+              plugins:
+                - id: skill-filesystem
+                  name: '@deepseek-ai/dsh-skill-filesystem'
+                  config:
+                    providerName: taf
+                    includeDefaultRoots: false
+                    customSkillDirs:
+                      - /taf/self/skills
+                    watch: false
+                - id: tool-skill
+                  name: '@sleepymug/dsh-taf/preset/tool-skill'
+
+          # Not model tools: automatic compaction, /compact, and old tool-result pruning.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024

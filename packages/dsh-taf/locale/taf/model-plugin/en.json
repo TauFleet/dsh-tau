@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "TAF model",
+    "description": "The model and reasoning effort every TAF's session starts on, in place of dsh's default."
+  }
+}

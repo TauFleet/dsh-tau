@@ -1,5 +1,5 @@
 {
-  "tau": "../../../examples/notebook",
+  "taf": "../../../examples/notebook",
   "files": {
     "list.txt": "buy milk #shop\ncall mum #family\neggs #shop,breakfast\n"
   },
@@ -29,7 +29,7 @@
       "tool": "write",
       "args": {
         "file_path": "/fleet/programs/notebook.mjs",
-        "content": "import { readFileSync, writeFileSync } from 'node:fs'\nimport { notes } from '@fleet/notes'\n\nfor (const line of readFileSync('/tau/in/list.txt', 'utf8').split('\\n').filter(Boolean)) {\n  const [text = '', tags = ''] = line.split('#')\n  await notes.add({ text: text.trim(), tags: tags.split(',').map(tag => tag.trim()).filter(Boolean) })\n}\nconst texts = (await notes.tagged({ tag: 'shop' })).notes.map(note => note.text)\nwriteFileSync('/tau/out/report.txt', texts.join('\\n') + '\\n')\nconsole.log(texts)\n"
+        "content": "import { readFileSync, writeFileSync } from 'node:fs'\nimport { notes } from '@fleet/notes'\n\nfor (const line of readFileSync('/taf/in/list.txt', 'utf8').split('\\n').filter(Boolean)) {\n  const [text = '', tags = ''] = line.split('#')\n  await notes.add({ text: text.trim(), tags: tags.split(',').map(tag => tag.trim()).filter(Boolean) })\n}\nconst texts = (await notes.tagged({ tag: 'shop' })).notes.map(note => note.text)\nwriteFileSync('/taf/out/report.txt', texts.join('\\n') + '\\n')\nconsole.log(texts)\n"
       }
     },
     {

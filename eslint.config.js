@@ -86,8 +86,8 @@ export default defineConfig([
       parserOptions: {
         project: [
           'packages/*/tsconfig.json',
-          'packages/dsh-tau/tsconfig.host.json',
-          'packages/dsh-tau/tsconfig.client.json',
+          'packages/dsh-taf/tsconfig.host.json',
+          'packages/dsh-taf/tsconfig.client.json',
         ],
         tsconfigRootDir: import.meta.dirname,
       },
@@ -238,7 +238,7 @@ export default defineConfig([
       ],
     },
   },
-  // A TAU's program, run by node, in no project.
+  // A TAF's program, run by node, in no project.
   {
     files: ['examples/**/*.mts'],
     extends: [tseslint.configs.disableTypeChecked],

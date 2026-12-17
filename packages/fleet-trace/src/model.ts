@@ -2,7 +2,7 @@
  * The scripted model: an OpenAI-compatible chat endpoint on localhost, which
  * the scratch gateway calls as its custom provider `mock`, for dsh's sessions,
  * on dsh-arun's route `fleet`. It answers the scenario's conversation, a
- * request with tools carrying the prompt, the tau's or the session's, with the
+ * request with tools carrying the prompt, the TAF's or the session's, with the
  * scenario's next step, one per tool result it has had back, and its final
  * text after the last; the conversation of a run the scenario starts, a
  * request with tools carrying one of the scenario's phrases, likewise, with
@@ -47,7 +47,7 @@ export class ScriptedModel {
    */
   readonly requests: Array<{file: string; run: boolean}> = [];
   /**
-   * The tau's prompt, which marks the run's conversation, once the run is
+   * The TAF's prompt, which marks the run's conversation, once the run is
    * started.
    */
   private readonly known = Promise.withResolvers<string>();
@@ -90,7 +90,7 @@ export class ScriptedModel {
     return (this.server.address() as AddressInfo).port;
   }
 
-  /** Tell the model the tau's prompt, which marks the run's conversation. */
+  /** Tell the model the TAF's prompt, which marks the run's conversation. */
   set prompt(text: string) {
     this.known.resolve(text);
   }

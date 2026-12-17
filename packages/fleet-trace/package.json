@@ -2,7 +2,7 @@
   "name": "@sleepymug/fleet-trace",
   "version": "0.0.1",
   "private": true,
-  "description": "Run a tau against a scripted model on a scratch gateway and dsh, and dump what the model was sent",
+  "description": "Run a TAF against a scripted model on a scratch gateway and dsh, and dump what the model was sent",
   "type": "module",
   "bin": {
     "fleet-trace": "./lib/cli.js"
@@ -27,7 +27,7 @@
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@sleepymug/dsh-arun": "0.0.3",
-    "@sleepymug/dsh-tau": "workspace:*",
+    "@sleepymug/dsh-taf": "workspace:*",
     "@sleepymug/fleet": "0.0.1",
     "@sleepymug/fleet-gateway": "0.0.1",
     "@sleepymug/fleet-notes": "0.0.1",

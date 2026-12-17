@@ -3,11 +3,11 @@
  * own in a temporary folder, `fleet-gateway` on it, with the notes service
  * registered, each of the fleet fleet-trace is installed with, and the
  * scripted model (./model.ts) its custom provider; a dsh home of its own,
- * whose profile links the dsh-arun and dsh-tau fleet-trace is installed with,
+ * whose profile links the dsh-arun and dsh-taf fleet-trace is installed with,
  * and fleet-trace's driver (./driver.ts), and has every session on the
  * scripted model through dsh-arun's route `fleet`; dsh itself, fleet-trace's,
  * started
- * on a free port; there, a run of the tau, through dsh-tau's service `tau`,
+ * on a free port; there, a run of the TAF, through dsh-taf's service `taf`,
  * and the gateway's `arun` for the run's life, as `tau run --adaptor fleet`
  * does it on the host, or a session
  * given a prompt, as the web UI makes one, through the driver's; and, once
@@ -37,9 +37,9 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {type Call, createClient, type TauAdaptor} from '@sleepymug/tau';
+import {type Call, createClient, type TafAdaptor} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
-import {createFleetAdaptor, FLEET_TAU_SERVICE} from '@sleepymug/tau/rpc';
+import {createFleetAdaptor, FLEET_TAF_SERVICE} from '@sleepymug/tau/rpc';
 import {arunPaths} from '@sleepymug/dsh-arun/paths';
 import {Fleet} from '@sleepymug/fleet';
 import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
@@ -48,18 +48,18 @@ import {ScriptedModel, type Script, type Step} from './model.ts';
 import {render} from './render.ts';
 
 /**
- * A scenario file: the tau and its call, or a session's prompt; the caller's
+ * A scenario file: the TAF and its call, or a session's prompt; the caller's
  * files; and what the model does.
  */
 export interface Scenario {
   /**
-   * The tau's directory, relative to the scenario file; or, in its place,
+   * The TAF's directory, relative to the scenario file; or, in its place,
    * `prompt`.
    */
-  tau?: string;
+  taf?: string;
   /**
    * A prompt, given to a session as the web UI makes one, in the caller's
-   * folder, in place of a run of a tau.
+   * folder, in place of a run of a TAF.
    */
   prompt?: string;
   /** The caller's folder: each file by its relative path, with its text. */
@@ -139,9 +139,9 @@ export async function runScenario(
   signal?: AbortSignal,
 ): Promise<void> {
   const scenario = JSON.parse(readFileSync(scenarioFile, 'utf8')) as Scenario;
-  if ((scenario.tau === undefined) === (scenario.prompt === undefined)) {
+  if ((scenario.taf === undefined) === (scenario.prompt === undefined)) {
     throw new Error(
-      'fleet-trace: a scenario has a tau, with its call, or a prompt',
+      'fleet-trace: a scenario has a TAF, with its call, or a prompt',
     );
   }
   rmSync(out, {recursive: true, force: true});
@@ -216,11 +216,11 @@ export async function runScenario(
     dsh.stdout?.pipe(log, {end: false});
     dsh.stderr?.pipe(log, {end: false});
     const running = dsh;
-    // dsh is ready once dsh-tau's service is registered with the gateway, and
+    // dsh is ready once dsh-taf's service is registered with the gateway, and
     // its driver listens.
     const ready = async (): Promise<boolean> =>
       existsSync(driverSocket(home)) &&
-      (await services(gateway)).includes(FLEET_TAU_SERVICE);
+      (await services(gateway)).includes(FLEET_TAF_SERVICE);
     await Promise.race([
       untilAsync(
         async () =>
@@ -237,7 +237,7 @@ export async function runScenario(
       writeFileSync(join(work, path), text);
     }
     let result: unknown;
-    if (scenario.tau !== undefined) {
+    if (scenario.taf !== undefined) {
       const call = scenario.call ?? {};
       // The folder of each file's path, where an `out` goes.
       const paths = Object.values(call.files ?? {}).flatMap(file =>
@@ -250,12 +250,12 @@ export async function runScenario(
       const run = await failing(
         'start',
         client.start(
-          {tau: resolve(dirname(scenarioFile), scenario.tau)},
+          {taf: resolve(dirname(scenarioFile), scenario.taf)},
           call,
           {cwd: work},
         ),
       );
-      const id = run.id.slice(`fleet:${FLEET_TAU_SERVICE}/`.length);
+      const id = run.id.slice(`fleet:${FLEET_TAF_SERVICE}/`.length);
       model.prompt = promptOf(home, id).trim();
       // The run is released with the others, once its caller's folder is kept.
       const ended = await Promise.race([
@@ -303,11 +303,11 @@ export async function runScenario(
     rmSync(scratch, {recursive: true, force: true});
   }
   const last = model.requests.filter(found => found.run).at(-1);
-  if (last === undefined && scenario.tau !== undefined) {
-    // Its tau's init did the run, so it has how it ended and what it gave back
+  if (last === undefined && scenario.taf !== undefined) {
+    // Its TAF's init did the run, so it has how it ended and what it gave back
     // alone.
     process.stderr.write(
-      "fleet-trace: the run made no request of the model, as when its tau's init does the run\n",
+      "fleet-trace: the run made no request of the model, as when its TAF's init does the run\n",
     );
     return;
   }
@@ -351,7 +351,7 @@ function gatewayConfigFile(scratch: string): string {
 /**
  * The profile of a scratch dsh home, `fleet`: dsh's base and web bundles,
  * as dsh's own `web` profile has them, then fleet-trace's dsh-arun and
- * dsh-tau, linked; the driver, on its socket in the home; and dsh's default
+ * dsh-taf, linked; the driver, on its socket in the home; and dsh's default
  * model the scripted one, through dsh-arun's route `fleet`, so that every
  * session is on it, a run's and the session a prompt is given; installed with
  * dsh's own `plugin`, in `env`.
@@ -360,7 +360,7 @@ async function profile(home: string, env: NodeJS.ProcessEnv): Promise<void> {
   const dir = join(home, 'profiles', 'fleet');
   mkdirSync(dir, {recursive: true});
   const packages = Object.fromEntries(
-    [packageDir('@sleepymug/dsh-arun'), packageDir('@sleepymug/dsh-tau')].map(
+    [packageDir('@sleepymug/dsh-arun'), packageDir('@sleepymug/dsh-taf')].map(
       path => [packageName(path), path],
     ),
   );
@@ -435,7 +435,7 @@ async function admin(fleetHome: string): Promise<string> {
 function adaptorOf(
   {address, token}: ScratchGateway,
   project?: string,
-): TauAdaptor {
+): TafAdaptor {
   return createFleetAdaptor({
     ...(project === undefined ? {} : {project}),
     transport: service =>
@@ -575,7 +575,7 @@ function drive(socket: string, request: Request): Promise<Settled> {
  */
 async function releaseRuns(
   gateway: ScratchGateway,
-  runs: TauAdaptor,
+  runs: TafAdaptor,
 ): Promise<void> {
   const client = await Fleet.connect(gateway);
   try {

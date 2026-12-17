@@ -1,8 +1,8 @@
 # fleet-trace
 
-Shows what fleet's models are sent. `fleet-trace` runs a tau, or a session
+Shows what fleet's models are sent. `fleet-trace` runs a TAF, or a session
 given a prompt, as the web UI makes one, against a scripted model on a
-scratch gateway and dsh with dsh-arun and dsh-tau, and dumps every request the
+scratch gateway and dsh with dsh-arun and dsh-taf, and dumps every request the
 model gets of dsh's, which the gateway calls it with: the system prompt, the
 tools, and the conversation, each call and each result as sent. It is for working on the prompt and the tools, not a
 test of the model.
@@ -24,7 +24,7 @@ repository's root lists, so `pnpm exec fleet-trace` runs it. It writes to
 | `dsh.log` | What dsh wrote. |
 | `fleet.log` | What the gateway and the notes service wrote. |
 
-A run whose tau's init does it, without the model, has no requests, and so
+A run whose TAF's init does it, without the model, has no requests, and so
 only `result.json`, `work/`, `dsh.log` and `fleet.log`.
 
 A scenario is JSON, its paths relative to its file, such as
@@ -32,7 +32,7 @@ A scenario is JSON, its paths relative to its file, such as
 
 ```json
 {
-  "tau": "../../../examples/notebook",
+  "taf": "../../../examples/notebook",
   "files": { "list.txt": "buy milk #shop\n" },
   "call": { "files": { "list": "list.txt", "report": "out/report.txt" }, "args": { "tag": "shop" } },
   "steps": [{ "tool": "bash", "args": { "command": "cat /fleet/node_modules/@fleet/notes/index.d.ts" } }],
@@ -40,8 +40,8 @@ A scenario is JSON, its paths relative to its file, such as
 }
 ```
 
-- `tau`: the tau's directory.
-- `prompt`: in place of `tau` and `call`, what a person tells a session
+- `taf`: the TAF's directory.
+- `prompt`: in place of `taf` and `call`, what a person tells a session
   that the web UI makes, in the caller's folder; its model works on the
   host.
 - `files`: the caller's folder, each file by its path, with its text.
@@ -51,11 +51,11 @@ A scenario is JSON, its paths relative to its file, such as
 - `final`: the model's answer after the last step.
 - `runs`: what the model does in the runs the run, or the session, starts
   with the `tau` command, each `{ match, steps, final }`, for the run whose prompt holds the phrase `match`.
-  `scenarios/best-of.json` runs `examples/best-of`, given a shout tau of the
+  `scenarios/best-of.json` runs `examples/best-of`, given a shout TAF of the
   caller's folder and the report as extra files, and a call to make; its
-  agent reads the box README and the shout's `tau.json`, then writes a
+  agent reads the box README and the shout's `taf.json`, then writes a
   program in `/fleet/programs`, which reads the call from the run's context
-  and runs the shout twice at once with the client of the gateway's `tau`,
+  and runs the shout twice at once with the client of the gateway's `taf`,
   `defaultClient()` of `@sleepymug/tau`, each run with an `out` of its own,
   and keeps one;
   the call's `$${out}` reaches each shout as its own place.
@@ -86,7 +86,7 @@ told so after the prompt, defines the term.
   (https://github.com/TauFleet/notes),
   registered there. What they write is `fleet.log`.
 - **A scratch dsh.** Each run makes a dsh home in the same folder, whose
-  profile, `fleet`, links fleet-trace's dsh-arun and dsh-tau, after dsh's base
+  profile, `fleet`, links fleet-trace's dsh-arun and dsh-taf, after dsh's base
   and web bundles, as dsh's `web` profile has them, mounts fleet-trace's driver,
   and has dsh's default model the scripted one, `mock/mock-model` of
   dsh-arun's route `fleet`
@@ -96,15 +96,15 @@ told so after the prompt, defines the term.
   installs it. It runs fleet-trace's dsh, on a free port, with
   `$FLEET_ADDRESS` naming the scratch gateway's address and `$FLEET_TOKEN`
   the admin's token, so dsh-arun's boxes are
-  the scratch gateway's, and dsh-tau's service, `tau`, registers there; dsh
-  is ready once the gateway lists `tau`, and the driver listens.
-- **The run** is started through dsh-tau's service `tau`, and finished
+  the scratch gateway's, and dsh-taf's service, `taf`, registers there; dsh
+  is ready once the gateway lists `taf`, and the driver listens.
+- **The run** is started through dsh-taf's service `taf`, and finished
   through the gateway's `arun`, as `tau start --adaptor fleet` and
   `tau finish` do it on the host, with tau's client and its fleet adaptor,
   given the transports to the scratch gateway's services, at its address, as
-  its admin, which pack the TAU and the call and put the result at the
+  its admin, which pack the TAF and the call and put the result at the
   caller's paths, the scripted model told the run's prompt, of the
-  session its id, `tau/<session>`, names, by dsh-arun's registry in
+  session its id, `taf/<session>`, names, by dsh-arun's registry in
   the scratch home, with the caller's folder made from `files`, and the
   folder of each file's path in `call`, where an `out` goes.
 - **A session** is made through the driver (`driver.ts`), a dsh plugin of
@@ -115,7 +115,7 @@ told so after the prompt, defines the term.
   session's agent is done, with how its last turn went.
 - **The scripted model** (`model.ts`) is an OpenAI-compatible endpoint on
   localhost, which the gateway calls for dsh, so that a request is as the
-  gateway's pi-ai sends it. A request with tools carrying the prompt, the tau's or the
+  gateway's pi-ai sends it. A request with tools carrying the prompt, the TAF's or the
   session's, is the scenario's conversation: it answers with the step after
   as many as the request has tool results for, and with `final` after the
   last. A request with tools carrying one of `runs`' phrases is a started

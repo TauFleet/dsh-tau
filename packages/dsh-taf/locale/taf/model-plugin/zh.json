@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "TAF 模型",
+    "description": "每个 TAF 会话起始使用的模型与推理等级，取代 dsh 的默认模型。"
+  }
+}

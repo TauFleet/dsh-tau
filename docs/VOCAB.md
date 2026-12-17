@@ -8,6 +8,6 @@ its box, the archive grace and the reaper; fleet's are fleet's
 
 | Name | What it is |
 |---|---|
-| **TAU runner** | dsh-tau's harness on dsh-arun, served as fleet's service `tau`: each run of a TAU, a registered one by its name or one a call brings, a dsh session in a box of its own, as dsh-arun runs it; its agents are the TAUs registered with it. |
-| **registered TAU** | A TAU kept by the runner as its agent, by the name it was registered as, in `$DSH_HOME/tau/taus/<name>/`, until it is registered again by that name or dropped. |
-| **layout** | A run's box as dsh-tau lays it out from the run's TAU and call, as the box has it at its root, kept in the run's folder, `layout/`, which every furnishing of the box puts in it. |
+| **TAF runner** | dsh-taf's harness on dsh-arun, served as fleet's service `taf`: each run of a TAF, a registered one by its name or one a call brings, a dsh session in a box of its own, as dsh-arun runs it; its agents are the TAFs registered with it. |
+| **registered TAF** | A TAF kept by the runner as its agent, by the name it was registered as, in `$DSH_HOME/taf/tafs/<name>/`, until it is registered again by that name or dropped. |
+| **layout** | A run's box as dsh-taf lays it out from the run's TAF and call, as the box has it at its root, kept in the run's folder, `layout/`, which every furnishing of the box puts in it. |

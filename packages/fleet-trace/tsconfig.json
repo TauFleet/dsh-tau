@@ -5,5 +5,5 @@
     "outDir": "lib"
   },
   "include": ["src"],
-  "references": [{ "path": "../dsh-tau/tsconfig.host.json" }]
+  "references": [{ "path": "../dsh-taf/tsconfig.host.json" }]
 }

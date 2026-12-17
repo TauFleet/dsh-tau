@@ -51,7 +51,7 @@ async function ask(
 test('the scripted model holds requests until it knows the prompt, answers the run with its steps, then its final text, anything else with a word, and keeps each request', async t => {
   const dir = await folder(t);
   const model = await ScriptedModel.start(
-    [{tool: 'read', args: {file_path: '/tau/in/a.txt'}}],
+    [{tool: 'read', args: {file_path: '/taf/in/a.txt'}}],
     'Done.',
     dir,
   );
@@ -68,7 +68,7 @@ test('the scripted model holds requests until it knows the prompt, answers the r
   ]);
   assert.deepEqual(first, {
     text: '',
-    call: {name: 'read', arguments: '{"file_path":"/tau/in/a.txt"}'},
+    call: {name: 'read', arguments: '{"file_path":"/taf/in/a.txt"}'},
   });
   assert.deepEqual(
     await ask(model.port, [
@@ -105,7 +105,7 @@ test('the scripted model answers a run the run starts with the script whose phra
   const shout = {
     match: 'in capital letters',
     steps: [
-      {tool: 'write', args: {file_path: '/tau/out/r.txt', content: 'HI\n'}},
+      {tool: 'write', args: {file_path: '/taf/out/r.txt', content: 'HI\n'}},
     ],
     final: 'Shouted.',
   };
@@ -113,13 +113,13 @@ test('the scripted model answers a run the run starts with the script whose phra
   t.after(() => model.close());
   model.prompt = 'Run shout.';
   const child = [
-    {role: 'user', content: 'Write hi in capital letters to /tau/out/r.txt.'},
+    {role: 'user', content: 'Write hi in capital letters to /taf/out/r.txt.'},
   ];
   assert.deepEqual(await ask(model.port, child), {
     text: '',
     call: {
       name: 'write',
-      arguments: '{"file_path":"/tau/out/r.txt","content":"HI\\n"}',
+      arguments: '{"file_path":"/taf/out/r.txt","content":"HI\\n"}',
     },
   });
   assert.deepEqual(
@@ -157,7 +157,7 @@ test('a request renders as its system prompt, its tools, and its conversation', 
               function: {
                 name: 'write',
                 arguments: JSON.stringify({
-                  file_path: '/tau/workspace/count.ts',
+                  file_path: '/taf/workspace/count.ts',
                   content: 'console.log(1)\n',
                 }),
               },
@@ -174,7 +174,7 @@ test('a request renders as its system prompt, its tools, and its conversation', 
               function: {
                 name: 'bash',
                 arguments: JSON.stringify({
-                  command: "cd /tau/self; node - <<'EOF'\nconsole.log(2)\nEOF",
+                  command: "cd /taf/self; node - <<'EOF'\nconsole.log(2)\nEOF",
                   description: 'Count',
                 }),
               },
@@ -203,11 +203,11 @@ test('a request renders as its system prompt, its tools, and its conversation', 
   assert.match(conversation, /## user\n\nCount the words\./u);
   assert.match(
     conversation,
-    /## assistant calls write \(call_1\)\n\n```json\n\{\n {2}"file_path": "\/tau\/workspace\/count\.ts"\n\}\n```\n\n```ts\nconsole\.log\(1\)\n```/u,
+    /## assistant calls write \(call_1\)\n\n```json\n\{\n {2}"file_path": "\/taf\/workspace\/count\.ts"\n\}\n```\n\n```ts\nconsole\.log\(1\)\n```/u,
   );
   assert.match(
     conversation,
-    /## assistant calls bash \(call_2\)\n\n```json\n\{\n {2}"description": "Count"\n\}\n```\n\n```sh\ncd \/tau\/self; node - <<'EOF'\nconsole\.log\(2\)\nEOF\n```/u,
+    /## assistant calls bash \(call_2\)\n\n```json\n\{\n {2}"description": "Count"\n\}\n```\n\n```sh\ncd \/taf\/self; node - <<'EOF'\nconsole\.log\(2\)\nEOF\n```/u,
   );
   assert.match(conversation, /## tool result \(call_2\), an error/u);
 });
