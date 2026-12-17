@@ -3,8 +3,11 @@
  * stand in for dsh and fleet's gateway with: a fake gateway, whose boxes are
  * folders ({@link FakeFleet}); dsh's sessions as a record ({@link
  * FakeSessions}); a platform whose time the test moves ({@link
- * manualPlatform}); and the runs and their service on them, which serve a
- * harness as the gateway would, without it ({@link testBackend}).
+ * manualPlatform}); the runs and their service on them, which serve a
+ * harness as the gateway would, without it ({@link testBackend}); and a
+ * harness served there, its service's calls by caller, with what a test does
+ * with a run as a caller does (./served.ts). A real gateway is
+ * `@sleepymug/dsh-tau/testing/gateway`'s (./gateway.ts).
  * @module @sleepymug/dsh-tau/testing
  */
 
@@ -25,6 +28,18 @@ export {FakeFleet, type Left} from './fleet.ts';
 export {FakeSessions} from './sessions.ts';
 export {fleetOf} from '../runs/fleet.ts';
 export {type ManualPlatform, manualPlatform} from './platform.ts';
+export {
+  deliver,
+  deliveries,
+  entryOf,
+  type Finishing,
+  finish,
+  HOST,
+  listed,
+  resultOf,
+  type ServedHarness,
+  servedHarness,
+} from './served.ts';
 
 /** What the runs of a test are built on; each has a default. */
 export interface TestBackendOptions {

@@ -18,9 +18,35 @@ each is a row of the harness's own preset.
 | `@sleepymug/dsh-tau/preset/prompt` | `box-prompt` | The system prompt in a box (below). Its config, `after`, names the section the run's own follows, `box:where` by default. |
 | `@sleepymug/dsh-tau/preset/reset` | `box-reset` | The box ready before each step, and the model told once it was set up again (below). |
 | `@sleepymug/dsh-tau/preset/model` | `start-model` | The session's start on its harness's model (below). |
+| `@sleepymug/dsh-tau/preset/base` | `base` | What every harness's preset has beside its persona, its own prompt and its box, one row (below). |
 | `@sleepymug/dsh-tau/preset/box` | `box` | The box a preset's agents work in, one row (below). |
 | `@sleepymug/dsh-tau/preset/tool-bash` | `tool-bash` | dsh's tool-bash, its `bash` described as it is in a box (below), as a `box` group mounts it; its config is tool-bash's. |
 | `@sleepymug/dsh-tau/world/box-fs`, `@sleepymug/dsh-tau/world/box-subprocess` | `box-fs`, `box-subprocess` | The box world's file system and subprocess runtime, in a group that isolates `fs`, `subprocess` and `shell` (docs/dsh-tau/world.md). |
+
+A preset's base is one row, `@sleepymug/dsh-tau/preset/base`, a group of
+dsh's loader, which mounts its rows itself, in the preset's tree, as the rows a
+preset declares are, so each of its rows' ids is taken there: `box-prompt`,
+with the base's config, `after`, as its own; `box-reset`; `start-model`; dsh's
+tool presentation, `tool-presentation`, the tools as they are, whatever the
+host presents (dsh's DSH_TOOLS_MODE), so a program the model writes runs in
+the box, with bash's `node`, not on the host, as PTC's run_code would; and
+`compaction`, a group that isolates `compaction` and `toolResultPruner`, of
+dsh's automatic compaction, `/compact` and old tool-result pruning. A
+harness's preset lists its persona, the base, its own prompt and its box:
+
+```yaml
+plugins:
+  - id: persona
+    name: '@deepseek-ai/dsh-persona'
+    config: {prefix: 'You are an agent powered by the {{model}} model, ...'}
+  - id: base
+    name: '@sleepymug/dsh-tau/preset/base'
+    config: {after: 'my-harness:where'}
+  - id: my-prompt
+    name: '@me/my-harness/preset/prompt'
+  - id: box
+    name: '@sleepymug/dsh-tau/preset/box'
+```
 
 A preset's box is one row, `@sleepymug/dsh-tau/preset/box`, a group of
 dsh's loader, which mounts the box's rows itself, in the preset's tree, as the
@@ -103,8 +129,8 @@ subagent it started are done (docs/dsh-tau/backend.md).
   from the preset's agents (`ctx.tools.restrict`, in the preset's scope), as
   each is registered, since dsh mounts the preset as it starts, maybe before
   another plugin registers its tool, and has no way for a preset to have only
-  its own; a harness's preset presents the tools as they are, so a program the
-  model writes runs in the box, not on the host.
+  its own; the base presents the tools as they are, so a program the model
+  writes runs in the box, not on the host.
 - **Its skills are its preset's.** Each skill of the global layer of dsh's
   skill registry, as dsh's bundled office skills, a bundle's, or the host
   project's, is the host's, its files on the host. dsh's registry has no way

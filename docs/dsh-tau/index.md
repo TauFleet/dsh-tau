@@ -57,7 +57,9 @@ brings a call, which goes through the same run's life as `submit`'s. dsh-taf's
 `admitFiles`, a call checked against its agent, as tau's backend helpers
 check it, its files laid out in the run's folder where the harness places each
 in the box, a place in another's too, and its args expanded with the places;
-and `fetchOutputs`, each output what is at its place in the box, less what the
+`placedFiles`, each file of a call with what its agent says it is and its
+place, as a run's plan has it, for a harness that lays the files out itself,
+as dsh-taf does; and `fetchOutputs`, each output what is at its place in the box, less what the
 harness leaves out, and its symlinks repaired, if it asks: one to an absolute
 path in the output made relative, and one that leads to nothing in it left
 out, as tools leave some that tau refuses.
@@ -141,7 +143,16 @@ A harness's preset's plugins reach a run's harness through
   harness as `ctx.tauBackend` would, without the gateway, or gives its
   service's definition for a test's own gateway to serve; `FakeFleet`,
   `FakeSessions`, `manualPlatform`, a platform whose time the test moves, and
-  `fleetOf`, the runs' port over a fleet SDK client.
+  `fleetOf`, the runs' port over a fleet SDK client; `servedHarness`, a
+  harness served there, its service's calls made by caller, and what a test
+  does with a run as a caller does, `deliveries`, where each run's caller has
+  its outputs, `deliver`, `finish`, which also checks that the run's status
+  and the service's list agree with how it ended, `listed`, `resultOf` and
+  `entryOf`, a run's registry entry, with `HOST`, a host's client as the
+  caller. `@sleepymug/dsh-tau/testing/gateway` has a real gateway in the
+  test's process, `realFleet`, its boxes Docker's, of `IMAGE`, its user
+  `ADMIN`, and `absent`, why a test skips without the image; only a test that
+  imports it needs `@sleepymug/fleet-gateway`, an optional peer of dsh-tau's.
 
 ## Provides
 
@@ -156,7 +167,8 @@ Beside each part's own modules:
   absolute path;
 - `@sleepymug/dsh-tau/platform`, the platform;
 - `@sleepymug/dsh-tau/testing`, what a harness's tests stand in for dsh and
-  the gateway with.
+  the gateway with, and `@sleepymug/dsh-tau/testing/gateway`, a real gateway
+  for them.
 
 ## Built on
 

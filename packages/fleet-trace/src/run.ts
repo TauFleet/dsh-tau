@@ -1,16 +1,17 @@
 /**
  * One run of a scenario on a scratch gateway and dsh: a fleet home of its
- * own in a temporary folder, `fleet-gateway` on it, with the notes service
- * registered, each of the fleet fleet-trace is installed with, and the
- * scripted model (./model.ts) its custom provider; a dsh home of its own,
- * whose profile links the dsh-tau and dsh-taf fleet-trace is installed with,
- * and fleet-trace's driver (./driver.ts), and has every session on the
- * scripted model through dsh-tau's route `fleet`; dsh itself, fleet-trace's,
- * started
- * on a free port; there, a run of the TAF, through dsh-taf's service `taf`,
- * and the gateway's `tau` for the run's life, as `tau run --adaptor fleet`
- * does it on the host, or a session
- * given a prompt, as the web UI makes one, through the driver's; and, once
+ * own in a temporary folder, `fleet-gateway` on it, of the fleet fleet-trace
+ * is installed with, with the services the scenario starts registered, and
+ * the scripted model (./model.ts) its custom provider; a dsh home of its own,
+ * whose profile links the dsh-tau fleet-trace is installed with, and after it
+ * the scenario's harnesses' bundles, dsh-taf's by default, and fleet-trace's
+ * driver (./driver.ts), and has every session on the scripted model through
+ * dsh-tau's route `fleet`; dsh itself, fleet-trace's, started on a free port,
+ * ready once the scenario's service is registered; there, a run of an agent
+ * by its name, or of a TAF, through dsh-taf's service `taf`, and the
+ * gateway's `tau` for the run's life, as `tau run --adaptor fleet` does it on
+ * the host, or a session given a prompt, as the web UI makes one, through the
+ * driver's; and, once
  * it has ended, every run released, every box removed, dsh and the gateway
  * stopped and the temporary folder removed. What the model was sent is
  * left in the output folder: every request, and the last of the scenario's
@@ -32,7 +33,7 @@ import {
 } from 'node:fs';
 import {createConnection} from 'node:net';
 import {tmpdir} from 'node:os';
-import {dirname, join, resolve} from 'node:path';
+import {basename, dirname, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
@@ -41,6 +42,7 @@ import {type Call, createClient, type TafAdaptor} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {createFleetAdaptor, FLEET_TAF_SERVICE} from '@sleepymug/tau/fleet';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
+import {LABELS} from '@sleepymug/dsh-tau/runs/labels';
 import {Fleet} from '@sleepymug/fleet';
 import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
@@ -48,20 +50,44 @@ import {ScriptedModel, type Script, type Step} from './model.ts';
 import {render} from './render.ts';
 
 /**
- * A scenario file: the TAF and its call, or a session's prompt; the caller's
- * files; and what the model does.
+ * A scenario file: the agent, or the TAF, and its call, or a session's
+ * prompt; the harnesses and the services the scratch gateway and dsh have; the
+ * caller's files; and what the model does.
  */
 export interface Scenario {
   /**
-   * The TAF's directory, relative to the scenario file; or, in its place,
-   * `prompt`.
+   * The agent run, by its name, of any harness's service the gateway's `tau`
+   * reaches; or, in its place, `taf` or `prompt`.
+   */
+  agent?: string;
+  /**
+   * The TAF's directory, relative to the scenario file, run by dsh-taf's
+   * service `taf`; or, in its place, `agent` or `prompt`.
    */
   taf?: string;
   /**
    * A prompt, given to a session as the web UI makes one, in the caller's
-   * folder, in place of a run of a TAF.
+   * folder, in place of a run.
    */
   prompt?: string;
+  /**
+   * The service whose registration with the gateway means dsh is ready, a
+   * harness's; `taf`, dsh-taf's, by default.
+   */
+  service?: string;
+  /**
+   * The harnesses' bundles the scratch profile links after dsh-tau's, each a
+   * package's name, as fleet-trace is installed with it, or its folder,
+   * relative to the scenario file; dsh-taf's, `@sleepymug/dsh-taf`, by
+   * default.
+   */
+  bundles?: string[];
+  /**
+   * The services started beside the gateway, each a package's name, as
+   * fleet-trace is installed with it, whose one command serves it, such as
+   * `@sleepymug/fleet-notes`; none by default.
+   */
+  services?: string[];
   /** The caller's folder: each file by its relative path, with its text. */
   files?: Record<string, string>;
   /**
@@ -90,13 +116,30 @@ function packageDir(name: string): string {
   );
 }
 
-/** The program of the command `command` of the package `name`. */
-function binOf(name: string, command: string): string {
+/**
+ * The program of the command `command` of the package `name`, or of its one
+ * command.
+ */
+function binOf(name: string, command?: string): string {
   const dir = packageDir(name);
-  const {bin} = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
-    bin: Record<string, string>;
-  };
-  return join(dir, bin[command] as string);
+  const {bin = {}} = JSON.parse(
+    readFileSync(join(dir, 'package.json'), 'utf8'),
+  ) as {bin?: string | Record<string, string>};
+  // A package's one command, given as a string, is named for the package.
+  const commands = typeof bin === 'string' ? {[basename(name)]: bin} : bin;
+  const programs = Object.values(commands);
+  const program =
+    command !== undefined
+      ? commands[command]
+      : programs.length === 1
+        ? programs[0]
+        : undefined;
+  if (program === undefined) {
+    throw new Error(
+      `fleet-trace: ${name} has ${command === undefined ? 'not one command' : `no command ${command}`}`,
+    );
+  }
+  return join(dir, program);
 }
 
 /** dsh's command, as fleet-trace is installed with it. */
@@ -110,16 +153,6 @@ const ADMIN = 'fleet-trace';
 
 /** The scripted model, as the scratch gateway's provider and its model. */
 const MODEL = {provider: 'mock', id: 'mock-model'};
-
-/**
- * The labels dsh-tau gives a run's box: its session, the service whose run it
- * is, and the run that started it.
- */
-const LABELS = {
-  session: 'dsh.session',
-  service: 'dsh.service',
-  parent: 'dsh.parent',
-};
 
 /** Where the scratch gateway is, and the admin's token its clients say. */
 interface ScratchGateway {
@@ -139,11 +172,19 @@ export async function runScenario(
   signal?: AbortSignal,
 ): Promise<void> {
   const scenario = JSON.parse(readFileSync(scenarioFile, 'utf8')) as Scenario;
-  if ((scenario.taf === undefined) === (scenario.prompt === undefined)) {
+  const given = [scenario.agent, scenario.taf, scenario.prompt];
+  if (given.filter(field => field !== undefined).length !== 1) {
     throw new Error(
-      'fleet-trace: a scenario has a TAF, with its call, or a prompt',
+      'fleet-trace: a scenario has an agent or a TAF, with its call, or a prompt',
     );
   }
+  const from = dirname(scenarioFile);
+  const bundles = (scenario.bundles ?? ['@sleepymug/dsh-taf']).map(bundle =>
+    bundle.startsWith('.') || bundle.startsWith('/')
+      ? resolve(from, bundle)
+      : packageDir(bundle),
+  );
+  const ready = scenario.service ?? FLEET_TAF_SERVICE;
   rmSync(out, {recursive: true, force: true});
   mkdirSync(join(out, 'requests'), {recursive: true});
   const scratch = mkdtempSync(join(tmpdir(), 'fleet-trace-'));
@@ -161,11 +202,11 @@ export async function runScenario(
   );
   let dsh: ChildProcess | undefined;
   let fleet: ChildProcess | undefined;
-  let notes: ChildProcess | undefined;
+  const started: ChildProcess[] = [];
   let released = false;
   try {
     gatewayConfig(scratch, model.port);
-    await profile(home, env);
+    await profile(home, env, bundles);
     const fleetLog = createWriteStream(join(out, 'fleet.log'));
     fleet = startNode(
       [
@@ -182,12 +223,11 @@ export async function runScenario(
         `fleet-trace: fleet-gateway exited; see ${join(out, 'fleet.log')}`,
       );
     }
-    notes = startNode(
-      [binOf('@sleepymug/fleet-notes', 'fleet-notes')],
-      fleetHome,
-      env,
-    );
-    notes.stderr?.pipe(fleetLog, {end: false});
+    for (const service of scenario.services ?? []) {
+      const server = startNode([binOf(service)], fleetHome, env);
+      started.push(server);
+      server.stderr?.pipe(fleetLog, {end: false});
+    }
     dsh = startDsh(home, env);
     const exited = new Promise<never>((_, reject) => {
       dsh?.once('exit', (code, signal) => {
@@ -216,15 +256,15 @@ export async function runScenario(
     dsh.stdout?.pipe(log, {end: false});
     dsh.stderr?.pipe(log, {end: false});
     const running = dsh;
-    // dsh is ready once dsh-taf's service is registered with the gateway, and
-    // its driver listens.
-    const ready = async (): Promise<boolean> =>
+    // dsh is ready once the scenario's service is registered with the gateway,
+    // and its driver listens.
+    const isReady = async (): Promise<boolean> =>
       existsSync(driverSocket(home)) &&
-      (await services(gateway)).includes(FLEET_TAF_SERVICE);
+      (await services(gateway)).includes(ready);
     await Promise.race([
       untilAsync(
         async () =>
-          (await ready()) ||
+          (await isReady()) ||
           running.exitCode !== null ||
           signal?.aborted === true,
       ),
@@ -237,7 +277,7 @@ export async function runScenario(
       writeFileSync(join(work, path), text);
     }
     let result: unknown;
-    if (scenario.taf !== undefined) {
+    if (scenario.prompt === undefined) {
       const call = scenario.call ?? {};
       // The folder of each file's path, where an `out` goes.
       const paths = Object.values(call.files ?? {}).flatMap(file =>
@@ -250,12 +290,15 @@ export async function runScenario(
       const run = await failing(
         'start',
         client.start(
-          {taf: resolve(dirname(scenarioFile), scenario.taf)},
+          scenario.taf === undefined
+            ? String(scenario.agent)
+            : {taf: resolve(from, scenario.taf)},
           call,
           {cwd: work},
         ),
       );
-      const id = run.id.slice(`fleet:${FLEET_TAF_SERVICE}/`.length);
+      // Its id, `fleet:<service>/<session>`, names its session last.
+      const id = run.id.slice(run.id.lastIndexOf('/') + 1);
       model.prompt = promptOf(home, id).trim();
       // The run is released with the others, once its caller's folder is kept.
       const ended = await Promise.race([
@@ -297,13 +340,15 @@ export async function runScenario(
     }
     if (dsh !== undefined) await stop(dsh);
     if (fleet?.exitCode === null) await removeBoxes(gateway).catch(() => {});
-    if (notes !== undefined) await stop(notes);
+    for (const server of started) {
+      await stop(server);
+    }
     if (fleet !== undefined) await stop(fleet);
     await model.close();
     rmSync(scratch, {recursive: true, force: true});
   }
   const last = model.requests.filter(found => found.run).at(-1);
-  if (last === undefined && scenario.taf !== undefined) {
+  if (last === undefined && scenario.prompt === undefined) {
     // Its TAF's init did the run, so it has how it ended and what it gave back
     // alone.
     process.stderr.write(
@@ -350,19 +395,24 @@ function gatewayConfigFile(scratch: string): string {
 
 /**
  * The profile of a scratch dsh home, `fleet`: dsh's base and web bundles,
- * as dsh's own `web` profile has them, then fleet-trace's dsh-tau and
- * dsh-taf, linked; the driver, on its socket in the home; and dsh's default
- * model the scripted one, through dsh-tau's route `fleet`, so that every
- * session is on it, a run's and the session a prompt is given; installed with
- * dsh's own `plugin`, in `env`.
+ * as dsh's own `web` profile has them, then fleet-trace's dsh-tau and the
+ * harnesses' bundles in the folders `bundles`, linked; the driver, on its
+ * socket in the home; and dsh's default model the scripted one, through
+ * dsh-tau's route `fleet`, so that every session is on it, a run's and the
+ * session a prompt is given; installed with dsh's own `plugin`, in `env`.
  */
-async function profile(home: string, env: NodeJS.ProcessEnv): Promise<void> {
+async function profile(
+  home: string,
+  env: NodeJS.ProcessEnv,
+  bundles: string[],
+): Promise<void> {
   const dir = join(home, 'profiles', 'fleet');
   mkdirSync(dir, {recursive: true});
   const packages = Object.fromEntries(
-    [packageDir('@sleepymug/dsh-tau'), packageDir('@sleepymug/dsh-taf')].map(
-      path => [packageName(path), path],
-    ),
+    [packageDir('@sleepymug/dsh-tau'), ...bundles].map(path => [
+      packageName(path),
+      path,
+    ]),
   );
   const trace = TRACE;
   const manifest = {

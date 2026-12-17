@@ -96,17 +96,17 @@ What the service is (`harness.ts`), as the gateway lists it:
 | `public` | Unset: private, the service of the user dsh reaches the gateway as, reached by that user's clients and the boxes that user made, every run's box among them. |
 
 The patch also declares `taf`, the agent preset a TAF's run's session has,
-last in the web UI's list: a persona; dsh-tau's `box-prompt`, its run's
-section after `taf:where`, and dsh-taf's section (`preset/prompt.ts`, below);
-dsh-tau's `box-reset` and `start-model`; the tools as they are, whatever the
-host presents; in its `box` group, dsh-tau's box world, its file system and
+last in the web UI's list: a persona; dsh-tau's `base`, its run's section
+after `taf:where`, the box ready before each step, the start model, the tools
+as they are, whatever the host presents, and compaction; dsh-taf's section
+(`preset/prompt.ts`, below); in its `box` group, dsh-tau's box world, its file system and
 subprocess runtime
 (docs/dsh-tau/world.md), and over
 them dsh's local bash, bash in the foreground only, whose commands run until
 they end, unless the model gives one a timeout, since a program that runs TAFs
 waits for each, described as it is in a box, through dsh-tau's `tool-bash`,
 read/write/edit and read_image, the TAF's skills, and the `skill` tool for a
-TAF with skills (`preset/tool-skill.ts`); and compaction. What its rows register reaches only the
+TAF with skills (`preset/tool-skill.ts`). What its rows register reaches only the
 sessions of that preset
 (docs/dsh-tau/preset.md).
 
@@ -252,8 +252,7 @@ sessions of that preset
   pack's trees, for what is put in a box.
 - `@deepseek-ai/schemastery` for taf-model's volatile config; dsh's
   `@deepseek-ai/dsh-skill`, `dsh-system-prompt`, `dsh-skill-filesystem`,
-  `dsh-tool-skill`, `dsh-tools`, `dsh-bash-local`, `dsh-tool-fs` and
-  `dsh-agent-tool-presentation` for the `taf` preset.
+  `dsh-tool-skill` and `dsh-tools` for the `taf` preset.
 
 ## How it runs
 

@@ -17,17 +17,12 @@
 
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import type {Envelope} from '@sleepymug/tau/api';
 import {unpackCall} from '@sleepymug/tau/wire-tar';
-import type {
-  Admission,
-  PlacedFile,
-  RunFolder,
-} from '@sleepymug/dsh-tau/harness';
+import {placedFiles} from '@sleepymug/dsh-tau/files';
+import type {Admission, RunFolder} from '@sleepymug/dsh-tau/harness';
 import {unpackTaf} from '@sleepymug/tau/taf';
 import {type AdmittedTaf, admitTaf} from '@sleepymug/tau/taf/runner';
 import {PRIMERS, textOf} from '../primers/primers.ts';
-import {messageOf} from '../util/error.ts';
 import {CONTEXT, CONTEXT_VARIABLE, FOLDERS, SELF, placer} from './layout.ts';
 
 /** dsh-taf's name in taf.json's `backends`, whose entry is its own. */
@@ -81,8 +76,9 @@ export async function admit(
   try {
     return await layOut(taf, call, agent, root, image);
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      messageOf(error)
+      message
         .replaceAll(join(root, SELF), `the TAF ${agent}`)
         .replaceAll(root, ''),
       {cause: error},
@@ -113,7 +109,10 @@ async function layOut(
       try {
         admitted = admitTaf(taf, envelope, agent);
       } catch (error) {
-        throw new Error(`dsh-taf: ${messageOf(error)}`, {cause: error});
+        throw new Error(
+          `dsh-taf: ${error instanceof Error ? error.message : String(error)}`,
+          {cause: error},
+        );
       }
       const place = placer();
       for (const [name, file] of Object.entries(admitted.envelope.files)) {
@@ -142,7 +141,7 @@ async function layOut(
   return {
     run: {
       cwd: FOLDERS.replace,
-      files: placed(envelope, taf.files, places),
+      files: placedFiles(envelope, taf.files, places),
       prompt: run.prompt,
       init: run.init !== undefined,
       box: {env: BOX_ENV, ...(asked === undefined ? {} : {image: asked})},
@@ -152,29 +151,6 @@ async function layOut(
       ...(run.init === undefined ? {} : {init: {command: run.init}}),
     },
   };
-}
-
-/**
- * Each file of a run, as its call has it, with what `taf.json` says it is, and
- * where its box has it.
- */
-function placed(
-  envelope: Envelope,
-  declared: {readonly [name: string]: {readonly description?: string}},
-  places: {[name: string]: string},
-): {[name: string]: PlacedFile} {
-  return Object.fromEntries(
-    Object.entries(envelope.files).map(([name, file]) => {
-      const description = declared[name]?.description;
-      const place = places[name] as string;
-      return [
-        name,
-        description === undefined
-          ? {...file, place}
-          : {...file, description, place},
-      ];
-    }),
-  );
 }
 
 /** Each place, where `at` has it. */

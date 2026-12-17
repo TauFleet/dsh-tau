@@ -1,5 +1,6 @@
 {
   "taf": "../../../examples/notebook",
+  "services": ["@sleepymug/fleet-notes"],
   "files": {
     "list.txt": "buy milk #shop\ncall mum #family\neggs #shop,breakfast\n"
   },

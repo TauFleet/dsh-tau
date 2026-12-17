@@ -1,14 +1,20 @@
-// dsh-tau's browser half, lib/client.js, as dsh's web client loads a
+// A package's browser half, lib/client.js, built from its src/client/index.ts,
+// run in the package's folder, as its build does, `node
+// ../../scripts/client-bundle.mjs [library...]`, as dsh's web client loads a
 // plugin's `./client` (dsh-client-modules): one script that registers a
 // factory with the page's module loader, which runs it with the loader's
 // `require` the first time the plugin is used. What it requires is the
 // shell's own module table, React and dsh's static UI libraries, which the
-// bundle leaves to it; the libraries that keep nothing a page shares, xterm
-// for the box terminal, are bundled, its stylesheet as text; any other
-// package fails the build, rather than being bundled, since the page has no
-// copy of it to share.
+// bundle leaves to it; the libraries its arguments name, which keep nothing a
+// page shares, as xterm for dsh-tau's box terminal, are bundled, a stylesheet
+// as text; any other package fails the build, rather than being bundled,
+// since the page has no copy of it to share. esbuild is the package's own.
 import {readFileSync, writeFileSync} from 'node:fs';
-import {build} from 'esbuild';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const PACKAGE = process.cwd();
 
 const PLATFORM = new Set([
   'react',
@@ -23,10 +29,12 @@ const PLATFORM = new Set([
 ]);
 
 /** Self-contained libraries, which the bundle carries a copy of. */
-const BUNDLED = new Set(['@xterm/xterm', '@xterm/addon-fit']);
+const BUNDLED = new Set(process.argv.slice(2));
 
-const {name} = JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+const {name} = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8'));
+const fromPackage = createRequire(join(PACKAGE, 'package.json'));
+const {build} = await import(
+  pathToFileURL(fromPackage.resolve('esbuild')).href
 );
 
 const platformOnly = {
@@ -49,7 +57,7 @@ const platformOnly = {
 };
 
 const result = await build({
-  entryPoints: [new URL('../src/client/index.ts', import.meta.url).pathname],
+  entryPoints: [join(PACKAGE, 'src/client/index.ts')],
   bundle: true,
   format: 'cjs',
   platform: 'browser',
@@ -63,7 +71,7 @@ const result = await build({
 
 const body = result.outputFiles[0].text;
 writeFileSync(
-  new URL('../lib/client.js', import.meta.url),
+  join(PACKAGE, 'lib/client.js'),
   `window.__ModuleLoader__.load({
 \tid: ${JSON.stringify(name)},
 \tfactory: (require) => {

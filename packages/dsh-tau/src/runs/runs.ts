@@ -47,6 +47,7 @@ import type {
 } from './ports.ts';
 import type {Registry, RunEntry} from './registry.ts';
 import {packIn} from './result.ts';
+import {LABELS} from './labels.ts';
 import {SessionBox} from './session-box.ts';
 import {removeTree} from '../util/remove.ts';
 
@@ -55,18 +56,6 @@ import {removeTree} from '../util/remove.ts';
  * runs are told otherwise.
  */
 const IDLE_STOP_MS = 60_000;
-
-/** The labels dsh-tau gives a run's box. */
-export const LABELS = {
-  /** The run's session, its id. */
-  session: 'dsh.session',
-  /** The harness's service, whose run it is. */
-  service: 'dsh.service',
-  /** The agent the run is of. */
-  agent: 'dsh.agent',
-  /** The run whose box started it, its session, if one did. */
-  parent: 'dsh.parent',
-} as const;
 
 /** A call that never ends: what is done for no one in particular. */
 const UNCANCELLED = new AbortController().signal;

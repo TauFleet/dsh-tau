@@ -17,7 +17,7 @@ package, tau, puts that command in every run's box.
 |---|---|---|
 | `@sleepymug/dsh-tau` | The dsh bundle: the runs and their boxes, the backend that serves each harness, the box world a harness's agent preset includes, the route `fleet` of the gateway's models, the box terminal, and its web UI tab | [docs/dsh-tau](docs/dsh-tau/index.md) |
 | `@sleepymug/dsh-taf` | The dsh bundle of a harness on dsh-tau: the TAF runner, the `taf` preset, tau's primers, the TAF model, and its web UI's page | [docs/dsh-taf](docs/dsh-taf/index.md) |
-| `@sleepymug/fleet-trace` (private) | Runs a TAF, or a prompt, against a scripted model on a scratch gateway and dsh, and dumps what the model was sent; its scenarios run `examples/` | [docs/fleet-trace](docs/fleet-trace/index.md) |
+| `@sleepymug/fleet-trace` (private) | Runs an agent of a harness's, a TAF, or a prompt, against a scripted model on a scratch gateway and dsh, and dumps what the model was sent; its scenarios run `examples/` | [docs/fleet-trace](docs/fleet-trace/index.md) |
 
 - What dsh-tau and dsh-taf call things of their own: [docs/VOCAB.md](docs/VOCAB.md).
 

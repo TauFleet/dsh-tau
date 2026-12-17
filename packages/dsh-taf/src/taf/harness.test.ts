@@ -21,34 +21,29 @@ import {
   checkInputs,
   kindAt,
   type Outcome as Result,
-  type Report,
   resolveCall,
   type Targets,
 } from '@sleepymug/tau/api';
 import {readContents} from '@sleepymug/tau/transfer';
-import {encodeCall, packCall, unpackResult} from '@sleepymug/tau/wire-tar';
+import {encodeCall, packCall} from '@sleepymug/tau/wire-tar';
 import {checkTafCall, describeTaf, loadTaf, packTaf} from '@sleepymug/tau/taf';
-import {Fleet} from '@sleepymug/fleet';
-import type {Admit, Caller, Harness, RunBox} from '@sleepymug/dsh-tau/harness';
+import type {Admit, Caller, RunBox} from '@sleepymug/dsh-tau/harness';
 import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {
+  deliveries,
+  entryOf,
   FakeFleet,
   FakeSessions,
-  fleetOf,
+  finish,
+  HOST,
+  type Left,
+  type ServedHarness,
+  servedHarness,
   type TestBackend,
   type TestBackendOptions,
   testBackend,
 } from '@sleepymug/dsh-tau/testing';
-import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
-import {
-  DockerDriver,
-  fleetPaths,
-  FleetGateway,
-  MemoryUsers,
-  serve,
-  systemPlatform as fleetPlatform,
-  type User,
-} from '@sleepymug/fleet-gateway/gateway';
+import {absent, IMAGE, realFleet} from '@sleepymug/dsh-tau/testing/gateway';
 import {admit, BOX_ENV, type TafPlan} from './admission.ts';
 import {tafHarness} from './harness.ts';
 import {TafStore} from './tafs.ts';
@@ -110,12 +105,9 @@ async function fixture(t: {after(fn: () => Promise<void>): void}): Promise<{
 }
 
 /**
- * What the agent leaves in the box, by path: a file's text, or null for a
- * folder. By default, what the fixture's TAF declares at the places of its
- * `out` and `replace` files.
+ * What the agent leaves in the box, by default: what the fixture's TAF
+ * declares at the places of its `out` and `replace` files.
  */
-type Left = Record<string, string | null>;
-
 const LEFT: Left = {
   '/taf/workspace/site': null,
   '/taf/workspace/site/index.md': '# Home\n\nbuy milk\n',
@@ -125,19 +117,17 @@ const LEFT: Left = {
   '/taf/out/pages/a.md': 'A\n',
 };
 
-const SIGNAL = new AbortController().signal;
-
-/** A client of the gateway's, as the host's `tau` command is. */
-const HOST: Caller = {kind: 'client', user: 'me'};
-
 /** A run set up, as the runs give it. */
 type Started = Awaited<ReturnType<TestBackend['service']['submit']>>;
 
-/** The runs, the TAF runner served on them, and their service, by caller. */
-interface Service {
-  readonly runs: TestBackend['runs'];
-  readonly backend: TestBackend;
-  readonly harness: ReturnType<typeof tafHarness>;
+/**
+ * The TAF runner served on the runs, by caller, a call submitted as the TAF's
+ * archive and the call's.
+ */
+interface Service extends Omit<
+  ServedHarness<ReturnType<typeof tafHarness>>,
+  'submit'
+> {
   /** The admission of a run of the TAF `taf` brings, for `call`. */
   admitting(
     about: {agent: string},
@@ -150,29 +140,7 @@ interface Service {
     taf: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
   ): Promise<Started>;
-  status: (
-    caller: Caller,
-    id: string,
-  ) => ReturnType<TestBackend['service']['status']>;
-  result: (
-    caller: Caller,
-    id: string,
-  ) => ReturnType<TestBackend['service']['result']>;
-  trace: (
-    caller: Caller,
-    id: string,
-    signal: AbortSignal,
-  ) => ReturnType<TestBackend['service']['trace']>;
-  untilEnded(caller: Caller, id: string, signal: AbortSignal): Promise<void>;
-  release(caller: Caller, id: string): Promise<void>;
-  list: (caller: Caller) => ReturnType<TestBackend['service']['list']>;
-  reap(now: Date): Promise<void>;
-  followArchive(archived: ReadonlySet<string>): Promise<void>;
-  close(): Promise<void>;
 }
-
-/** A run, as the service's list gives it. */
-type RunStatus = Awaited<ReturnType<Service['list']>>[number];
 
 /**
  * The TAF runner on runs in `work`, loaded, with the runs at hand, its boxes
@@ -193,9 +161,7 @@ async function make(
     platform,
     ...(image === undefined ? {} : {image}),
   });
-  backend.serve(harness);
-  const {service, runs} = backend;
-  const name = harness.service.name;
+  const served = servedHarness(backend, harness);
   const admitting: Service['admitting'] = (about, taf, call) => folder =>
     admit(taf, call, {
       agent: about.agent,
@@ -203,39 +169,15 @@ async function make(
       ...(image === undefined ? {} : {image}),
     });
   return {
-    runs,
-    backend,
-    harness,
+    ...served,
     admitting,
     submit: (caller, about, taf, call) =>
-      service.submit(
-        harness as Harness,
+      served.submit(
         caller,
         about,
         admitting(about, taf, call) as Admit<unknown>,
-        SIGNAL,
       ),
-    status: (caller, id) => service.status(name, caller, id),
-    result: (caller, id) => service.result(name, caller, id),
-    trace: (caller, id, signal) => service.trace(name, caller, id, signal),
-    untilEnded: (caller, id, signal) =>
-      service.untilEnded(name, caller, id, signal),
-    release: (caller, id) => service.release(name, caller, id),
-    list: caller => service.list(name, caller),
-    reap: now => service.reap(now),
-    followArchive: archived => service.followArchive(archived),
-    close: () => backend.close(),
   };
-}
-
-/** A run's registry entry, as dsh-tau keeps it in `work`. */
-async function entryOf(
-  work: string,
-  sessionId: string,
-): Promise<Awaited<ReturnType<TestBackend['runs']['entry']>>> {
-  return JSON.parse(
-    await readFile(join(work, 'runs', `${sessionId}.json`), 'utf8'),
-  ) as Awaited<ReturnType<TestBackend['runs']['entry']>>;
 }
 
 /**
@@ -287,11 +229,6 @@ function callOf(
 }
 
 /**
- * Where the caller of each run started here has its outputs, by its session.
- */
-const deliveries = new Map<string, Targets>();
-
-/**
  * Submit a run of the TAF at `tafDir` for `call`, packed in `cwd`, as a caller
  * does.
  */
@@ -316,67 +253,13 @@ async function create(
   cwd: string,
 ): Promise<Started> {
   const {about, taf, archive, targets} = callOf(tafDir, call, cwd);
-  const started = await service.runs.create(
-    service.harness as Harness,
-    about,
+  const started = await service.create(
     HOST,
+    about,
     service.admitting(about, taf, archive) as Admit<unknown>,
-    SIGNAL,
   );
   deliveries.set(started.sessionId, targets);
   return started;
-}
-
-/** How a run ended, as a report has it. */
-function resultOf({ok, text, failure}: Report): Result {
-  return failure === undefined ? {ok, text} : {ok, text, failure};
-}
-
-/**
- * Put a run's result at its caller's paths, as tau's rpc adaptor does, and give
- * back how it ended.
- */
-async function deliver(
-  sessionId: string,
-  archive: AsyncIterable<Uint8Array>,
-): Promise<Result> {
-  const targets = deliveries.get(sessionId);
-  assert.ok(targets !== undefined, `no caller of ${sessionId}`);
-  return resultOf(await unpackResult(archive, targets));
-}
-
-/**
- * Finish a run as a caller does: wait for it, take its result, numbered 1,
- * put what it gave back where its caller has its outputs, and give back how
- * it ended, which its status, and the service's list, agree with.
- */
-async function finish(
-  service: Service,
-  caller: Caller,
-  sessionId: string,
-): Promise<Result> {
-  await service.untilEnded(caller, sessionId, new AbortController().signal);
-  const {result: number, archive} = await service.result(caller, sessionId);
-  assert.equal(number, 1);
-  const result = await deliver(sessionId, archive);
-  const {ok, failure} = result;
-  assert.deepEqual(await service.status(HOST, sessionId), {
-    state: 'ended',
-    result: 1,
-    ok,
-    ...(failure === undefined ? {} : {failure}),
-  });
-  assert.deepEqual((await listed(service, sessionId)).result, result);
-  return result;
-}
-
-/** A run, as the service's list gives it. */
-async function listed(service: Service, sessionId: string): Promise<RunStatus> {
-  const found = (await service.list(HOST)).find(
-    status => status.sessionId === sessionId,
-  );
-  assert.ok(found !== undefined, `${sessionId} is not listed`);
-  return found;
 }
 
 /**
@@ -704,58 +587,6 @@ test("a TAF's init exiting 100 has the agent run on the prompt as it is, and any
 /** A TAF's run as the caller of the runs it starts from its box. */
 function from(sessionId: string): Caller {
   return {kind: 'run', run: sessionId};
-}
-
-/** The image the real boxes run: $FLEET_TEST_IMAGE, or the gateway's own. */
-const IMAGE = process.env.FLEET_TEST_IMAGE ?? DEFAULT_IMAGE;
-
-/** Why the test needs an image that is not there, or false. */
-async function absent(image: string): Promise<string | false> {
-  return run('docker', ['image', 'inspect', image]).then(
-    () => false,
-    () => `no Docker image ${image}; pull it with \`docker pull ${image}\``,
-  );
-}
-
-/** The admin of the real gateway, whose token its client says. */
-const ADMIN = 'admin';
-
-/**
- * A gateway in this process, on sockets of the test's, its boxes Docker's,
- * its one user the admin {@link ADMIN}, in memory; and its client, as that
- * admin, through which the runs' boxes are made, and dsh-taf's service is
- * served.
- */
-async function realFleet(
-  t: {after(fn: () => Promise<void>): void},
-  work: string,
-): Promise<{client: Fleet; fleet: NonNullable<TestBackendOptions['fleet']>}> {
-  const paths = fleetPaths(join(work, 'fleet'));
-  const platform = fleetPlatform(() => {});
-  const gateway = await FleetGateway.open({
-    paths,
-    driver: new DockerDriver({gatewayDir: paths.gatewayDir}),
-    platform,
-    image: IMAGE,
-  });
-  const users = new MemoryUsers();
-  const token = users.add(ADMIN, 'admin');
-  const serving = await serve(
-    gateway,
-    {clients: paths.socket, boxes: paths.gatewaySocket},
-    {authenticator: users},
-  );
-  const client = await Fleet.connect({address: paths.socket, token});
-  t.after(async () => {
-    await client.close();
-    // The gateway leaves its boxes running as it closes; the test's go with it.
-    const admin: User = {id: ADMIN, role: 'admin'};
-    for (const box of gateway.listBoxes({}, admin)) {
-      await gateway.removeBox(box.id, admin).catch(() => {});
-    }
-    await serving.close();
-  });
-  return {client, fleet: fleetOf(client)};
 }
 
 /**

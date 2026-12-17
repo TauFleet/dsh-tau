@@ -36,9 +36,17 @@
       "types": "./lib/testing/index.d.ts",
       "default": "./lib/testing/index.js"
     },
+    "./testing/gateway": {
+      "types": "./lib/testing/gateway.d.ts",
+      "default": "./lib/testing/gateway.js"
+    },
     "./runs/plugin": {
       "types": "./lib/runs/plugin.d.ts",
       "default": "./lib/runs/plugin.js"
+    },
+    "./runs/labels": {
+      "types": "./lib/runs/labels.d.ts",
+      "default": "./lib/runs/labels.js"
     },
     "./backend/plugin": {
       "types": "./lib/backend/plugin.d.ts",
@@ -84,6 +92,10 @@
       "types": "./lib/preset/box.d.ts",
       "default": "./lib/preset/box.js"
     },
+    "./preset/base": {
+      "types": "./lib/preset/base.d.ts",
+      "default": "./lib/preset/base.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -96,9 +108,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -b && node scripts/client-bundle.mjs",
-    "prepack": "tsc -b && node scripts/client-bundle.mjs",
-    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo', 'tsconfig.client.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node scripts/client-bundle.mjs && node --test \"lib/**/*.test.js\""
+    "build": "tsc -b && node ../../scripts/client-bundle.mjs @xterm/xterm @xterm/addon-fit",
+    "prepack": "tsc -b && node ../../scripts/client-bundle.mjs @xterm/xterm @xterm/addon-fit",
+    "test": "node -e \"for (const path of ['lib', 'tsconfig.tsbuildinfo', 'tsconfig.client.tsbuildinfo']) require('node:fs').rmSync(path, { recursive: true, force: true })\" && tsc -b && node ../../scripts/client-bundle.mjs @xterm/xterm @xterm/addon-fit && node --test \"lib/**/*.test.js\""
   },
   "dsh": {
     "bundle": {
@@ -144,7 +156,13 @@
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tool-bash": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-workspace": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
+    "@sleepymug/fleet-gateway": "0.0.1"
+  },
+  "peerDependenciesMeta": {
+    "@sleepymug/fleet-gateway": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

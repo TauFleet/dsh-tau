@@ -2,7 +2,9 @@
  * A run's files, the way in and the way out, for a harness's `admit` and
  * `collect` (../harness.ts): `admitFiles`, a call checked against its agent,
  * and its files laid out in the run's folder where the box has them, as the
- * harness places each; and `fetchOutputs`, what the run gives back, got from
+ * harness places each; `placedFiles`, each file of a call with what its agent
+ * says it is and its place, as a run's plan has it, for a harness that lays
+ * the files out itself; and `fetchOutputs`, what the run gives back, got from
  * the box, each output what is at its place, less what the harness leaves
  * out, with its symlinks repaired, if the harness asks.
  * @module @sleepymug/dsh-tau/files
@@ -108,22 +110,35 @@ export async function admitFiles(
       scopeOfCall(agent, envelope),
       name => places[name] as string,
     );
-    const files = Object.fromEntries(
-      Object.entries(envelope.files).map(([name, file]) => {
-        const description = agent.files[name]?.description;
-        const place = places[name] as string;
-        return [
-          name,
-          description === undefined
-            ? {...file, place}
-            : {...file, description, place},
-        ];
-      }),
-    );
+    const files = placedFiles(envelope, agent.files, places);
     return {envelope, places, args, files};
   } finally {
     await removeTree(staging);
   }
+}
+
+/**
+ * Each file of a call, as `envelope` has it, with what its agent's
+ * declaration, in `declared`, says it is, and its place in the box, in
+ * `places`, as a run's plan has it.
+ */
+export function placedFiles(
+  envelope: Envelope,
+  declared: {readonly [name: string]: {readonly description?: string}},
+  places: Readonly<Record<string, string>>,
+): Record<string, PlacedFile> {
+  return Object.fromEntries(
+    Object.entries(envelope.files).map(([name, file]) => {
+      const description = declared[name]?.description;
+      const place = places[name] as string;
+      return [
+        name,
+        description === undefined
+          ? {...file, place}
+          : {...file, description, place},
+      ];
+    }),
+  );
 }
 
 /** What `fetchOutputs` does with each output, beside getting it. */

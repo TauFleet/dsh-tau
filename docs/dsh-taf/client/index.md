@@ -63,12 +63,10 @@ on them.
   removes with the plugin.
 - **Copy** is English and Chinese (`locales.ts`), dsh's web client's
   languages.
-- **The bundle** (`scripts/client-bundle.mjs`) is the client sources,
-  bundled by esbuild as CommonJS, in the wrapper dsh's module loader
-  takes: `window.__ModuleLoader__.load({ id, factory })`. It leaves to the
-  page only what the shell's module table has, React, cordis and dsh's
-  static UI libraries; any other import fails the build, since the page has
-  no copy to share. Another plugin's services, such as
+- **The bundle** is dsh-tau's (docs/dsh-tau/client.md), the repository's
+  `scripts/client-bundle.mjs`, which carries no library: any import but what
+  the shell's module table has fails the build. Another plugin's services,
+  such as
   `ctx.configForms`, are reached through cordis, as `inject` names them,
   and their types alone imported.
 - **The client sources** (`src/client/`) import nothing of dsh-taf's

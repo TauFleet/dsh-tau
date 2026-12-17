@@ -16,38 +16,31 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
-import {
-  type Call,
-  type Outcome as Result,
-  type Report,
-  type Targets,
-} from '@sleepymug/tau/api';
+import type {Call, Outcome as Result} from '@sleepymug/tau/api';
 import {readContents} from '@sleepymug/tau/transfer';
-import {encodeCall, unpackResult} from '@sleepymug/tau/wire-tar';
+import {encodeCall} from '@sleepymug/tau/wire-tar';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {Agents, descriptors, Runs} from '@sleepymug/tau/rpc';
-import {Fleet} from '@sleepymug/fleet';
-import {
-  DockerDriver,
-  fleetPaths,
-  FleetGateway,
-  MemoryUsers,
-  serve,
-  systemPlatform as fleetPlatform,
-  type User,
-} from '@sleepymug/fleet-gateway/gateway';
-import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {fetchOutputs} from '../files.ts';
-import type {Admit, Caller, Harness, RunBox} from '../harness.ts';
+import type {Admit, Caller, RunBox} from '../harness.ts';
 import {systemPlatform} from '../platform.ts';
 import {
+  deliver,
+  deliveries,
+  entryOf,
   FakeFleet,
   FakeSessions,
-  fleetOf,
+  finish,
+  HOST,
+  type Left,
+  listed,
+  type ServedHarness,
+  servedHarness,
   type TestBackend,
   type TestBackendOptions,
   testBackend,
 } from '../testing/index.ts';
+import {absent, IMAGE, realFleet} from '../testing/gateway.ts';
 import {
   callOf,
   type EchoHarness,
@@ -60,9 +53,6 @@ const SIGNAL = new AbortController().signal;
 
 /** A time past every run's archive grace. */
 const LATER = new Date(8.64e15);
-
-/** A client of the gateway's, as a host's command is, its user `me`. */
-const HOST: Caller = {kind: 'client', user: 'me'};
 
 /** A run's box's run, as the caller of the runs it starts from its box. */
 function from(sessionId: string): Caller {
@@ -106,12 +96,9 @@ async function fixture(
 }
 
 /**
- * What the agent leaves in the box, by path: a file's text, or null for a
- * folder. By default, what the agent declares at the places of its `out` and
- * `replace` files.
+ * What the agent leaves in the box, by default: what it declares at the places
+ * of its `out` and `replace` files.
  */
-type Left = Record<string, string | null>;
-
 const LEFT: Left = {
   '/echo/work/site': null,
   '/echo/work/site/index.md': '# Home\n\nbuy milk\n',
@@ -124,39 +111,17 @@ const LEFT: Left = {
 /** A run set up, as the runs give it. */
 type Started = Awaited<ReturnType<TestBackend['service']['submit']>>;
 
-/** The runs, the test harness served on them, and their service, by caller. */
-interface Service {
-  readonly runs: TestBackend['runs'];
-  readonly backend: TestBackend;
-  readonly harness: EchoHarness;
+/**
+ * The test harness served on the runs, by caller, a call submitted as its
+ * archive.
+ */
+interface Service extends Omit<ServedHarness<EchoHarness>, 'submit'> {
   submit(
     caller: Caller,
     start: {agent: string; project?: string},
     call: AsyncIterable<Uint8Array>,
   ): Promise<Started>;
-  status: (
-    caller: Caller,
-    id: string,
-  ) => ReturnType<TestBackend['service']['status']>;
-  result: (
-    caller: Caller,
-    id: string,
-  ) => ReturnType<TestBackend['service']['result']>;
-  trace: (
-    caller: Caller,
-    id: string,
-    signal: AbortSignal,
-  ) => ReturnType<TestBackend['service']['trace']>;
-  untilEnded(caller: Caller, id: string, signal: AbortSignal): Promise<void>;
-  release(caller: Caller, id: string): Promise<void>;
-  list: (caller: Caller) => ReturnType<TestBackend['service']['list']>;
-  reap(now: Date): Promise<void>;
-  followArchive(archived: ReadonlySet<string>): Promise<void>;
-  close(): Promise<void>;
 }
-
-/** A run, as the service's list gives it. */
-type RunStatus = Awaited<ReturnType<Service['list']>>[number];
 
 /**
  * The test harness, or `harness`, on runs in `work`, loaded, with the runs at
@@ -172,31 +137,11 @@ async function make(
   const platform = {...systemPlatform(), log};
   const backend = await testBackend({work, fleet, sessions, platform});
   loaded.add(backend);
-  backend.serve(harness);
-  const {service, runs} = backend;
-  const name = harness.service.name;
+  const served = servedHarness(backend, harness);
   return {
-    runs,
-    backend,
-    harness,
+    ...served,
     submit: (caller, start, call) =>
-      service.submit(
-        harness as Harness,
-        caller,
-        start,
-        admitting(harness, start, call),
-        SIGNAL,
-      ),
-    status: (caller, id) => service.status(name, caller, id),
-    result: (caller, id) => service.result(name, caller, id),
-    trace: (caller, id, signal) => service.trace(name, caller, id, signal),
-    untilEnded: (caller, id, signal) =>
-      service.untilEnded(name, caller, id, signal),
-    release: (caller, id) => service.release(name, caller, id),
-    list: caller => service.list(name, caller),
-    reap: now => service.reap(now),
-    followArchive: archived => service.followArchive(archived),
-    close: () => backend.close(),
+      served.submit(caller, start, admitting(harness, start, call)),
   };
 }
 
@@ -208,19 +153,6 @@ function admitting(
 ): Admit<unknown> {
   return (folder, signal) => harness.admit(call, start, folder, signal);
 }
-
-/** A run's registry entry, as dsh-tau keeps it in `work`. */
-async function entryOf(
-  work: string,
-  sessionId: string,
-): Promise<Awaited<ReturnType<TestBackend['runs']['entry']>>> {
-  return JSON.parse(
-    await readFile(join(work, 'runs', `${sessionId}.json`), 'utf8'),
-  ) as Awaited<ReturnType<TestBackend['runs']['entry']>>;
-}
-
-/** Where the caller of each run started here has its outputs, by session. */
-const deliveries = new Map<string, Targets>();
 
 /** Submit a run of the agent for `call`, packed in `cwd`, as a caller does. */
 async function startIn(
@@ -242,67 +174,13 @@ async function create(
   cwd: string,
 ): Promise<Started> {
   const {start, archive, targets} = callOf(call, cwd);
-  const started = await service.runs.create(
-    service.harness as Harness,
-    start,
+  const started = await service.create(
     HOST,
+    start,
     admitting(service.harness, start, archive),
-    SIGNAL,
   );
   deliveries.set(started.sessionId, targets);
   return started;
-}
-
-/** How a run ended, as a report has it. */
-function resultOf({ok, text, failure}: Report): Result {
-  return failure === undefined ? {ok, text} : {ok, text, failure};
-}
-
-/**
- * Put a run's result at its caller's paths, as a client's adaptor does, and
- * give back how it ended.
- */
-async function deliver(
-  sessionId: string,
-  archive: AsyncIterable<Uint8Array>,
-): Promise<Result> {
-  const targets = deliveries.get(sessionId);
-  assert.ok(targets !== undefined, `no caller of ${sessionId}`);
-  return resultOf(await unpackResult(archive, targets));
-}
-
-/**
- * Finish a run as a caller does: wait for it, take its result, numbered 1,
- * put what it gave back where its caller has its outputs, and give back how
- * it ended, which its status, and the service's list, agree with.
- */
-async function finish(
-  service: Service,
-  caller: Caller,
-  sessionId: string,
-): Promise<Result> {
-  await service.untilEnded(caller, sessionId, new AbortController().signal);
-  const {result: number, archive} = await service.result(caller, sessionId);
-  assert.equal(number, 1);
-  const result = await deliver(sessionId, archive);
-  const {ok, failure} = result;
-  assert.deepEqual(await service.status(HOST, sessionId), {
-    state: 'ended',
-    result: 1,
-    ok,
-    ...(failure === undefined ? {} : {failure}),
-  });
-  assert.deepEqual((await listed(service, sessionId)).result, result);
-  return result;
-}
-
-/** A run, as the service's list gives it. */
-async function listed(service: Service, sessionId: string): Promise<RunStatus> {
-  const found = (await service.list(HOST)).find(
-    status => status.sessionId === sessionId,
-  );
-  assert.ok(found !== undefined, `${sessionId} is not listed`);
-  return found;
 }
 
 /**
@@ -1484,56 +1362,6 @@ test("a submit its harness refuses makes no box, a harness's own refusal keeping
 
 const run = promisify(execFile);
 
-/** The image the real boxes run: $FLEET_TEST_IMAGE, or the gateway's own. */
-const IMAGE = process.env.FLEET_TEST_IMAGE ?? DEFAULT_IMAGE;
-
-/** Why the test needs an image that is not there, or false. */
-async function absent(image: string): Promise<string | false> {
-  return run('docker', ['image', 'inspect', image]).then(
-    () => false,
-    () => `no Docker image ${image}; pull it with \`docker pull ${image}\``,
-  );
-}
-
-/** The admin of the real gateway, whose token its client says. */
-const ADMIN = 'admin';
-
-/**
- * A gateway in this process, on sockets of the test's, its boxes Docker's,
- * its one user the admin {@link ADMIN}, in memory; and the runs' port over its
- * client, as that admin.
- */
-async function realFleet(
-  t: {after(fn: () => Promise<void>): void},
-  work: string,
-): Promise<NonNullable<TestBackendOptions['fleet']>> {
-  const paths = fleetPaths(join(work, 'fleet'));
-  const gateway = await FleetGateway.open({
-    paths,
-    driver: new DockerDriver({gatewayDir: paths.gatewayDir}),
-    platform: fleetPlatform(() => {}),
-    image: IMAGE,
-  });
-  const users = new MemoryUsers();
-  const token = users.add(ADMIN, 'admin');
-  const serving = await serve(
-    gateway,
-    {clients: paths.socket, boxes: paths.gatewaySocket},
-    {authenticator: users},
-  );
-  const client = await Fleet.connect({address: paths.socket, token});
-  t.after(async () => {
-    await client.close();
-    // The gateway leaves its boxes running as it closes; the test's go with it.
-    const admin: User = {id: ADMIN, role: 'admin'};
-    for (const box of gateway.listBoxes({}, admin)) {
-      await gateway.removeBox(box.id, admin).catch(() => {});
-    }
-    await serving.close();
-  });
-  return fleetOf(client);
-}
-
 test(
   "a real box is laid out by its harness, gives back what its agent left, packed here, and is set up again from the run's plan once its container is gone",
   {skip: await absent(IMAGE)},
@@ -1546,7 +1374,7 @@ test(
       work,
       () => {},
       sessions,
-      await realFleet(t, work),
+      (await realFleet(t, work)).fleet,
       harness,
     );
     const {sessionId, box} = await create(service, call, work);

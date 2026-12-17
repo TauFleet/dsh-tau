@@ -19,7 +19,6 @@ import {
   type Taf,
   unpackTaf,
 } from '@sleepymug/tau/taf';
-import {messageOf} from '../util/error.ts';
 
 /** The TAFs registered, in their folder. */
 export class TafStore {
@@ -42,7 +41,7 @@ export class TafStore {
         await unpackTaf(archive, join(staging, 'taf'));
       } catch (error) {
         throw new ConnectError(
-          `dsh-taf: the TAF ${name} is refused: ${messageOf(error)}`,
+          `dsh-taf: the TAF ${name} is refused: ${error instanceof Error ? error.message : String(error)}`,
           Code.InvalidArgument,
         );
       }

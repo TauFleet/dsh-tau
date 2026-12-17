@@ -41,6 +41,10 @@ alike:
   `occupy` occupies it without asking for it to start, as a running agent
   does.
 
+`@sleepymug/dsh-tau/runs/labels`, `LABELS`, the labels dsh-tau gives a run's
+box (below), by which a program that looks into the gateway's boxes, as
+fleet-trace does, finds each run.
+
 ## Design
 
 - **Setting up a run** (`create`), the first part of a submit, goes in this

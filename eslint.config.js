@@ -84,13 +84,7 @@ export default defineConfig([
     plugins: {jsdoc},
     languageOptions: {
       parserOptions: {
-        project: [
-          'packages/*/tsconfig.json',
-          'packages/dsh-tau/tsconfig.host.json',
-          'packages/dsh-tau/tsconfig.client.json',
-          'packages/dsh-taf/tsconfig.host.json',
-          'packages/dsh-taf/tsconfig.client.json',
-        ],
+        project: ['packages/*/tsconfig*.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },

@@ -79,12 +79,15 @@
             config:
               prefix: 'You are an agent powered by the {{model}} model, running a TAF, an agent packaged as a directory: its prompt, the first user message, is your task.'
 
-          # Where the model works, its box, how its run ends, and its working
-          # directory and files, after what the TAF's own section says, in place
-          # of dsh's sections about the host, which are false in a box; and
-          # none of the host's tools.
-          - id: box-prompt
-            name: '@sleepymug/dsh-tau/preset/prompt'
+          # What every harness's preset has, as dsh-tau's base row has it:
+          # where the model works, its box, how its run ends, and its working
+          # directory and files, after what the TAF's own section says, in
+          # place of dsh's sections about the host, which are false in a box,
+          # and none of the host's tools; the box ready before each step; the
+          # session's start on the model the taf-model row's config names; the
+          # tools as they are, whatever the host presents; and compaction.
+          - id: base
+            name: '@sleepymug/dsh-tau/preset/base'
             config:
               after: 'taf:where'
 
@@ -93,24 +96,6 @@
           # of the skills of tau's primers, which the box has as files.
           - id: taf-prompt
             name: '@sleepymug/dsh-taf/preset/prompt'
-
-          # The box ready before each step, set up again from the run's plan
-          # if it is gone, as after an archive, which the model is told once.
-          - id: box-reset
-            name: '@sleepymug/dsh-tau/preset/reset'
-
-          # The session's start on the model the taf-model row's config
-          # names, in place of dsh's default, and its system prompt naming it.
-          - id: start-model
-            name: '@sleepymug/dsh-tau/preset/model'
-
-          # The tools as they are, whatever the host presents (dsh's
-          # DSH_TOOLS_MODE): a program the model writes runs in the box, with
-          # bash's `node`, not on the host, as PTC's run_code would.
-          - id: tool-presentation
-            name: '@deepseek-ai/dsh-agent-tool-presentation'
-            config:
-              mode: native
 
           # The box, as dsh-tau's box row has it: its file system and
           # processes, bash, foreground only, as a program that runs TAFs
@@ -133,21 +118,3 @@
                 - id: tool-skill
                   name: '@sleepymug/dsh-taf/preset/tool-skill'
 
-          # Not model tools: automatic compaction, /compact, and old tool-result pruning.
-          - id: compaction
-            name: cordis:group
-            group: true
-            isolate:
-              compaction: true
-              toolResultPruner: true
-            config:
-              - id: compaction-basic
-                name: '@deepseek-ai/dsh-compaction-basic'
-              - id: command-compact
-                name: '@deepseek-ai/dsh-command-compact'
-              - id: tool-result-pruner
-                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
-                config:
-                  thresholdChars: 8192
-                  headChars: 4096
-                  tailChars: 1024
