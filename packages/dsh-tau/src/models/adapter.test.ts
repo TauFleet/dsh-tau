@@ -15,14 +15,17 @@ import type {
   AssistantMessage,
   GenerateOptions,
   ImageBlock,
+  LlmFailure,
   StreamChunk,
 } from '@deepseek-ai/dsh-llm';
 import type {
   Context as PiContext,
   PiMessagesEvent,
 } from '@earendil-works/pi-ai';
+import {Code, ConnectError} from '@connectrpc/connect';
 import type {ModelInfo} from '@sleepymug/fleet';
-import {FleetAdapter, ROUTE, runOfSession} from './adapter.ts';
+import type {ModelFailure} from '@sleepymug/fleet-protocol/wire';
+import {FleetAdapter, RETRY_POLICY, ROUTE, runOfSession} from './adapter.ts';
 
 /** pi-ai's description of a model, as the gateway's `List` gives it. */
 function described(
@@ -74,17 +77,39 @@ interface Asked {
   signal: AbortSignal | undefined;
 }
 
+/** An event of the gateway's, the `error` that ends a failed call with why. */
+type WireEvent =
+  | PiMessagesEvent
+  | (Extract<PiMessagesEvent, {type: 'error'}> & {failure: ModelFailure});
+
 /**
- * The fake gateway's answer to a call: pi-messages events, streamed, or a
- * refusal before them; `hold`, events then a wait until the call is aborted.
+ * The fake gateway's answer to a call: pi-messages events, streamed, then,
+ * `hold`, a wait until the call is aborted; a refusal before them, its body
+ * `error`, as the gateway's, or `body`, as of what stands before it; no
+ * answer, the gateway not reached; or what `write` writes of its stream, as
+ * it says, until it ends it, or cuts it, the connection dropped.
  */
 type Answer =
-  | {events: PiMessagesEvent[]; hold?: boolean}
+  | {events: WireEvent[]; hold?: boolean}
   | {
       status: number;
       statusText: string;
-      error: {message: string; code: string};
+      error?: {message: string; code: string};
+      body?: string;
+    }
+  | {unreachable: true}
+  | {
+      write(stream: {
+        send(text: string): void;
+        end(): void;
+        cut(): void;
+      }): void | Promise<void>;
     };
+
+/** An event's line of the gateway's stream. */
+function line(event: WireEvent): string {
+  return `data: ${JSON.stringify(event)}\n\n`;
+}
 
 /** The route, over a fake gateway that answers each call as `answers` say. */
 function route(
@@ -94,11 +119,15 @@ function route(
     images,
     logged = [],
     models = MODELS,
+    list,
+    idleMs,
   }: {
     runs?: Record<string, string>;
     images?: AttachmentStore;
     logged?: string[];
     models?: ModelInfo[];
+    list?: (options?: {signal?: AbortSignal}) => Promise<ModelInfo[]>;
+    idleMs?: number;
   } = {},
 ): {adapter: FleetAdapter; asked: Asked[]} {
   const asked: Asked[] = [];
@@ -115,20 +144,46 @@ function route(
     });
     const answer = answers.shift();
     if (answer === undefined) throw new Error('the test gave no answer');
-    if ('status' in answer) {
-      return new Response(JSON.stringify({error: answer.error}), {
-        status: answer.status,
-        statusText: answer.statusText,
+    if ('unreachable' in answer) {
+      throw new TypeError('fetch failed', {
+        cause: new Error('connect ECONNREFUSED fleet.sock'),
       });
     }
+    if ('status' in answer) {
+      return new Response(
+        answer.body ?? JSON.stringify({error: answer.error}),
+        {status: answer.status, statusText: answer.statusText},
+      );
+    }
     const encoder = new TextEncoder();
+    if ('write' in answer) {
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            signal?.addEventListener('abort', () => {
+              controller.error(signal.reason);
+            });
+            void answer.write({
+              send: text => {
+                controller.enqueue(encoder.encode(text));
+              },
+              end: () => {
+                controller.close();
+              },
+              cut: () => {
+                controller.error(new TypeError('terminated'));
+              },
+            });
+          },
+        }),
+        {headers: {'content-type': 'text/event-stream'}},
+      );
+    }
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
           for (const event of answer.events) {
-            controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
-            );
+            controller.enqueue(encoder.encode(line(event)));
           }
           if (answer.hold !== true) {
             controller.close();
@@ -143,8 +198,9 @@ function route(
     );
   };
   const adapter = new FleetAdapter({
+    ...(idleMs === undefined ? {} : {idleMs}),
     models: {
-      list: async () => models,
+      list: list ?? (async () => models),
       endpoint: {
         baseUrl: 'http://fleet/models',
         apiKey: 'token-1',
@@ -599,59 +655,312 @@ test("a request's images go as dsh's attachment store gives them, after the text
   assert.doesNotMatch(inRun[1]?.text ?? '', /\/host\//u);
 });
 
-test("each way a response ends is dsh's: out of tokens, nothing answered, a failure in the stream, and a refusal before it, each by its code", async () => {
-  const text: PiMessagesEvent[] = [
+/** How a call ended, its finish's kind and code, as dsh routes it. */
+async function ending(
+  adapter: FleetAdapter,
+): Promise<{kind: string; failure?: LlmFailure}> {
+  const {chunks} = await streamed(
+    adapter,
+    request('anthropic/claude', [user('Hi.')]),
+  );
+  const finish = chunks.at(-1);
+  assert.equal(finish?.type, 'finish');
+  return finish.reason as {kind: string; failure?: LlmFailure};
+}
+
+/** Whether dsh tries a failure of the route's again, as its policy says. */
+function triedAgain(code: string | undefined): boolean {
+  return (
+    RETRY_POLICY.mode === 'normal' &&
+    code !== undefined &&
+    RETRY_POLICY.retryableCodes.includes(code)
+  );
+}
+
+test("each way a response ends is dsh's: out of tokens, nothing answered, and each failure the gateway says, by its code, dsh trying again only one the gateway says may be, with what the provider said of it", async () => {
+  const text: WireEvent[] = [
     {type: 'start'},
     {type: 'text_start', contentIndex: 0},
     {type: 'text_end', contentIndex: 0, content: 'Partly'},
   ];
-  const {adapter} = route([
-    {events: [...text, {type: 'done', reason: 'length', usage: USAGE}]},
-    {events: [{type: 'start'}, {type: 'done', reason: 'stop', usage: USAGE}]},
-    {
-      events: [
-        {type: 'start'},
-        {
-          type: 'error',
-          reason: 'error',
-          usage: USAGE,
-          errorMessage: '429 rate limit reached',
-        },
-      ],
-    },
-    {
-      status: 400,
-      statusText: 'Bad Request',
-      error: {
-        message: 'fleet: ann has no credential for anthropic',
-        code: 'failed_precondition',
+  const failing = (failure: ModelFailure): Answer => ({
+    events: [
+      {type: 'start'},
+      {
+        type: 'error',
+        reason: 'error',
+        usage: USAGE,
+        errorMessage: `the provider failed: ${failure.code}`,
+        failure,
       },
-    },
-    {
-      status: 403,
-      statusText: 'Forbidden',
-      error: {message: 'fleet: not your run', code: 'permission_denied'},
-    },
-  ]);
-  const finishes: unknown[] = [];
-  for (let call = 0; call < 5; call++) {
-    const {chunks} = await streamed(
-      adapter,
-      request('anthropic/claude', [user('Hi.')]),
-    );
-    const finish = chunks.at(-1) as {
-      reason: {kind: string; failure?: {code: string}};
-      replayState?: unknown;
-    };
-    finishes.push([finish.reason.kind, finish.reason.failure?.code]);
+    ],
+  });
+  const once = {retry: false, attempts: 1};
+  const cases: Array<[Answer, string, string | undefined, boolean]> = [
+    [
+      {events: [...text, {type: 'done', reason: 'length', usage: USAGE}]},
+      'max-tokens',
+      undefined,
+      false,
+    ],
+    [
+      {events: [{type: 'start'}, {type: 'done', reason: 'stop', usage: USAGE}]},
+      'error',
+      'EMPTY_RESPONSE',
+      true,
+    ],
+    [
+      failing({code: 'unavailable', ...once, attempts: 6}),
+      'error',
+      'SERVER',
+      false,
+    ],
+    [
+      failing({code: 'deadline_exceeded', ...once, attempts: 6}),
+      'error',
+      'SERVER',
+      false,
+    ],
+    [failing({code: 'internal', ...once}), 'error', 'SERVER', false],
+    [
+      failing({code: 'resource_exhausted', ...once}),
+      'error',
+      'RATE_LIMIT',
+      false,
+    ],
+    [
+      failing({code: 'resource_exhausted', reason: 'quota', ...once}),
+      'error',
+      'QUOTA',
+      false,
+    ],
+    [
+      failing({code: 'invalid_argument', reason: 'context_overflow', ...once}),
+      'error',
+      'CONTEXT_WINDOW_EXCEEDED',
+      false,
+    ],
+    [
+      failing({code: 'invalid_argument', ...once}),
+      'error',
+      'INVALID_REQUEST',
+      false,
+    ],
+    [failing({code: 'not_found', ...once}), 'error', 'UNKNOWN_MODEL', false],
+    [failing({code: 'unauthenticated', ...once}), 'error', 'AUTH', false],
+    [failing({code: 'permission_denied', ...once}), 'error', 'AUTH', false],
+    [failing({code: 'unknown', ...once}), 'error', 'UNKNOWN', false],
+    [
+      failing({code: 'unavailable', retry: true, attempts: 1}),
+      'error',
+      'STREAM_CLOSED',
+      true,
+    ],
+    [
+      failing({code: 'deadline_exceeded', retry: true, attempts: 1}),
+      'error',
+      'TIMEOUT',
+      true,
+    ],
+  ];
+  const {adapter} = route(cases.map(([answer]) => answer));
+  for (const [, kind, code, again] of cases) {
+    const reason = await ending(adapter);
+    assert.deepEqual([reason.kind, reason.failure?.code], [kind, code]);
+    assert.equal(triedAgain(code), again, String(code));
   }
-  assert.deepEqual(finishes, [
-    ['max-tokens', undefined],
-    ['error', 'EMPTY_RESPONSE'],
-    ['error', 'RATE_LIMIT'],
-    ['error', 'MISSING_CREDENTIAL'],
-    ['error', 'AUTH'],
+
+  const {adapter: limited} = route([
+    failing({
+      code: 'resource_exhausted',
+      retry: false,
+      status: 429,
+      retryAfterMs: 120000,
+      requestId: 'req-9',
+      attempts: 1,
+    }),
   ]);
+  assert.deepEqual((await ending(limited)).failure, {
+    message: 'the provider failed: resource_exhausted',
+    code: 'RATE_LIMIT',
+    status: 429,
+    providerRetryAfterMs: 120000,
+    requestId: 'req-9',
+  });
+});
+
+test("a refusal before the stream is dsh's by the gateway's code, or, said by what stands before the gateway, by its status", async () => {
+  const refusal = (status: number, code: string): Answer => ({
+    status,
+    statusText: 'Refused',
+    error: {message: `fleet: refused, ${code}`, code},
+  });
+  const cases: Array<[Answer, string, boolean]> = [
+    [refusal(400, 'failed_precondition'), 'MISSING_CREDENTIAL', false],
+    [refusal(403, 'permission_denied'), 'AUTH', false],
+    [refusal(401, 'unauthenticated'), 'AUTH', false],
+    [refusal(404, 'not_found'), 'UNKNOWN_MODEL', false],
+    [refusal(400, 'invalid_argument'), 'INVALID_REQUEST', false],
+    [refusal(500, 'internal'), 'SERVER', false],
+    [
+      {status: 502, statusText: 'Bad Gateway', body: '<html>502</html>'},
+      'TRANSPORT',
+      true,
+    ],
+  ];
+  const {adapter} = route(cases.map(([answer]) => answer));
+  for (const [, code, again] of cases) {
+    const reason = await ending(adapter);
+    assert.deepEqual([reason.kind, reason.failure?.code], ['error', code]);
+    assert.equal(triedAgain(code), again, code);
+  }
+});
+
+test("what becomes of the connection to the gateway is dsh's to try again: one that cannot be made, one cut mid-stream, a stream ended without its last event, one silent past the idle time; what is no pi-messages is not", async () => {
+  const begun = [
+    line({type: 'start'}),
+    line({type: 'text_start', contentIndex: 0}),
+    line({type: 'text_delta', contentIndex: 0, delta: 'Part'}),
+  ].join('');
+  const cases: Array<[Answer, string, boolean]> = [
+    [{unreachable: true}, 'TRANSPORT', true],
+    [
+      {
+        write: stream => {
+          stream.send(begun);
+          stream.cut();
+        },
+      },
+      'TRANSPORT',
+      true,
+    ],
+    [
+      {
+        write: stream => {
+          stream.send(begun);
+          stream.end();
+        },
+      },
+      'STREAM_CLOSED',
+      true,
+    ],
+    [
+      {
+        write: stream => {
+          stream.send(begun);
+        },
+      },
+      'TIMEOUT',
+      true,
+    ],
+    [
+      {
+        write: stream => {
+          stream.send('data: {"type": "text_st\n\n');
+        },
+      },
+      'MALFORMED_RESPONSE',
+      false,
+    ],
+  ];
+  const {adapter, asked} = route(
+    cases.map(([answer]) => answer),
+    {idleMs: 200},
+  );
+  for (const [, code, again] of cases) {
+    const reason = await ending(adapter);
+    assert.deepEqual([reason.kind, reason.failure?.code], ['error', code]);
+    assert.equal(triedAgain(code), again, code);
+  }
+  // The silent one was given up.
+  assert.equal(asked[3]?.signal?.aborted, true);
+});
+
+test("the gateway's heartbeat keeps a call that waits alive past the idle time", async () => {
+  const {adapter} = route(
+    [
+      {
+        write: async stream => {
+          for (let beat = 0; beat < 8; beat++) {
+            stream.send(':\n\n');
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          for (const event of SIGNED) {
+            stream.send(line(event));
+          }
+          stream.end();
+        },
+      },
+    ],
+    {idleMs: 200},
+  );
+  assert.deepEqual((await ending(adapter)).kind, 'tool-calls');
+});
+
+test("a caller slow to read a response the gateway ended is no silence of the gateway's: its failure is as the gateway said", async () => {
+  const {adapter} = route(
+    [
+      {
+        events: [
+          {type: 'start'},
+          {
+            type: 'error',
+            reason: 'error',
+            usage: USAGE,
+            errorMessage: 'the provider refused the credential',
+            failure: {code: 'unauthenticated', retry: false, attempts: 1},
+          },
+        ],
+      },
+    ],
+    {idleMs: 100},
+  );
+  const chunks: StreamChunk[] = [];
+  for await (const chunk of adapter.stream(
+    request('anthropic/claude', [user('Hi.')]),
+  )) {
+    // Read slower than the idle time.
+    await new Promise(resolve => setTimeout(resolve, 150));
+    chunks.push(chunk);
+  }
+  const finish = chunks.at(-1);
+  assert.equal(finish?.type, 'finish');
+  assert.equal(
+    finish.reason.kind === 'error' ? finish.reason.failure.code : undefined,
+    'AUTH',
+  );
+});
+
+test("the route's models, when the gateway gives none, fail as dsh routes why: a gateway not reached, one silent past the idle time, one that refuses dsh's user", async () => {
+  const failing = (list: () => Promise<ModelInfo[]>) =>
+    route([], {list, idleMs: 100}).adapter.listModels(ROUTE);
+  await assert.rejects(
+    failing(async () => {
+      throw new ConnectError('connect ECONNREFUSED', Code.Unavailable);
+    }),
+    {code: 'TRANSPORT'},
+  );
+  await assert.rejects(
+    failing(async () => {
+      throw new ConnectError('no token', Code.Unauthenticated);
+    }),
+    {code: 'AUTH'},
+  );
+  let given: AbortSignal | undefined;
+  await assert.rejects(
+    route([], {
+      list: ({signal} = {}) =>
+        new Promise((_, reject) => {
+          given = signal;
+          signal?.addEventListener('abort', () => {
+            reject(new ConnectError('the call was given up', Code.Canceled));
+          });
+        }),
+      idleMs: 100,
+    }).adapter.listModels(ROUTE),
+    {code: 'TIMEOUT'},
+  );
+  assert.equal(given?.aborted, true);
 });
 
 test("a call aborted while its response streams gives the gateway's call up, and ends aborted", async () => {

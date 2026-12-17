@@ -9,18 +9,26 @@
  * client at the gateway's endpoint, saying dsh's attribution, and, for a run's
  * session, the run it is for, as the gateway's `tau` names it; its events come
  * back as dsh's chunks (./stream.ts), with what a later request needs of the
- * response (./replay.ts).
+ * response (./replay.ts), and how it failed, if it did, by what the route saw
+ * of its exchange with the gateway (./exchange.ts). The gateway tries a
+ * call's provider again itself; dsh tries again, as the route's retry policy
+ * says, only what the gateway could not: a call whose connection to the
+ * gateway failed, or fell silent, and one the gateway says its caller may.
  * @module @sleepymug/dsh-tau/models/adapter
  */
 
 import type {AttachmentStore} from '@deepseek-ai/dsh-attachment';
+import {Code, ConnectError} from '@connectrpc/connect';
 import {
   attributionHeaders,
+  EMPTY_RESPONSE_CODE,
   LlmAdapter,
   LlmError,
   ReasoningEffortId,
+  resolveRetryPolicy,
 } from '@deepseek-ai/dsh-llm';
 import type {
+  BuiltinLlmFailureCode,
   GenerateOptions,
   ImageAttachmentAccess,
   ImageBlock,
@@ -29,6 +37,7 @@ import type {
   LlmResolvedModelInfo,
   ModelModality,
   PreparedAdapterCall,
+  ResolvedRetryPolicy,
   StreamChunk,
   ToolSchema,
 } from '@deepseek-ai/dsh-llm';
@@ -41,18 +50,49 @@ import {streamSimple} from '@earendil-works/pi-ai/api/pi-messages';
 import {getSupportedThinkingLevels} from '@earendil-works/pi-ai/models';
 import {normalizeContext} from '@earendil-works/pi-ai/utils/transcript';
 import type {ModelInfo, ModelsEndpoint} from '@sleepymug/fleet';
-import {HEADERS} from '@sleepymug/fleet-protocol/wire';
+import {HEADERS, MODELS_HEARTBEAT_MS} from '@sleepymug/fleet-protocol/wire';
 import type {Harness} from '../harness.ts';
 import {contextOf} from './context.ts';
+import {Exchange} from './exchange.ts';
 import {chunksOf} from './stream.ts';
 
 /** The route's name, the provider dsh's requests name. */
 export const ROUTE = 'fleet';
 
+/**
+ * How long the route hears nothing of the gateway before it gives a call up:
+ * four of the gateway's heartbeats, which it says while a call's stream is
+ * open, and for an answer to `Models.List`.
+ */
+export const IDLE_MS: number = 4 * MODELS_HEARTBEAT_MS;
+
+/**
+ * How dsh tries a call of the route again: as its own default policy does,
+ * five times at most, but only what the gateway could not, so that their
+ * tries never multiply: a call whose connection to the gateway failed,
+ * `TRANSPORT`, or fell silent, `TIMEOUT`; one the gateway says may be tried
+ * again, some of whose response had come, `STREAM_CLOSED`, or `TIMEOUT`; and
+ * one that answered nothing, `EMPTY_RESPONSE`, a failure only dsh calls one.
+ * A provider's failure the gateway gave up on, `SERVER` or `RATE_LIMIT`, is
+ * not; dsh offers each to be continued by hand.
+ */
+export const RETRY_POLICY: ResolvedRetryPolicy = resolveRetryPolicy(
+  {
+    mode: 'normal',
+    retryableCodes: [
+      'TRANSPORT',
+      'TIMEOUT',
+      'STREAM_CLOSED',
+      EMPTY_RESPONSE_CODE,
+    ] satisfies BuiltinLlmFailureCode[],
+  },
+  `the route ${ROUTE}'s retry policy`,
+);
+
 /** What the route uses of the gateway's models: the fleet SDK's. */
 export interface ModelsPort {
-  /** The models the caller can use now. */
-  list(): Promise<ModelInfo[]>;
+  /** The models the caller can use now; `signal` gives the call up. */
+  list(options?: {signal?: AbortSignal}): Promise<ModelInfo[]>;
   /** Where pi-ai's pi-messages client calls them. */
   readonly endpoint: ModelsEndpoint;
 }
@@ -79,6 +119,11 @@ export interface FleetAdapterParts {
     | undefined;
   /** Told what goes wrong outside a call. */
   log(message: string): void;
+  /**
+   * How long the route hears nothing of the gateway before it gives a call
+   * up; {@link IDLE_MS} without it, which a test shortens.
+   */
+  readonly idleMs?: number;
 }
 
 /**
@@ -121,6 +166,11 @@ export class FleetAdapter extends LlmAdapter {
     return {id: provider, name: "fleet's gateway"};
   }
 
+  /** The route's retry policy, {@link RETRY_POLICY}. */
+  override providerRetryPolicy(): ResolvedRetryPolicy {
+    return RETRY_POLICY;
+  }
+
   /** The models the gateway's user can use now, chat models alone. */
   override async listModels(
     provider: string,
@@ -155,16 +205,27 @@ export class FleetAdapter extends LlmAdapter {
     yield* this.call(options, await this.describe(options.model));
   }
 
-  /** The models the gateway gives now, kept for the calls that follow. */
+  /**
+   * The models the gateway gives now, kept for the calls that follow.
+   * @throws LlmError by why the gateway gave none: `TRANSPORT`, it could not
+   *     be reached; `TIMEOUT`, it said nothing for the idle time; `AUTH`, it
+   *     refused dsh's user; else `UNKNOWN`.
+   */
   private async refresh(): Promise<Described[]> {
-    const described = (await this.parts.models.list()).flatMap(
-      ({id, description}) => {
-        const model = description as unknown as Model<string>;
-        return model.type === undefined || model.type === 'chat'
-          ? [{id, model}]
-          : [];
-      },
-    );
+    const idleMs = this.parts.idleMs ?? IDLE_MS;
+    const deadline = AbortSignal.timeout(idleMs);
+    let listed: ModelInfo[];
+    try {
+      listed = await this.parts.models.list({signal: deadline});
+    } catch (error) {
+      throw listFailure(error, deadline.aborted, idleMs);
+    }
+    const described = listed.flatMap(({id, description}) => {
+      const model = description as unknown as Model<string>;
+      return model.type === undefined || model.type === 'chat'
+        ? [{id, model}]
+        : [];
+    });
     this.known = new Map(described.map(found => [found.id, found]));
     return described;
   }
@@ -218,12 +279,21 @@ export class FleetAdapter extends LlmAdapter {
     );
     const run = session === undefined ? undefined : this.parts.runOf(session);
     const {baseUrl, apiKey, fetch} = this.parts.models.endpoint;
-    // Stopping early, as a consumer gone, gives the call up.
+    // Stopping early, as a consumer gone, gives the call up, as does the
+    // gateway falling silent.
     const given = new AbortController();
     const signal =
       options.signal === undefined
         ? given.signal
         : AbortSignal.any([options.signal, given.signal]);
+    const exchange = new Exchange(
+      this.parts.idleMs ?? IDLE_MS,
+      options.signal,
+      signal,
+      () => {
+        given.abort(new Error('the route fleet: the gateway fell silent'));
+      },
+    );
     try {
       yield* chunksOf(
         streamSimple(
@@ -242,7 +312,10 @@ export class FleetAdapter extends LlmAdapter {
           normalizeContext(context),
           {
             apiKey,
-            fetch,
+            fetch: exchange.fetchOver(fetch),
+            onProviderStreamEvent: event => {
+              exchange.heard(event);
+            },
             signal,
             headers: {
               ...attributionHeaders(),
@@ -263,12 +336,42 @@ export class FleetAdapter extends LlmAdapter {
           answered: {api: model.api, provider: model.provider, id: model.id},
           contextWindow: model.contextWindow,
         },
-        options.signal,
+        () => exchange.seen(),
       );
     } finally {
+      exchange.stop();
       given.abort(new Error('the route fleet: the response is not read on'));
     }
   }
+}
+
+/**
+ * Why the gateway gave no models, as dsh routes it: by its Connect code,
+ * `unavailable`, it could not be reached, `TRANSPORT`, or `unauthenticated`
+ * or `permission_denied`, `AUTH`; `TIMEOUT`, once it said nothing for the
+ * idle time, `timedOut`; else `UNKNOWN`.
+ */
+function listFailure(
+  error: unknown,
+  timedOut: boolean,
+  idleMs: number,
+): LlmError {
+  const said = ConnectError.from(error);
+  const code = timedOut
+    ? 'TIMEOUT'
+    : said.code === Code.Unavailable
+      ? 'TRANSPORT'
+      : said.code === Code.Unauthenticated ||
+          said.code === Code.PermissionDenied
+        ? 'AUTH'
+        : 'UNKNOWN';
+  return new LlmError(
+    timedOut
+      ? `the route fleet: the gateway gave no models in ${String(idleMs)} ms`
+      : `the route fleet: the gateway gave no models: ${said.message}`,
+    code,
+    {cause: error},
+  );
 }
 
 /**

@@ -82,15 +82,52 @@ such as `anthropic/claude-sonnet-4-5`, the route being `fleet`:
   arguments as their raw JSON; then its usage, its input, its output and what
   was read from and written to a cache, the reasoning in the output; and how
   it ended: `stop`, `tool-calls`, `max-tokens`, or a failure, by its code as
-  dsh routes it. A response that ends with nothing in it is `EMPTY_RESPONSE`,
-  and one past the model's context window `CONTEXT_WINDOW_EXCEEDED`, so that
-  dsh retries or compacts as it does for any route. A call refused before its
-  response, as the gateway answers one, says the gateway's reason, its code
-  the route's: `AUTH`, no user's token or a run of a service dsh's user does
-  not serve; `MISSING_CREDENTIAL`, a provider the user has no credential for;
-  `UNKNOWN_MODEL`, a model no provider has; and what the provider said, as
-  `RATE_LIMIT` or `SERVER`. An aborted call gives the gateway's call up, and
-  ends aborted; a response no one reads on is given up too.
+  dsh routes it (below). A response that ends with nothing in it is
+  `EMPTY_RESPONSE`, and one pi-ai says went past the model's context window
+  `CONTEXT_WINDOW_EXCEEDED`, so that dsh retries or compacts as it does for
+  any route. An aborted call gives the gateway's call up, and ends aborted; a
+  response no one reads on is given up too.
+- **Failures** (`models/stream.ts`, `models/exchange.ts`) are read from what
+  the route saw of its exchange with the gateway, never from what a
+  failure's message says. The gateway owns the connection to a model's
+  provider, and tries a call again itself while none of its response has
+  reached the route; it ends a call that failed with its `error` event's
+  `failure`, why, and whether its caller may try again
+  (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/models.md),
+  which pi-ai's client passes over and the route hears with
+  `onProviderStreamEvent`. The route owns its own connection to the gateway,
+  which it watches at the fetch it gives pi-ai's client, over the fleet
+  SDK's. How a failed response ended is the first of these that holds:
+
+  | What the route saw | dsh's code | dsh tries again |
+  |---|---|---|
+  | its caller gave it up | `ABORTED`, aborted | no |
+  | nothing of the gateway, not its heartbeat, for the idle time | `TIMEOUT` | yes |
+  | the gateway's `failure`, saying its caller may try again, some of the response having come | `TIMEOUT`, `deadline_exceeded`; else `STREAM_CLOSED` | yes |
+  | the gateway's `failure`, one it gave up on, or that trying again cannot mend, by its code | `SERVER`, `unavailable`, `deadline_exceeded` or `internal`; `RATE_LIMIT`, `resource_exhausted`, `QUOTA` with the reason `quota`; `INVALID_REQUEST`, `invalid_argument`, `CONTEXT_WINDOW_EXCEEDED` with the reason `context_overflow`; `UNKNOWN_MODEL`, `not_found`; `AUTH`, `unauthenticated` or `permission_denied`; `UNKNOWN`, `unknown` | no |
+  | the gateway's refusal before the stream, by its code | `AUTH`, no user's token or a run of a service dsh's user does not serve; `MISSING_CREDENTIAL`, a provider the user has no credential for; `UNKNOWN_MODEL`, a model no provider has; `INVALID_REQUEST`, no such call; `TRANSPORT`, `unavailable`; `SERVER`, the gateway's own failure | `TRANSPORT` alone |
+  | a refusal that says no code, of what stands before the gateway | `TRANSPORT`, a server's error status; else `UNKNOWN` | `TRANSPORT` alone |
+  | the connection to the gateway not made, or failed mid-stream | `TRANSPORT` | yes |
+  | the gateway's stream ended without its last event | `STREAM_CLOSED` | yes |
+  | what the gateway sent, no pi-messages | `MALFORMED_RESPONSE` | no |
+
+  A failure the gateway says carries the provider's HTTP status, the wait it
+  asked, as `providerRetryAfterMs`, and its id of its answer, as
+  `requestId`. dsh offers each of `RATE_LIMIT`, `SERVER`, `TIMEOUT`,
+  `TRANSPORT`, `EMPTY_RESPONSE` and `STREAM_CLOSED` to be continued by hand.
+- **Retries.** dsh tries a call of the route again, as its retry policy,
+  `RETRY_POLICY`, says, only what the gateway could not, so that their tries
+  never multiply: `TRANSPORT`, `TIMEOUT`, `STREAM_CLOSED` and
+  `EMPTY_RESPONSE`, five times at most, as dsh's default policy waits, the
+  route's own, which `providerRetryPolicy` gives, and no config changes.
+- **The idle time.** The gateway says something at least every 15 seconds
+  while a call's stream is open, as it waits for a lane, for its provider,
+  or to try its provider again, a heartbeat if nothing else, so that the
+  route gives a call up once it hears nothing of the gateway for 60 seconds,
+  `IDLE_MS`, four heartbeats, from its fetch, the connection being gone.
+  The models' list, `Models.List`, is given up so too, `TIMEOUT`; a list
+  the gateway could not give fails `TRANSPORT`, the gateway not reached, or
+  `AUTH`, dsh's user refused, else `UNKNOWN`.
 - **Replay** (`models/replay.ts`). dsh keeps an assistant message's text,
   reasoning and tool calls, and, beside them, the replay state its adapter
   gave, which it gives back to the same adapter. The route's is what pi-ai
@@ -106,22 +143,27 @@ such as `anthropic/claude-sonnet-4-5`, the route being `fleet`:
 
 ## Not yet
 
-- No time bounds a response: one that stalls waits until its call is aborted.
+- The route hears nothing of the attempts the gateway makes for a call but
+  heartbeats; dsh's session shows none of them.
 - An image goes at the size dsh's attachment store normalized it to; nothing
   bounds a request's images.
 
 ## Built on
 
 - dsh's LLM seam, `@deepseek-ai/dsh-llm`: `LlmAdapter`, `ctx.llm.registerAdapter`,
-  its chunks and failures' codes, `attributionHeaders`, and its attachment
+  its chunks and failures' codes, `providerRetryPolicy` and
+  `resolveRetryPolicy`, `attributionHeaders`, and its attachment
   helpers, `requestImageHandleText`, `offloadedImageText`,
   `projectOffloadedImages` and `resolveImageAttachmentAccess`; dsh's
   attachment store, `@deepseek-ai/dsh-attachment`; and `@deepseek-ai/dsh-fs`,
   for where a host session's tools read an image.
 - pi-ai, `@earendil-works/pi-ai`, within its major version, `^1.10.0`, as
   fleet's gateway takes it: its
-  pi-messages client, `normalizeContext`, `getSupportedThinkingLevels` and
-  `isContextOverflow`, and its types.
+  pi-messages client, with its `fetch` and `onProviderStreamEvent`,
+  `normalizeContext`, `getSupportedThinkingLevels` and `isContextOverflow`,
+  and its types.
 - `@sleepymug/fleet`'s `fleet.models`, `list` and `endpoint`, and
-  `@sleepymug/fleet-protocol/wire`'s `HEADERS.run`, `fleet-run`.
+  `@sleepymug/fleet-protocol/wire`'s `HEADERS.run`, `fleet-run`,
+  `MODELS_HEARTBEAT_MS` and `ModelFailure`; `@connectrpc/connect`'s
+  `ConnectError`, for why the models' list failed.
 - `ctx.tauRuns`'s `harnessOf` and `runOf` (docs/dsh-tau/runs.md).

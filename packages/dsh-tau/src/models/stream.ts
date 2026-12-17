@@ -4,28 +4,73 @@
  * start, deltas and end, a tool call's arguments as their raw JSON; then its
  * usage, and how it ended, with the replay state of one that ended well
  * (./replay.ts). pi-ai ends a response that failed with an event, never by
- * throwing, which is a finish that failed, with its failure's code as dsh names
- * it.
+ * throwing, which is a finish that failed, its code as dsh routes it, read
+ * from what the route saw of its exchange with the gateway ({@link
+ * Exchanged}), never from what a failure's message says: the gateway's own
+ * account of a failure of its provider, or its refusal, or what became of
+ * the connection to it.
  * @module @sleepymug/dsh-tau/models/stream
  */
 
 import {
   CONTEXT_WINDOW_EXCEEDED_CODE,
   EMPTY_RESPONSE_CODE,
-  isContextWindowExceededError,
-  isQuotaExceededError,
   LlmError,
+  ProviderRequestId,
   QUOTA_EXCEEDED_CODE,
   ToolCallId,
 } from '@deepseek-ai/dsh-llm';
-import type {FinishReason, StreamChunk, TokenUsage} from '@deepseek-ai/dsh-llm';
+import type {
+  FinishReason,
+  LlmFailure,
+  StreamChunk,
+  TokenUsage,
+} from '@deepseek-ai/dsh-llm';
 import type {
   AssistantMessage as PiAssistant,
   AssistantMessageEvent,
   Usage,
 } from '@earendil-works/pi-ai';
 import {isContextOverflow} from '@earendil-works/pi-ai/utils/overflow';
+import type {ModelFailure} from '@sleepymug/fleet-protocol/wire';
 import {type ModelIdentity, replayOf} from './replay.ts';
+
+/**
+ * What the route saw of a call's exchange with the gateway, beside the
+ * response's events, as it stands when the response ends.
+ */
+export interface Exchanged {
+  /** Whether the call's caller gave it up. */
+  readonly aborted: boolean;
+  /**
+   * Whether the gateway said nothing, not even its heartbeat, for the route's
+   * idle time, and the call was given up.
+   */
+  readonly stalled: boolean;
+  /**
+   * The gateway's refusal of the call, before its stream: its HTTP status,
+   * and its code, a Connect code's name, if it said one, as the gateway says
+   * its own refusals.
+   */
+  readonly refused?: {readonly status: number; readonly code?: string};
+  /** Why the gateway said the call failed, on the event that ended it. */
+  readonly failure?: ModelFailure;
+  /**
+   * Whether the connection to the gateway failed, before its answer or while
+   * its stream was read.
+   */
+  readonly broken: boolean;
+  /** Whether the gateway's stream ended, as a stream does, its end read. */
+  readonly ended: boolean;
+}
+
+/** No more seen than the events: a response read from no exchange. */
+const NOTHING_SEEN: Exchanged = {
+  aborted: false,
+  stalled: false,
+  broken: false,
+  ended: true,
+};
 
 /** The model a response is of. */
 export interface Answering {
@@ -39,14 +84,14 @@ export interface Answering {
 
 /**
  * A response's events as dsh's chunks, ending with its usage and its finish.
- * @param signal - the caller's: a response that failed once it aborted was
- *     aborted.
+ * @param exchanged - what the route saw of the exchange, asked once the
+ *     response failed.
  * @throws LlmError `STREAM_CLOSED` for events that end without an end.
  */
 export async function* chunksOf(
   events: AsyncIterable<AssistantMessageEvent>,
   model: Answering,
-  signal: AbortSignal | undefined,
+  exchanged: () => Exchanged = () => NOTHING_SEEN,
 ): AsyncGenerator<StreamChunk> {
   for await (const event of events) {
     switch (event.type) {
@@ -128,7 +173,7 @@ export async function* chunksOf(
         break;
       case 'done': {
         yield {type: 'usage', usage: usageOf(event.message.usage)};
-        const reason = finishOf(event.message, model.contextWindow);
+        const reason = endedWith(event.message, model.contextWindow);
         yield {
           type: 'finish',
           reason,
@@ -146,15 +191,7 @@ export async function* chunksOf(
       }
       case 'error':
         yield {type: 'usage', usage: usageOf(event.error.usage)};
-        yield {
-          type: 'finish',
-          reason: finishOf(
-            signal?.aborted === true
-              ? {...event.error, stopReason: 'aborted'}
-              : event.error,
-            model.contextWindow,
-          ),
-        };
+        yield {type: 'finish', reason: failedWith(event.error, exchanged())};
         return;
       default:
         throw new TypeError(
@@ -186,90 +223,161 @@ export function usageOf(usage: Usage): TokenUsage {
   };
 }
 
-/** How a response ended, as dsh has it. */
-function finishOf(message: PiAssistant, contextWindow: number): FinishReason {
-  if (
-    isContextOverflow(message, contextWindow) ||
-    (message.stopReason === 'error' &&
-      message.errorMessage !== undefined &&
-      isContextWindowExceededError(message.errorMessage))
-  ) {
-    return {
-      kind: 'error',
-      failure: {
-        message:
-          message.errorMessage ??
-          `the model ${message.model} was given more than its context window`,
-        code: CONTEXT_WINDOW_EXCEEDED_CODE,
-      },
-    };
+/**
+ * How a response that ended well ended, as dsh has it: one with nothing in
+ * it, `EMPTY_RESPONSE`, and one pi-ai says overflowed the model's context
+ * window, as a provider that takes too long a request without a word does,
+ * `CONTEXT_WINDOW_EXCEEDED`, failures.
+ */
+function endedWith(message: PiAssistant, contextWindow: number): FinishReason {
+  if (isContextOverflow(message, contextWindow)) {
+    return failed({
+      message: `the model ${message.model} was given more than its context window`,
+      code: CONTEXT_WINDOW_EXCEEDED_CODE,
+    });
   }
   switch (message.stopReason) {
-    case 'stop':
-      return message.content.length === 0
-        ? {
-            kind: 'error',
-            failure: {
-              message: `the model ${message.model} answered nothing`,
-              code: EMPTY_RESPONSE_CODE,
-            },
-          }
-        : {kind: 'stop'};
     case 'length':
       return {kind: 'max-tokens'};
     case 'toolUse':
       return {kind: 'tool-calls'};
-    case 'aborted':
-      return {
-        kind: 'aborted',
-        failure: {
-          message: message.errorMessage ?? 'the call was aborted',
-          code: 'ABORTED',
-        },
-      };
-    case 'error': {
-      const text = message.errorMessage ?? 'the call failed';
-      return {kind: 'error', failure: {message: text, code: codeOf(text)}};
-    }
-    case 'pending':
-    case 'deferred':
-      return {
-        kind: 'error',
-        failure: {
-          message: `the model ${message.model} ended ${message.stopReason}`,
-          code: 'FLEET_MODELS',
-        },
-      };
+    case 'stop':
+      return message.content.length === 0
+        ? failed({
+            message: `the model ${message.model} answered nothing`,
+            code: EMPTY_RESPONSE_CODE,
+          })
+        : {kind: 'stop'};
+    default:
+      return failed({
+        message: `the model ${message.model} ended ${message.stopReason}`,
+        code: 'UNKNOWN',
+      });
+  }
+}
+
+/**
+ * How a response that failed ended, as dsh has it, by what the route saw of
+ * its exchange, the first that holds: given up by its caller, aborted; the
+ * gateway silent past the idle time, `TIMEOUT`; a failure the gateway said,
+ * by {@link codeOfFailure}; a refusal, by {@link codeOfRefusal}; the
+ * connection to the gateway failed, `TRANSPORT`; the gateway's stream ended
+ * without its last event, `STREAM_CLOSED`; else what the gateway sent was no
+ * pi-messages, `MALFORMED_RESPONSE`.
+ */
+function failedWith(message: PiAssistant, exchanged: Exchanged): FinishReason {
+  const text = message.errorMessage ?? 'the call failed';
+  if (exchanged.aborted) {
+    return {kind: 'aborted', failure: {message: text, code: 'ABORTED'}};
+  }
+  if (exchanged.stalled) {
+    return failed({
+      message:
+        'the route fleet: the gateway said nothing for too long, and the call was given up',
+      code: 'TIMEOUT',
+    });
+  }
+  const {failure, refused} = exchanged;
+  if (failure !== undefined) {
+    return failed({
+      message: text,
+      code: codeOfFailure(failure),
+      ...(failure.status === undefined ? {} : {status: failure.status}),
+      ...(failure.retryAfterMs === undefined
+        ? {}
+        : {providerRetryAfterMs: failure.retryAfterMs}),
+      ...(failure.requestId === undefined
+        ? {}
+        : {requestId: ProviderRequestId(failure.requestId)}),
+    });
+  }
+  if (refused !== undefined) {
+    return failed({message: text, code: codeOfRefusal(refused)});
+  }
+  if (exchanged.broken) return failed({message: text, code: 'TRANSPORT'});
+  return failed({
+    message: text,
+    code: exchanged.ended ? 'STREAM_CLOSED' : 'MALFORMED_RESPONSE',
+  });
+}
+
+/** A response that failed so. */
+function failed(failure: LlmFailure): FinishReason {
+  return {kind: 'error', failure};
+}
+
+/**
+ * The code dsh routes a failure the gateway said by: one the gateway says its
+ * caller may try again, as some of its response had come, `TIMEOUT` for a
+ * silence, else `STREAM_CLOSED`, a response cut short, both of which the
+ * route tries again (./adapter.ts); else one the gateway tried again itself,
+ * or that trying again cannot mend, by its code, each one the route does not
+ * try again, so that its tries and the gateway's never multiply: `AUTH`,
+ * `QUOTA`, `RATE_LIMIT`, `CONTEXT_WINDOW_EXCEEDED`, `INVALID_REQUEST`,
+ * `UNKNOWN_MODEL`, `SERVER` for a provider, or the gateway, that failed, or
+ * fell silent, after all the gateway's tries, and `UNKNOWN`.
+ */
+export function codeOfFailure(failure: ModelFailure): string {
+  if (failure.retry) {
+    return failure.code === 'deadline_exceeded' ? 'TIMEOUT' : 'STREAM_CLOSED';
+  }
+  switch (failure.code) {
+    case 'unauthenticated':
+    case 'permission_denied':
+      return 'AUTH';
+    case 'resource_exhausted':
+      return failure.reason === 'quota' ? QUOTA_EXCEEDED_CODE : 'RATE_LIMIT';
+    case 'invalid_argument':
+      return failure.reason === 'context_overflow'
+        ? CONTEXT_WINDOW_EXCEEDED_CODE
+        : 'INVALID_REQUEST';
+    case 'not_found':
+      return 'UNKNOWN_MODEL';
+    case 'unavailable':
+    case 'deadline_exceeded':
+    case 'internal':
+      return 'SERVER';
+    case 'unknown':
+      return 'UNKNOWN';
     default:
       throw new TypeError(
-        `no stop reason ${JSON.stringify(message.stopReason satisfies never)}`,
+        `no model failure ${JSON.stringify(failure.code satisfies never)}`,
       );
   }
 }
 
 /**
- * The code of a failure, as dsh routes it, from what it says: the gateway's
- * refusals, its HTTP status and its code's name, and what its provider said.
+ * The code dsh routes a refusal before the stream by: the gateway's, by its
+ * code, `AUTH`, no user's token or a run of a service dsh's user does not
+ * serve; `MISSING_CREDENTIAL`, a provider the user has no credential for;
+ * `UNKNOWN_MODEL`, a model no provider has; `INVALID_REQUEST`, no such call;
+ * `TRANSPORT`, a gateway that cannot take it now; `SERVER`, the gateway's
+ * own failure; and an answer that says no code, as of what stands before the
+ * gateway, a server's error `TRANSPORT`, the way to the gateway failing, any
+ * other `UNKNOWN`.
  */
-function codeOf(text: string): string {
-  if (/\b(?:401|403)\b|\(unauthenticated\)|\(permission_denied\)/u.test(text)) {
-    return 'AUTH';
+function codeOfRefusal({
+  status,
+  code,
+}: {
+  readonly status: number;
+  readonly code?: string;
+}): string {
+  switch (code) {
+    case 'unauthenticated':
+    case 'permission_denied':
+      return 'AUTH';
+    case 'failed_precondition':
+      return 'MISSING_CREDENTIAL';
+    case 'not_found':
+      return 'UNKNOWN_MODEL';
+    case 'invalid_argument':
+      return 'INVALID_REQUEST';
+    case 'unavailable':
+      return 'TRANSPORT';
+    case undefined:
+      return status >= 500 ? 'TRANSPORT' : 'UNKNOWN';
+    default:
+      return 'SERVER';
   }
-  if (isQuotaExceededError(text)) return QUOTA_EXCEEDED_CODE;
-  if (/\b429\b|rate.?limit/iu.test(text)) return 'RATE_LIMIT';
-  if (/\(failed_precondition\)/u.test(text)) return 'MISSING_CREDENTIAL';
-  if (/\(not_found\)/u.test(text)) return 'UNKNOWN_MODEL';
-  if (/\b(?:400|413)\b|invalid.?request|payload too large/iu.test(text)) {
-    return 'INVALID_REQUEST';
-  }
-  if (/\b5\d\d\b/u.test(text)) return 'SERVER';
-  if (/\btime(?:d)?\s*out\b|timeout/iu.test(text)) return 'TIMEOUT';
-  if (
-    /stream ended without|\b(?:network|connection|socket|fetch)\b|\bECONN[A-Z]+\b|other side closed|\bterminated\b|premature close/iu.test(
-      text,
-    )
-  ) {
-    return 'TRANSPORT';
-  }
-  return 'FLEET_MODELS';
 }
