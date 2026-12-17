@@ -12,18 +12,18 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {Code, ConnectError, createRouterTransport} from '@connectrpc/connect';
-import {Agents, Runs} from '@sleepymug/arun/rpc';
-import {systemPlatform} from '@sleepymug/dsh-arun/platform';
+import {Agents, Runs} from '@sleepymug/tau/rpc';
+import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {
   FakeFleet,
   FakeSessions,
   type TestBackend,
   testBackend,
-} from '@sleepymug/dsh-arun/testing';
+} from '@sleepymug/dsh-tau/testing';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import {encodeCaller, HEADERS} from '@sleepymug/fleet-protocol/wire';
 import {createClient, type TauClient} from '@sleepymug/tau';
-import {createRpcAdaptor, Registry, Tafs} from '@sleepymug/tau/rpc';
+import {createTafRpcAdaptor, Registry, Tafs} from '@sleepymug/tau/taf/rpc';
 import {tafHarness} from './harness.ts';
 import {TafStore} from './tafs.ts';
 
@@ -68,7 +68,7 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
     },
   });
   const client = createClient({
-    adaptors: {rpc: createRpcAdaptor({transport, project: work})},
+    adaptors: {rpc: createTafRpcAdaptor({transport, project: work})},
   });
   return {work, fleet, sessions, backend, definition, client};
 }
@@ -85,7 +85,7 @@ async function tafAt(
   return dir;
 }
 
-test("dsh-taf's service is fleet's taf, arun's API and tau's, private, its package tau's own, whose command calls agents through tau's fleet adaptor", async t => {
+test("dsh-taf's service is fleet's taf, tau's API and taf.v1's, private, its package tau's own, whose command calls agents through tau's fleet adaptor", async t => {
   const {definition} = await served(t);
   assert.equal(definition.name, 'taf');
   assert.deepEqual(

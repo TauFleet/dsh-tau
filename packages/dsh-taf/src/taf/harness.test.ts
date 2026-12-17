@@ -24,18 +24,13 @@ import {
   type Report,
   resolveCall,
   type Targets,
-} from '@sleepymug/arun';
-import {readContents} from '@sleepymug/arun/transfer';
-import {encodeCall, packCall, unpackResult} from '@sleepymug/arun/wire-tar';
-import {
-  checkTafCall,
-  describeTaf,
-  loadTaf,
-  packTaf,
-} from '@sleepymug/tau/format';
+} from '@sleepymug/tau/api';
+import {readContents} from '@sleepymug/tau/transfer';
+import {encodeCall, packCall, unpackResult} from '@sleepymug/tau/wire-tar';
+import {checkTafCall, describeTaf, loadTaf, packTaf} from '@sleepymug/tau/taf';
 import {Fleet} from '@sleepymug/fleet';
-import type {Admit, Caller, Harness, RunBox} from '@sleepymug/dsh-arun/harness';
-import {systemPlatform} from '@sleepymug/dsh-arun/platform';
+import type {Admit, Caller, Harness, RunBox} from '@sleepymug/dsh-tau/harness';
+import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {
   FakeFleet,
   FakeSessions,
@@ -43,7 +38,7 @@ import {
   type TestBackend,
   type TestBackendOptions,
   testBackend,
-} from '@sleepymug/dsh-arun/testing';
+} from '@sleepymug/dsh-tau/testing';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {
   DockerDriver,
@@ -233,7 +228,7 @@ async function make(
   };
 }
 
-/** A run's registry entry, as dsh-arun keeps it in `work`. */
+/** A run's registry entry, as dsh-tau keeps it in `work`. */
 async function entryOf(
   work: string,
   sessionId: string,

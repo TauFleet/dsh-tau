@@ -1,5 +1,5 @@
 /**
- * A TAF's init (https://github.com/TauFleet/tau/blob/main/docs/spec/init.md):
+ * A TAF's init (https://github.com/TauFleet/tau/blob/main/docs/taf/init.md):
  * the command a run's box runs, `sh -c`, in the agent's working directory
  * before the agent, as the TAF harness's init (./harness.ts), whose exit says
  * what comes next: the agent skipped, init's stdout the run's final text; the
@@ -9,9 +9,9 @@
  */
 
 import {create} from '@bufbuild/protobuf';
-import type {InitStep, PlannedRun, RunBox} from '@sleepymug/dsh-arun/harness';
+import type {InitStep, PlannedRun, RunBox} from '@sleepymug/dsh-tau/harness';
 import {SpawnRequestSchema} from '@sleepymug/fleet-protocol/box';
-import {initDecision} from '@sleepymug/tau/runner';
+import {initDecision} from '@sleepymug/tau/taf/runner';
 import type {TafPlan} from './admission.ts';
 
 /** How long a run's init, cancelled, has after SIGTERM before SIGKILL. */

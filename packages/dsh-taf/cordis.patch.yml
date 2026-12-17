@@ -1,9 +1,9 @@
 # dsh-taf's bundle patch: list dsh-taf after @deepseek-ai/dsh-base,
-# @deepseek-ai/dsh-web-app and @sleepymug/dsh-arun in a profile's bundles, as in
+# @deepseek-ai/dsh-web-app and @sleepymug/dsh-tau in a profile's bundles, as in
 # dsh's own `web` profile, which dsh-taf is installed in as it is
-# (docs/deploy.md). dsh-arun runs the runs, each a dsh session in a box of
+# (docs/deploy.md). dsh-tau runs the runs, each a dsh session in a box of
 # fleet's gateway, which must be running, `fleet-gateway`; dsh-taf is the TAF
-# runner on it, a harness of dsh-arun's (docs/dsh-taf/taf/index.md), which
+# runner on it, a harness of dsh-tau's (docs/dsh-taf/taf/index.md), which
 # serves fleet's service `taf`, whose package, tau, puts the `tau` command in
 # every run's box. Every session the web UI makes stays as dsh has it, with its
 # sandbox, its permission presets and its agent presets, with tau's primers,
@@ -19,7 +19,7 @@
     # `reasoningEffort`, each unset to follow dsh's default model, which a
     # person picks in the web UI. A profile sets them with a row of its own,
     # whose config replaces this one's whole, such as, for a model of fleet's
-    # gateway, on dsh-arun's route `fleet`,
+    # gateway, on dsh-tau's route `fleet`,
     #   - id: taf-model
     #     config: { provider: fleet, model: anthropic/claude-sonnet-4-5, reasoningEffort: high }
     # or the web UI's TAF model page, and a change reaches the next TAF's run's
@@ -27,8 +27,8 @@
     - id: taf-model
       name: '@sleepymug/dsh-taf/taf/model-plugin'
 
-    # The TAF runner, served by dsh-arun as fleet's service `taf`: arun's
-    # Agents and Runs, which the gateway's `arun` carries to it, and tau's
+    # The TAF runner, served by dsh-tau as fleet's service `taf`: tau's
+    # Agents and Runs, which the gateway's `tau` carries to it, and taf.v1's
     # Tafs and Registry, which a `tau` command calls directly, a box's as the
     # box's run's, the host's as its user's. Its agents are the TAFs registered
     # with it, in $DSH_HOME/taf/tafs/. `image` names the image of a run's box
@@ -60,13 +60,13 @@
 
 # ── The agent preset of a TAF's run's session ──
 #
-# dsh-arun makes a TAF's run's session with the `taf` preset, the harness's
+# dsh-tau makes a TAF's run's session with the `taf` preset, the harness's
 # (src/taf/harness.ts), which the web UI lists last. Its bash and file tools
-# have dsh-arun's box world, the session's box: a file system and a subprocess
+# have dsh-tau's box world, the session's box: a file system and a subprocess
 # runtime that serve nothing else, and bash over that, unconfined, since the
 # box is the session's own; its programs, which bash runs with `node`, run
 # there too. A session that is not a run's, as one a person gives this preset,
-# reaches nothing through them, and its steps fail (dsh-arun's box-reset).
+# reaches nothing through them, and its steps fail (dsh-tau's box-reset).
 - insert:
     - id: preset-taf
       name: '@deepseek-ai/dsh-agent-preset'
@@ -84,7 +84,7 @@
           # of dsh's sections about the host, which are false in a box; and
           # none of the host's tools.
           - id: box-prompt
-            name: '@sleepymug/dsh-arun/preset/prompt'
+            name: '@sleepymug/dsh-tau/preset/prompt'
             config:
               after: 'taf:where'
 
@@ -97,12 +97,12 @@
           # The box ready before each step, set up again from the run's plan
           # if it is gone, as after an archive, which the model is told once.
           - id: box-reset
-            name: '@sleepymug/dsh-arun/preset/reset'
+            name: '@sleepymug/dsh-tau/preset/reset'
 
           # The session's start on the model the taf-model row's config
           # names, in place of dsh's default, and its system prompt naming it.
           - id: start-model
-            name: '@sleepymug/dsh-arun/preset/model'
+            name: '@sleepymug/dsh-tau/preset/model'
 
           # The tools as they are, whatever the host presents (dsh's
           # DSH_TOOLS_MODE): a program the model writes runs in the box, with
@@ -112,14 +112,14 @@
             config:
               mode: native
 
-          # The box, as dsh-arun's box row has it: its file system and
+          # The box, as dsh-tau's box row has it: its file system and
           # processes, bash, foreground only, as a program that runs TAFs
           # waits for each, and the file tools; and, in it too, the TAF's
           # skills, each /taf/self/skills/<name>/SKILL.md, read from the box,
           # unwatched, as none of the paths are the host's, and the skill
           # tool, offered only to a session whose TAF has skills.
           - id: box
-            name: '@sleepymug/dsh-arun/preset/box'
+            name: '@sleepymug/dsh-tau/preset/box'
             config:
               plugins:
                 - id: skill-filesystem

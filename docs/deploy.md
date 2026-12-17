@@ -1,24 +1,111 @@
-# Deploying dsh-taf
+# Deploying
 
-dsh-taf runs on dsh-arun, beside fleet's gateway, which keeps the boxes,
-and with tau's command, `tau`:
+dsh-tau is not deployed on its own: it runs in a dsh profile with each
+harness built on it, such as dsh-taf, the TAF runner, or dsh-veripower, which
+deploys dsh-tau without dsh-taf, beside fleet's gateway, which keeps the boxes
+(https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md). What every
+deployment of a harness has in common comes first; what a harness's own
+deploy guide says is that harness's, its bundle, its images, its settings, as
+dsh-taf's, last.
+
+## The profile
+
+A dsh profile, at the dsh version dsh-tau names as its peers,
+`0.2.2-rc.5`, which dsh does not check, whose bundles are dsh's base and
+web bundles, then dsh-tau's, then each harness's, in that order
+(docs/dsh-tau/index.md#how-it-runs). In the profile's `package.json`,
+`$DSH_HOME/profiles/<name>/package.json`:
+
+```json
+{
+  "dsh": {"profile": {"bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "@sleepymug/dsh-tau", "<the harness's bundle>"]}}
+}
+```
+
+`dsh plugin --profile <name> add @sleepymug/dsh-tau <the harness's
+package>` adds them so to a profile made from dsh's web template; a
+harness's launcher may write the profile itself, as dsh-veripower's does.
+`dsh <name>` then starts it.
+
+## The gateway
+
+The gateway must run whenever dsh does. dsh-tau reaches it as fleet's
+clients do, as a user: `$FLEET_ADDRESS` and `$FLEET_TOKEN`, else the client
+config file, `$FLEET_CONFIG`, or `~/.config/fleet/config.yaml`
+(https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md#clients-elsewhere).
+That user's are:
+
+- **each harness's service**, private to the user unless the harness says it
+  is public, which takes an admin's token: reached by the user's clients and
+  by the boxes the user made, and no one else's;
+- **one dsh's at a time**, each harness's service
+  (docs/dsh-tau/index.md#harnesses);
+- **the runs' boxes**, and their model calls, on dsh-tau's route `fleet`,
+  with the user's credentials, or the gateway's public ones.
+
+## Images
+
+A harness's plan names the image of each run's box, an admitted one's name,
+or none, for the gateway's `default`. A run whose image the gateway has not
+admitted is refused as it is submitted, `failed_precondition`, saying how
+to admit it; it never runs in another. Admitting is an admin's
+(https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md#images), and an
+image built again is used once admitted again.
+
+## What it keeps
+
+dsh's home, `$DSH_HOME`, or `~/.dsh`, holds what outlives dsh, so a
+deployment keeps it, as a volume in a container:
+
+- the profile, whose `cordis.patch.yml` is where a deployment's settings
+  are, its rows' config replacing the bundles' rows' whole;
+- `sessions/`, each run's dsh session and its members', which the web UI
+  lists;
+- `tau/runs/`, the run registry, an entry and a folder for each run, with
+  its result, so that a dsh started later goes on with the runs: a run cut
+  short by a restart ends, `interrupted`, its result saying so for its
+  caller (docs/dsh-tau/backend.md);
+- what a harness keeps of its own, as dsh-taf the TAFs registered with it,
+  `taf/tafs/`.
+
+## Boxes, while it runs
+
+- A run's box that nothing uses is stopped after a minute, and started
+  again on its next use (`tau-runs`' `idleStopMs`).
+- A run that ended keeps its session and its box for its archive grace,
+  20 minutes from its end or its box's last use, so a person can look into
+  it, with the box terminal; then its session is archived, which removes its
+  box (`tau-backend`'s `archiveGraceMs`).
+- As dsh exits, it stops every box that is started; a dsh that dies leaves
+  its boxes running, until the next one loads and sweeps them.
+
+## In a container
+
+dsh binds one address, never every interface, so in a container it binds
+the container's own, `--host "$(hostname -i | cut -d ' ' -f 1)"`, and a
+browser that reaches it through a published port is trusted by naming that
+port's address, `--trusted-host 127.0.0.1:3080`. The gateway stays outside:
+its client config mounted as a secret, its mode kept, `$FLEET_CONFIG`
+naming it, and its socket mounted, or a TCP port it serves.
+
+## dsh-taf
+
+dsh-taf, the TAF runner, runs on dsh-tau, beside fleet's gateway, and with
+tau's command, `tau`:
 
 - fleet's gateway, `fleet-gateway`
   (https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md);
-- dsh-arun and dsh-taf, two dsh bundles in a profile with dsh's web app,
+- dsh-tau and dsh-taf, two dsh bundles in a profile with dsh's web app,
   such as dsh's own `web` profile, whose sessions stay as dsh has them:
-  dsh-arun runs each run a dsh session in a box of the gateway's, as every
-  harness on it is deployed
-  (https://github.com/TauFleet/dsh-arun/blob/dev/docs/deploy.md), and
-  dsh-taf is the TAF runner on it, served as fleet's service `taf`
+  dsh-tau runs each run a dsh session in a box of the gateway's, as above,
+  and dsh-taf is the TAF runner on it, served as fleet's service `taf`
   (docs/dsh-taf/index.md);
 - tau's command, `tau`, whose fleet adaptor calls agents through the
-  gateway's `arun`, and runs TAFs on dsh-taf's `taf`.
+  gateway's `tau`, and runs TAFs on dsh-taf's `taf`.
 
 On linux, with Docker and pnpm on the PATH:
 
-1. dsh, at the version dsh-taf names as its peer, which dsh does not
-   check:
+1. dsh, at the profile's version (above):
 
    ```
    npm install --global @deepseek-ai/dsh@0.2.2-rc.5
@@ -39,13 +126,11 @@ On linux, with Docker and pnpm on the PATH:
    npm install --global @sleepymug/tau
    ```
 
-4. dsh-arun and dsh-taf, which dsh makes the `web` profile for from its
-   template if it has none yet, both, in this order, since dsh has no
-   dependencies between bundles, and a profile without dsh-arun's leaves
-   dsh-taf waiting for it:
+4. dsh-tau and dsh-taf, which dsh makes the `web` profile for from its
+   template if it has none yet, both, in this order (above):
 
    ```
-   dsh plugin --profile web add @sleepymug/dsh-arun @sleepymug/dsh-taf
+   dsh plugin --profile web add @sleepymug/dsh-tau @sleepymug/dsh-taf
    ```
 
    A profile of its own works the same, made from dsh's web template
@@ -56,7 +141,7 @@ On linux, with Docker and pnpm on the PATH:
 
 5. tau's config, so that `tau` calls agents through the gateway by
    default, through tau's fleet adaptor, which fleet takes to the gateway's
-   services `arun` and `taf`, at the gateway's address
+   services `tau` and `taf`, at the gateway's address
    (https://github.com/TauFleet/tau/blob/dev/docs/spec/client.md#the-config-file):
 
    ```
@@ -64,10 +149,9 @@ On linux, with Docker and pnpm on the PATH:
    ```
 
 6. Signing in to a model provider, for the models of fleet's gateway,
-   which dsh-arun offers every session as its route `fleet`
-   (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/models.md),
-   by the gateway's ids, `<provider>/<model>`: the gateway keeps the
-   credential, as fleet's deploy guide says
+   which dsh-tau offers every session as its route `fleet`
+   (docs/dsh-tau/models.md), by the gateway's ids, `<provider>/<model>`:
+   the gateway keeps the credential, as fleet's deploy guide says
    (https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md), and
    `fleet models` lists the models dsh's user can use then:
 
@@ -91,11 +175,9 @@ as tau's config file says, or with `--adaptor fleet`. Each session the web
 UI makes runs one with the same command, in its bash, as the host, where its
 sandbox lets it write (docs/dsh-taf/primers/index.md); and in each TAF's
 box, the `tau` command, of the tau dsh-taf is installed with, runs one, as
-the box's run's. dsh-taf's `taf` is the private service of the user dsh-arun
-reaches the gateway as, one dsh's at a time, and the boxes of its runs are
-that user's, as every harness's are
-(https://github.com/TauFleet/dsh-arun/blob/dev/docs/deploy.md#the-gateway):
-a second dsh of that user's fails to load its `taf-backend`.
+the box's run's. dsh-taf's `taf` is the private service of the user dsh-tau
+reaches the gateway as, and the boxes of its runs are that user's, as every
+harness's are (The gateway, above).
 
 A profile names the image of a TAF's run's box, an admitted one's name, with
 a row of its own for `taf-backend` in its `cordis.patch.yml`, `~/.dsh/profiles/web/cordis.patch.yml` for the `web`
@@ -124,7 +206,7 @@ route `fleet` and the gateway's id of it:
 
 A TAF that relies on a service, such as notes, says so in its prompt, and
 runs only where the gateway has the service registered
-(https://github.com/TauFleet/tau/blob/dev/docs/spec/running.md).
+(https://github.com/TauFleet/tau/blob/dev/docs/taf/running.md).
 
 - dsh's sandbox, which confines the sessions the web UI makes, needs
   bubblewrap or Landlock on linux (dsh's sandbox-local).

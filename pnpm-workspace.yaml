@@ -7,7 +7,7 @@ allowBuilds:
   koffi: true
   node-pty: true
   protobufjs: true
-  # dsh-taf's client bundle; its binary is its platform package, which needs no script.
+  # dsh-tau's and dsh-taf's client bundles; its binary is its platform package, which needs no script.
   esbuild: false
   # buf's binary is its platform package, which needs no script.
   '@bufbuild/buf': false

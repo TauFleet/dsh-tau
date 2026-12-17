@@ -14,8 +14,8 @@ every agent has what it registers, whatever its preset:
 
 - tau's primers, as its tau library has them, each followed by dsh-taf's
   addition (docs/dsh-taf/taf/index.md), as two dsh skills (`primers.ts`):
-  `taf`, its `TAF.md`, what a TAF takes, what a run of one promises, and
-  how to run one, and `taf-dev`, its `TAF_DEV.md`, how to make one;
+  `taf`, its `TAF.md`, what an agent, or a TAF, takes, what a run of one
+  promises, and how to run one, and `taf-dev`, its `TAF_DEV.md`, how to make one;
 - a system-prompt section, `taf:host`, which says the session runs TAFs
   with the `tau` command in bash, `tau usage ./<dir>` showing what one
   takes and `tau run ./<dir> name=value …` running it, and `tau agents`
@@ -27,7 +27,7 @@ every agent has what it registers, whatever its preset:
 ## Design
 
 - **A session on the host runs TAFs as the host does:** its bash runs the
-  `tau` command, which reaches the gateway's `arun`, and dsh-taf's `taf`, as
+  `tau` command, which reaches the gateway's `tau`, and dsh-taf's `taf`, as
   the host's client, with the host's config (`~/.config/tau/config.yaml`,
   its adaptor `fleet`, and fleet's client config, its address and token).
   So its runs are the host's, not the session's: the host reaches them, as
@@ -45,7 +45,7 @@ every agent has what it registers, whatever its preset:
   rather than a section of every prompt: the runtime skills `taf` and
   `taf-dev`, registered at the top, in dsh's skill registry, each the
   file's text, then dsh-taf's addition's. A TAF's run's session does not list
-  them: they are the host's, which dsh-arun's `box-prompt` hides from a
+  them: they are the host's, which dsh-tau's `box-prompt` hides from a
   run's session, and its box has the files; and the `taf` preset
   leaves out `taf:host`, which is false in a box, saying in its place where
   the box has the primers (docs/dsh-taf/taf/index.md).

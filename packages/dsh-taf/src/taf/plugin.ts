@@ -1,8 +1,8 @@
 /**
  * taf-backend, the TAF runner (./harness.ts), as a dsh plugin: dsh-taf's
  * cordis.patch.yml mounts it in the profile it is installed in, beside
- * dsh-arun's bundle, whose `ctx.arunBackend` serves it as fleet's service
- * `taf`, for as long as the plugin is loaded: its runs dsh-arun's, each a dsh
+ * dsh-tau's bundle, whose `ctx.tauBackend` serves it as fleet's service
+ * `taf`, for as long as the plugin is loaded: its runs dsh-tau's, each a dsh
  * session with the `taf` agent preset in a box of its own, starting on
  * `ctx.tafModel`'s model; its agents the TAFs registered with it, in dsh-taf's
  * folder of the dsh home. Its config names the dsh home, and the image of a
@@ -11,15 +11,15 @@
  */
 
 import type {Context} from '@deepseek-ai/cordis';
-import type {} from '@sleepymug/dsh-arun/services';
-import {systemPlatform} from '@sleepymug/dsh-arun/platform';
+import type {} from '@sleepymug/dsh-tau/services';
+import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {tafPaths} from '../paths.ts';
 import type {} from '../services.ts';
 import {tafHarness} from './harness.ts';
 import {TafStore} from './tafs.ts';
 
 export const name = 'taf-backend';
-export const inject: string[] = ['arunBackend', 'tafModel'];
+export const inject: string[] = ['tauBackend', 'tafModel'];
 
 export interface Config {
   /** The dsh home, absolute. */
@@ -39,7 +39,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   // Refused as the gateway refuses the service, as while another dsh of this
   // user's serves `taf`.
-  const served = await ctx.arunBackend.serve(
+  const served = await ctx.tauBackend.serve(
     tafHarness({
       tafs: new TafStore(paths.tafs),
       model: ctx.tafModel,

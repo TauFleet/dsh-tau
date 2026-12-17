@@ -1,0 +1,184 @@
+# dsh-tau/runs
+
+The runs and their boxes: each run of a harness's agent is a box of fleet's
+gateway's and, made by the backend (docs/dsh-tau/backend.md), a dsh session,
+whose id is the run's. The runs admit a run's call through its harness, make
+its box, have the harness furnish it, keep the run's registry entry, start,
+stop, remove and set the box up again, and pack the run's result from it. They
+use nothing of dsh's.
+
+## Provides
+
+`tau-runs` (`@sleepymug/dsh-tau/runs/plugin`), a dsh plugin that dsh-tau's
+`cordis.patch.yml` mounts: the runs (`runs.ts`), as `ctx.tauRuns`, and the
+client of fleet's gateway, as `ctx.fleet`, at the gateway's address
+(https://github.com/TauFleet/fleet/blob/dev/docs/fleet/index.md). Its config:
+
+| Field | What it is |
+|---|---|
+| `dshHome` | The dsh home, absolute, as `dshHomePath()` in the patch. |
+| `idleStopMs` | How long a run's box, started, runs while nothing occupies it before it is stopped; unset, a minute. The patch sets 60 s. |
+
+`ctx.tauRuns` is typed by what each that builds on it uses (`ports.ts`): the
+backend, `RunLifecycle`; and the box world, the presets' plugins and the box
+terminal, `RunBoxes`, which take a run's session or a member of the run (below)
+alike:
+
+- `runOf(session)`, at once, the run a session is, or is a member of;
+- `entry(session)`, the run's registry entry (below);
+- `harnessOf(session)`, at once, the harness of the run, if it is served now;
+- `cwdOf(session)`, at once, the agent's working directory in the run's box;
+- `boxPath(session, path)`, at once, where a path of the session's work is
+  in the run's box: its project, and what is in it, in the agent's working
+  directory;
+- `boxFor(session)`, the started box of the run, a `RunBox`, its id
+  and `api`, the box API of the started box, which a call does not start, the
+  world's own holds keeping it started; started if it is not, and set up again
+  from the run's plan if it is gone; it fails while the session is archived;
+- `hold(session, occupant)`, the same, occupied by `occupant`, a turn, a
+  shell (docs/dsh-tau/shell.md), a process, a call or a file call, until its
+  release, so the box is not stopped for being idle while it is in use;
+  `occupy` occupies it without asking for it to start, as a running agent
+  does.
+
+## Design
+
+- **Setting up a run** (`create`), the first part of a submit, goes in this
+  order:
+  1. Here `session-<uuid>` is minted, the form dsh's session ids take, which
+     the dsh session gets, and the run's folder made,
+     `$DSH_HOME/tau/runs/<session>/`.
+  2. Its project and its user are its caller's (docs/dsh-tau/backend.md):
+     a client's names its project, an absolute path, taken through its
+     symlinks, and its user is the client's; a run's runs are in its own
+     project, and its user's; and those of a box that is no run's are in
+     `$DSH_HOME/tau/boxes/`, the box owner's.
+  3. Its harness admits the call into the run's plan
+     (docs/dsh-tau/index.md#harnesses), keeping what it needs in the run's
+     folder.
+  4. It makes the box on fleet's gateway, its labels the plan's, then
+     dsh-tau's, which win: `dsh.session`, the session's id; `dsh.service`,
+     the harness's service, whose run it is; `dsh.agent`, the run's agent;
+     and, for a run a run started, `dsh.parent`, that run's session. Its
+     environment is the plan's; its `services` every plain service
+     registered at that moment, a service that is no tau backend, as fleet's
+     `isTauBackend` says, since the gateway fixes a box's services as it makes
+     it, the gateway's `tau`, through which a box reaches every agent, and
+     the harness's `boxServices`; its image the plan's, if it names one. A
+     plan that asks for one the gateway has not admitted, `NO_IMAGE`, is
+     refused, `FAILED_PRECONDITION`, saying which, and how to admit one.
+  5. It starts the box, and has the harness furnish it from the plan.
+  6. It writes the registry entry.
+
+  The box then stops once it has been idle for the idle time, unless the run's
+  start uses it first, as a submit's does. A failure removes the box and the
+  run's folder.
+- **The registry** (`registry.ts`) has one JSON file per run,
+  `$DSH_HOME/tau/runs/<session>.json`: the harness's service, whose run it
+  is; who started the run, its caller, and whose it is, its user; the box, the
+  gateway's id of it; the run's agent, the project, the session's first message
+  and the request id it is sent under, whether the harness's init runs first,
+  each file of the call with its place in the box, the agent's working
+  directory, what the box is made with, and the harness's own part of the plan;
+  when it was made, when it was given its prompt, when and how its run ended,
+  when its result was first given back, when its caller released it, when its
+  session was first archived, when its box was last left by what used it after
+  the run ended, and when the box was last set up again, if it was. Beside it,
+  the run's folder holds what the harness keeps, and the run's result,
+  `result.tar`. An entry is written last, so an entry means a box that is set
+  up, and before the dsh session is made; forgetting a run deletes its entry
+  first, then its folder. So the entry is what makes a run, and a folder
+  without one is what a dsh that died on the way left. A runs loaded later
+  finds its runs there. Only ids of the form the runs mint name an entry,
+  since they are file names.
+- **A box gone is set up again** from the run's plan, when a start of it fails
+  because the gateway says it is gone (`BOX_GONE`), its container removed by
+  other means, or does not know it (`NO_BOX`), as after an unarchive: a new box
+  made with the same labels and environment, from the plan's image, and every
+  plain service registered now, which its harness furnishes as when the run
+  began; the entry records its id, and when, which the agent is told of once
+  (docs/dsh-tau/preset.md). The box is then as it was when the run began: what
+  the agent did in the box is gone. A run whose harness is not served now
+  cannot have its box set up again.
+- **What a run gives back**, once its last turn completed, is got back from
+  its box, on the host (`result.ts`), into a scratch folder of the run's: by
+  its harness's `collect`, which says where each output is there, or else
+  `fetchOutputs` of `@sleepymug/dsh-tau/files`: for each `out` and `replace`
+  file, only what is at its place, `Box.Stat`, then `Box.Get`, at the same
+  path there. tau's `checkOutputs` checks the outputs against the run's
+  files, and `packResult` packs them into the run's folder, a symlink packed as
+  a symlink, never followed; then the runs read it again, `decodeResult`,
+  which checks each output's content as it comes, and checks its report
+  against the run's files, `checkReport`: an output for each `out` and
+  `replace` file, of its kind, and the agent's own text. One that does not
+  fit, or that the box cannot give, fails the run, its failure naming the
+  box's paths, not the scratch folder's, whatever got it back: a harness says
+  what its run gives back, and dsh-tau that it is what tau takes. A run that
+  failed gives nothing back, and nothing is got from its box: its result holds
+  how it ended alone.
+- **dsh-tau stops an idle box**, since fleet's gateway starts and stops
+  none of its own accord. A run's box runs while anything occupies it: its
+  agent while it runs (the backend follows `agent/status` and
+  `agent/disposed`, and occupies the box without starting it), the world's
+  file calls and processes, a harness's init, and the box terminal's shells,
+  each through `hold` from before it asks for the box until nothing of it can
+  reach the box. A box that is started, as the gateway's watch tells it, and
+  that nothing occupies, is stopped after the idle time, unless something
+  occupies it again meanwhile; its next use starts it again. So is one started
+  by other means, as with `fleet box sh`, or left running by a dsh before this
+  one, which the runs follow from when they load. A run's end has its box
+  stopped at once, unless something occupies it, and then as soon as nothing
+  does. As dsh exits, the runs stop every box that is started; a dsh that dies
+  leaves its boxes running, until the next one loads.
+- **One `SessionBox` per run** (`session-box.ts`) keeps all that is the box's
+  on dsh-tau's side: the box's id, which a box set up again changes; the
+  run's operations on it, one after another, so that a start, a stop, a pack
+  and a release keep their order; what occupies it, and the stop of the box
+  once it is idle; its state, as the gateway tells it; and whether it is
+  archived.
+- **Which sessions are a run's, and which boxes.** The runs read the
+  registry's entries as they load, each run's service, user, project, working
+  directory and box, and keep them as runs are made, set up again and removed,
+  so that `isRun`, `runOf`, `harnessOf`, `boxPath` and `runOfBox` answer at
+  once, as a process's start, which cannot wait, needs.
+- **A run's members** work in its box as its session does: each session a
+  run's session starts, as dsh's subagents, and each one a member starts,
+  joins the run (`join`) as dsh creates its agent, before its first step, and
+  again as dsh resumes it, as after a restart; the backend's plugin follows
+  dsh's `agent/created`, whose session's header names its parent
+  (`dsh/members.ts`). dsh writes the header itself, so it is all a member is
+  known by, and nothing of it is kept: a member is the run's while the run is
+  not forgotten. Its tools work in the run's box, its turns occupy it, and its
+  model calls are the run's; it has no result, status or release of its own,
+  and the backend sees only its run.
+- **Loading sweeps what a dsh that died left**, before any run is set up: a
+  run's folder without an entry, the run's boxes, labelled `dsh.session` with
+  its id, then the folder; and the boxes labelled with a run that has an
+  entry, other than its entry's box, made as its box was set up again. A box
+  labelled with a session this registry does not know, as another dsh's on the
+  same gateway, is let be; what cannot be removed now is logged, and swept as
+  the runs next load.
+
+## Not yet
+
+- What a harness keeps of a run, and its result, are kept whole, however
+  large, in the run's folder.
+- A box left by a dsh that died while it set up a run stays. `fleet box list`
+  shows it, its labels naming its session, and `fleet box rm` removes it.
+- fleet's gateway must be running before dsh-tau loads: its client connects
+  at once, and dsh-tau does not start the gateway.
+- A member is known once dsh creates or resumes its agent: before that, as
+  for a subagent's session dsh has not resumed since a restart, its session
+  works in no box.
+
+## Built on
+
+- fleet's gateway, through `@sleepymug/fleet`: `create`, `list`,
+  `serviceList`, with each service's protobuf services, `isTauBackend`,
+  `TAU_SERVICE`, and of each `FleetBox`, `api`, `watch`, `start`, `stop`,
+  `remove`, `put` and `get`, with `reasonOf`; the box API's `Stat`;
+  `@sleepymug/fleet-protocol`'s box API and failures, and
+  `@sleepymug/fleet-protocol/pack`'s trees, for what is got from a box.
+- `@sleepymug/tau/api`: `checkOutputs`, `checkReport` and `kindAt`, and the
+  protocol's types; `@sleepymug/tau/wire-tar`'s `decodeResult` and
+  `packResult`.

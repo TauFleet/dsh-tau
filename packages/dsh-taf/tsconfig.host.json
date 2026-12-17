@@ -6,5 +6,6 @@
     "tsBuildInfoFile": "tsconfig.tsbuildinfo"
   },
   "include": ["src"],
-  "exclude": ["src/client"]
+  "exclude": ["src/client"],
+  "references": [{ "path": "../dsh-tau/tsconfig.host.json" }]
 }

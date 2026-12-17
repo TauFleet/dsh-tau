@@ -3,12 +3,12 @@
  * own in a temporary folder, `fleet-gateway` on it, with the notes service
  * registered, each of the fleet fleet-trace is installed with, and the
  * scripted model (./model.ts) its custom provider; a dsh home of its own,
- * whose profile links the dsh-arun and dsh-taf fleet-trace is installed with,
+ * whose profile links the dsh-tau and dsh-taf fleet-trace is installed with,
  * and fleet-trace's driver (./driver.ts), and has every session on the
- * scripted model through dsh-arun's route `fleet`; dsh itself, fleet-trace's,
+ * scripted model through dsh-tau's route `fleet`; dsh itself, fleet-trace's,
  * started
  * on a free port; there, a run of the TAF, through dsh-taf's service `taf`,
- * and the gateway's `arun` for the run's life, as `tau run --adaptor fleet`
+ * and the gateway's `tau` for the run's life, as `tau run --adaptor fleet`
  * does it on the host, or a session
  * given a prompt, as the web UI makes one, through the driver's; and, once
  * it has ended, every run released, every box removed, dsh and the gateway
@@ -39,8 +39,8 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {type Call, createClient, type TafAdaptor} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
-import {createFleetAdaptor, FLEET_TAF_SERVICE} from '@sleepymug/tau/rpc';
-import {arunPaths} from '@sleepymug/dsh-arun/paths';
+import {createFleetAdaptor, FLEET_TAF_SERVICE} from '@sleepymug/tau/fleet';
+import {tauPaths} from '@sleepymug/dsh-tau/paths';
 import {Fleet} from '@sleepymug/fleet';
 import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
@@ -112,7 +112,7 @@ const ADMIN = 'fleet-trace';
 const MODEL = {provider: 'mock', id: 'mock-model'};
 
 /**
- * The labels dsh-arun gives a run's box: its session, the service whose run it
+ * The labels dsh-tau gives a run's box: its session, the service whose run it
  * is, and the run that started it.
  */
 const LABELS = {
@@ -350,9 +350,9 @@ function gatewayConfigFile(scratch: string): string {
 
 /**
  * The profile of a scratch dsh home, `fleet`: dsh's base and web bundles,
- * as dsh's own `web` profile has them, then fleet-trace's dsh-arun and
+ * as dsh's own `web` profile has them, then fleet-trace's dsh-tau and
  * dsh-taf, linked; the driver, on its socket in the home; and dsh's default
- * model the scripted one, through dsh-arun's route `fleet`, so that every
+ * model the scripted one, through dsh-tau's route `fleet`, so that every
  * session is on it, a run's and the session a prompt is given; installed with
  * dsh's own `plugin`, in `env`.
  */
@@ -360,7 +360,7 @@ async function profile(home: string, env: NodeJS.ProcessEnv): Promise<void> {
   const dir = join(home, 'profiles', 'fleet');
   mkdirSync(dir, {recursive: true});
   const packages = Object.fromEntries(
-    [packageDir('@sleepymug/dsh-arun'), packageDir('@sleepymug/dsh-taf')].map(
+    [packageDir('@sleepymug/dsh-tau'), packageDir('@sleepymug/dsh-taf')].map(
       path => [packageName(path), path],
     ),
   );
@@ -571,7 +571,7 @@ function drive(socket: string, request: Request): Promise<Settled> {
 /**
  * Release every run, each with the runs it started: each run's box says
  * its session, the service whose run it is, and the run that started it, in
- * its labels; through the gateway's `arun`, which knows it by the service.
+ * its labels; through the gateway's `tau`, which knows it by the service.
  */
 async function releaseRuns(
   gateway: ScratchGateway,
@@ -614,13 +614,13 @@ async function services(gateway: ScratchGateway): Promise<string[]> {
   }
 }
 
-/** A run's prompt, as dsh-arun's registry in the dsh home has it. */
+/** A run's prompt, as dsh-tau's registry in the dsh home has it. */
 function promptOf(home: string, sessionId: string): string {
   return String(
     (
       JSON.parse(
         readFileSync(
-          join(arunPaths(home, 'fleet-trace').runs, `${sessionId}.json`),
+          join(tauPaths(home, 'fleet-trace').runs, `${sessionId}.json`),
           'utf8',
         ),
       ) as {prompt?: unknown}

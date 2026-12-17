@@ -8,7 +8,7 @@
  * them as the host does, through fleet's gateway, its runs the host's; a
  * TAF's session, in its box, as its run's, which the `taf` preset tells it of
  * in their place, leaving the section out (../preset/prompt.ts); the skills
- * are the host's, which dsh-arun's box-prompt hides from it.
+ * are the host's, which dsh-tau's box-prompt hides from it.
  * @module @sleepymug/dsh-taf/primers/plugin
  */
 

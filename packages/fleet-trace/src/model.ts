@@ -1,7 +1,7 @@
 /**
  * The scripted model: an OpenAI-compatible chat endpoint on localhost, which
  * the scratch gateway calls as its custom provider `mock`, for dsh's sessions,
- * on dsh-arun's route `fleet`. It answers the scenario's conversation, a
+ * on dsh-tau's route `fleet`. It answers the scenario's conversation, a
  * request with tools carrying the prompt, the TAF's or the session's, with the
  * scenario's next step, one per tool result it has had back, and its final
  * text after the last; the conversation of a run the scenario starts, a

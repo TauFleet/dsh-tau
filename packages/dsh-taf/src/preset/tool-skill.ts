@@ -15,11 +15,11 @@ import type {
   ToolDefinition,
   ToolRegistrationOptions,
 } from '@deepseek-ai/dsh-tools';
-import type {} from '@sleepymug/dsh-arun/services';
+import type {} from '@sleepymug/dsh-tau/services';
 import type {TafPlan} from '../taf/admission.ts';
 
 export const name = 'taf-tool-skill';
-export const inject: string[] = [...toolSkill.inject, 'arunRuns'];
+export const inject: string[] = [...toolSkill.inject, 'tauRuns'];
 export const Config: typeof toolSkill.Config = toolSkill.Config;
 
 /**
@@ -27,7 +27,7 @@ export const Config: typeof toolSkill.Config = toolSkill.Config;
  * skills.
  */
 export function hasSkills(
-  runs: Pick<Context['arunRuns'], 'runOf' | 'entry'>,
+  runs: Pick<Context['tauRuns'], 'runOf' | 'entry'>,
 ): (context: ToolActivationContext) => Promise<boolean> {
   return async ({agent}) => {
     const run = runs.runOf(agent.session.header.id);
@@ -39,7 +39,7 @@ export function hasSkills(
 
 export function apply(ctx: Context, config: toolSkill.Config): void {
   const {tools} = ctx;
-  const when = hasSkills(ctx.arunRuns);
+  const when = hasSkills(ctx.tauRuns);
   // tool-skill registers through `ctx.tools` alone; its other calls are the
   // context's own.
   const shim: Context = Object.create(ctx, {

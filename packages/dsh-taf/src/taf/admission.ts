@@ -1,7 +1,7 @@
 /**
  * Admitting a run of a TAF, as tau's runner helpers do
- * (https://github.com/TauFleet/tau/blob/dev/docs/spec/runner.md), into its
- * plan, dsh-arun's (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/runs.md):
+ * (https://github.com/TauFleet/tau/blob/dev/docs/taf/runner.md), into its
+ * plan, dsh-tau's (https://github.com/TauFleet/dsh-tau/blob/dev/docs/dsh-tau/runs.md):
  * its TAF, which its submit brings first, or the registered one, is read into
  * the run's box's layout, in the run's folder, as the box will have it at its
  * root (./layout.ts); the call is checked against it, each file placed there
@@ -17,15 +17,15 @@
 
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import type {Envelope} from '@sleepymug/arun';
-import {unpackCall} from '@sleepymug/arun/wire-tar';
+import type {Envelope} from '@sleepymug/tau/api';
+import {unpackCall} from '@sleepymug/tau/wire-tar';
 import type {
   Admission,
   PlacedFile,
   RunFolder,
-} from '@sleepymug/dsh-arun/harness';
-import {unpackTaf} from '@sleepymug/tau/format';
-import {type AdmittedTaf, admitTaf} from '@sleepymug/tau/runner';
+} from '@sleepymug/dsh-tau/harness';
+import {unpackTaf} from '@sleepymug/tau/taf';
+import {type AdmittedTaf, admitTaf} from '@sleepymug/tau/taf/runner';
 import {PRIMERS, textOf} from '../primers/primers.ts';
 import {messageOf} from '../util/error.ts';
 import {CONTEXT, CONTEXT_VARIABLE, FOLDERS, SELF, placer} from './layout.ts';
@@ -41,7 +41,7 @@ export const BOX_ENV: Record<string, string> = {
   [CONTEXT_VARIABLE]: CONTEXT,
 };
 
-/** dsh-taf's own part of a run's plan, which dsh-arun keeps with the run. */
+/** dsh-taf's own part of a run's plan, which dsh-tau keeps with the run. */
 export interface TafPlan {
   /** The names of the TAF's skills. */
   skills: string[];
@@ -68,7 +68,7 @@ export function layoutOf(folder: RunFolder): string {
 }
 
 /**
- * Admit a run: `taf`, tau's archive of the TAF it runs, and `call`, arun's
+ * Admit a run: `taf`, tau's archive of the TAF it runs, and `call`, tau's
  * archive of its envelope and the content of its files, laid out as the
  * run's box has them.
  */

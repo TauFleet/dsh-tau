@@ -1,13 +1,13 @@
 /**
  * taf-prompt, what the system prompt of a TAF's run's session says of TAFs, as
- * a dsh plugin that dsh-taf's `taf` agent preset mounts, after dsh-arun's
+ * a dsh plugin that dsh-taf's `taf` agent preset mounts, after dsh-tau's
  * box-prompt, which says where the model works, how its run ends and what its
  * files are: that the TAF's own directory is /taf/self (../taf/layout.ts);
  * where tau's TAF.md and TAF_DEV.md are, and when to read each; and that the
  * box's `tau` command runs TAFs. It leaves out dsh-taf's section on running
  * TAFs from the host, which the host's sessions have (../primers/plugin.ts).
  * The skills of tau's primers, which every session has (../primers/primers.ts),
- * are the host's, which dsh-arun's box-prompt hides: a TAF's session reads the
+ * are the host's, which dsh-tau's box-prompt hides: a TAF's session reads the
  * primers in its box.
  * @module @sleepymug/dsh-taf/preset/prompt
  */

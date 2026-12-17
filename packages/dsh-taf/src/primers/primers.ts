@@ -3,9 +3,9 @@
  * promises, and TAF_DEV.md, how to make one, as tau's library has them, each
  * followed by dsh-taf's addition, in its `primers/`, what it does of them as a
  * backend: what a TAF asks of it in `backends`
- * (https://github.com/TauFleet/tau/blob/main/docs/spec/metadata.md) is its
+ * (https://github.com/TauFleet/tau/blob/main/docs/taf/metadata.md) is its
  * addition to TAF_DEV.md's alone. Every session that works on the host has
- * them (./plugin.ts), and dsh-arun's box-prompt hides them, the host's, from a
+ * them (./plugin.ts), and dsh-tau's box-prompt hides them, the host's, from a
  * run: a TAF's session reads them in its box, where the box's layout puts them
  * (../taf/placement.ts).
  * @module @sleepymug/dsh-taf/primers/primers

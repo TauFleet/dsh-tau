@@ -1,23 +1,23 @@
 # dsh-taf/taf
 
-The TAF runner, a harness of dsh-arun's
-(https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/index.md#harnesses),
-served as fleet's service `taf`: arun's `Agents` and `Runs`
-(https://github.com/TauFleet/arun/blob/dev/docs/spec/rpc.md), which the
-gateway's own `arun` carries calls to, as to any arun backend, knowing its runs
-as `taf/<id>` (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/arun.md);
-and tau's `Tafs` and `Registry`
-(https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), which tau's fleet
+The TAF runner, a harness of dsh-tau's
+(docs/dsh-tau/index.md#harnesses),
+served as fleet's service `taf`: tau's `Agents` and `Runs`
+(https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), which the
+gateway's own `tau` carries calls to, as to any tau backend, knowing its runs
+as `taf/<id>` (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/tau.md);
+and `taf.v1`'s `Tafs` and `Registry`
+(https://github.com/TauFleet/tau/blob/dev/docs/taf/rpc.md), which tau's fleet
 adaptor calls on `taf` itself. Its agents are the TAFs registered with it; a
 run of one, by its name, or of a TAF a call brings, by value, is a run of
-dsh-arun's: a dsh session with the `taf` agent preset, in a box of its own,
+dsh-tau's: a dsh session with the `taf` agent preset, in a box of its own,
 which dsh-taf lays out from the run's TAF and call with tau's runner helpers
-(https://github.com/TauFleet/tau/blob/dev/docs/spec/runner.md), and whose init
+(https://github.com/TauFleet/tau/blob/dev/docs/taf/runner.md), and whose init
 it runs. A run comes as a **TAF** and a **call**, and goes back as a
 **result**: the TAF's archive, as tau's
-https://github.com/TauFleet/tau/blob/dev/docs/spec/serialization.md has it, and
-the call's and the result's, as arun's
-https://github.com/TauFleet/arun/blob/dev/docs/spec/serialization.md has them.
+https://github.com/TauFleet/tau/blob/dev/docs/taf/serialization.md has it, and
+the call's and the result's, as its
+https://github.com/TauFleet/tau/blob/dev/docs/spec/serialization.md has them.
 The caller's adaptor packs the TAF and the call from its files, and checks the
 result and puts it at its paths, so the runner never learns a caller's paths.
 
@@ -27,10 +27,10 @@ Two dsh plugins, which dsh-taf's `cordis.patch.yml` mounts, and the preset of a
 TAF's run's session:
 
 - `taf-backend` (`@sleepymug/dsh-taf/taf/plugin`): the TAF runner
-  (`harness.ts`), served by `ctx.arunBackend` as `taf` for as long as the plugin
-  is loaded, its sessions starting on `ctx.tafModel`'s model. A runner whose
-  service the gateway refuses, `NAME_TAKEN`, as while another dsh of the same
-  user's serves `taf`, fails to load. Its config:
+  (`harness.ts`), served by `ctx.tauBackend` as `taf` for as long as the plugin
+  is loaded, its sessions starting on `ctx.tafModel`'s model; one dsh's at a
+  time, as every harness's service is (docs/dsh-tau/index.md#harnesses). Its
+  config:
 
   | Field | What it is |
   |---|---|
@@ -39,13 +39,13 @@ TAF's run's session:
 
 - `taf-model` (`@sleepymug/dsh-taf/taf/model-plugin`): the model every TAF's
   run's session starts on (`model.ts`), in place of dsh's default, as
-  `ctx.tafModel`, which the runner gives dsh-arun as its `startModel`. Its
+  `ctx.tafModel`, which the runner gives dsh-tau as its `startModel`. Its
   config is the model's fields alone, each unset by default, to follow dsh's
   default model, which a person picks in the web UI:
 
   | Field | What it is |
   |---|---|
-  | `provider`, `model` | The route, together, as dsh's model picker names them: a provider of dsh's and its id of a model. A model of fleet's gateway's, which the gateway calls with the credential its user signed in with, `fleet models login <provider>`, is dsh-arun's route `fleet` and the gateway's id of the model, `<provider>/<model>` (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/models.md). |
+  | `provider`, `model` | The route, together, as dsh's model picker names them: a provider of dsh's and its id of a model. A model of fleet's gateway's, which the gateway calls with the credential its user signed in with, `fleet models login <provider>`, is dsh-tau's route `fleet` and the gateway's id of the model, `<provider>/<model>` (docs/dsh-tau/models.md). |
   | `reasoningEffort` | The reasoning effort, as the provider names it; unset, the route's own, or, without a route, dsh's default's. |
 
   A profile sets them with a row of its own, which replaces the row's whole
@@ -67,8 +67,8 @@ TAF's run's session:
   without its provider, fails the plugin as it loads, or, changed later, the
   first request of each session that starts.
 
-What the service serves, each call for its caller, as dsh-arun reaches it
-(https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/backend.md):
+What the service serves, each call for its caller, as dsh-tau reaches it
+(docs/dsh-tau/backend.md):
 
 | Method | What it does |
 |---|---|
@@ -76,47 +76,47 @@ What the service serves, each call for its caller, as dsh-arun reaches it
 | `Runs.Submit` | A run of the TAF registered as `agent`, for the call: the TAF as it is registered now, which a later registration of the name changes nothing of. |
 | `Tafs.Submit`, `{ start: { agent, project? } }`, then the TAF, then the call | A run of the TAF the call brings, named `agent`, through the same run's life. A TAF or a call that breaks the spec, and a call that does not fit its TAF, are `invalid_argument`. |
 | `Registry.Register`, `Registry.Unregister` | Keep the TAF the call brings as the agent `name`, replacing one registered by that name; drop the one registered as `name`, `not_found` for none; runs of it under way go on. Any caller that reaches the service registers and drops them. |
-| `Runs.Status`, `Result`, `Trace`, `Release`, `List` | dsh-arun's, of the runner's runs, as the caller reaches them. |
+| `Runs.Status`, `Result`, `Trace`, `Release`, `List` | dsh-tau's, of the runner's runs, as the caller reaches them. |
 
 dsh-taf's agents are its registered TAFs alone, so a name it is asked to
 register is never another of its agents': it replaces the TAF of that name. A
-name another arun backend has too is the gateway's `arun`'s to say: it lists
+name another tau backend has too is the gateway's `tau`'s to say: it lists
 neither, and refuses either by that name, saying whose it is.
 
 What the service is (`harness.ts`), as the gateway lists it:
 
 | Field | What it is |
 |---|---|
-| `name` | `taf`, tau's `FLEET_TAF_SERVICE`, so a run's id through the gateway's `arun` is `taf/<session>`. |
+| `name` | `taf`, tau's `FLEET_TAF_SERVICE`, so a run's id through the gateway's `tau` is `taf/<session>`. |
 | `description` | That it runs TAFs, each a dsh session in a box of its own: those registered with it, by name, and those a call brings, by their directory. |
-| `schema`, `services` | arun's and tau's own, `routesDescriptors()` of `@sleepymug/tau/rpc`, each file once, with their comments; `Agents`, `Runs`, `Tafs` and `Registry`. |
+| `schema`, `services` | `tau.v1`'s and `taf.v1`'s, `routesDescriptors()` of `@sleepymug/tau/taf/rpc`, each file once, with their comments; `Agents`, `Runs`, `Tafs` and `Registry`. |
 | `package` | tau, `@sleepymug/tau`, as installed beside dsh-taf: every box made with `taf`, every run's box among them, has the `tau` command on its PATH, and `@sleepymug/tau` to import, its client. |
-| `env` | `TAU_ADAPTOR=fleet`, so the box's `tau` calls agents through tau's fleet adaptor: by name, and every run's life, through the gateway's `arun`, and TAFs a call brings, and the registry, through `taf`. |
+| `env` | `TAU_ADAPTOR=fleet`, so the box's `tau` calls agents through tau's fleet adaptor: by name, and every run's life, through the gateway's `tau`, and TAFs a call brings, and the registry, through `taf`. |
 | `commands`, `client` | What the `tau` command does, and how a program uses `defaultClient()` of `@sleepymug/tau`, for the box's README, which points to `/fleet/services/taf/TAF.md`, in the package, for what a call is. |
 | `public` | Unset: private, the service of the user dsh reaches the gateway as, reached by that user's clients and the boxes that user made, every run's box among them. |
 
 The patch also declares `taf`, the agent preset a TAF's run's session has,
-last in the web UI's list: a persona; dsh-arun's `box-prompt`, its run's
-section after `taf:where`, and the TAF's section (`preset/prompt.ts`, below);
-dsh-arun's `box-reset` and `start-model`; the tools as they are, whatever the
-host presents; in its `box` group, dsh-arun's box world, its file system and
+last in the web UI's list: a persona; dsh-tau's `box-prompt`, its run's
+section after `taf:where`, and dsh-taf's section (`preset/prompt.ts`, below);
+dsh-tau's `box-reset` and `start-model`; the tools as they are, whatever the
+host presents; in its `box` group, dsh-tau's box world, its file system and
 subprocess runtime
-(https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/world.md), and over
+(docs/dsh-tau/world.md), and over
 them dsh's local bash, bash in the foreground only, whose commands run until
 they end, unless the model gives one a timeout, since a program that runs TAFs
-waits for each, described as it is in a box, through dsh-arun's `tool-bash`,
+waits for each, described as it is in a box, through dsh-tau's `tool-bash`,
 read/write/edit and read_image, the TAF's skills, and the `skill` tool for a
 TAF with skills (`preset/tool-skill.ts`); and compaction. What its rows register reaches only the
 sessions of that preset
-(https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/preset.md).
+(docs/dsh-tau/preset.md).
 
 ## Design
 
 - **Admitting a run** (`admission.ts`), all before any box is made, into the
-  run's plan (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/runs.md):
+  run's plan (docs/dsh-tau/runs.md):
   the TAF, the one the call brings, or the registered one, packed as it is
   now, is read with tau's `unpackTaf`, which checks its archive, into the run's
-  box's layout, `layout/` in the run's folder, at `/taf/self`; arun's
+  box's layout, `layout/` in the run's folder, at `/taf/self`; tau's
   `unpackCall` reads the call into the layout too, tau's `admitTaf` checking
   the envelope against the TAF, each file's mode and kind, each extra file's
   name, and the args against the schema, before any content is read; each file
@@ -124,7 +124,7 @@ sessions of that preset
   prompt and the init, if the TAF has one, are expanded with where the box has
   each file, `/taf/self` for `${self}`; each `out` folder that is a `dir` is
   made; and the run's context, `/taf/context.json`
-  (https://github.com/TauFleet/tau/blob/dev/docs/spec/context.md), and tau's
+  (https://github.com/TauFleet/tau/blob/dev/docs/taf/context.md), and tau's
   `TAF.md` and `TAF_DEV.md`, each followed by dsh-taf's addition, are written
   there. Then it reads what the TAF asks of dsh-taf, its entry in `taf.json`'s
   `backends`, `dsh-taf`, refusing a key it does not know. Problems name the TAF
@@ -136,10 +136,11 @@ sessions of that preset
   of the TAF's skills, and its init's expanded command.
 - **Furnishing the box** is putting the layout in it as one tree, a tar
   archive unpacked at `/` (`Box.Put`): as the run begins, and each time
-  dsh-arun sets the box up again, after it was gone, which so is as it was when
+  dsh-tau sets the box up again, after it was gone, which so is as it was when
   the run began, before any init. Nothing of the runner runs in the box.
-- **Places**, as `layout.ts` has them, each under the base name of the
-  caller's path, or, for an `in` given a list of paths, the file's name:
+- **Places**, as `layout.ts` has them, each keeping the name tau's rule
+  gives it (https://github.com/TauFleet/tau/blob/dev/docs/spec/calls.md#places),
+  in a folder of its file's mode:
 
   | What | Where in the box |
   |---|---|
@@ -148,11 +149,11 @@ sessions of that preset
   | an `out` file | `/taf/out/<base name>` |
   | the TAF's own directory, `${self}` | `/taf/self` |
   | the run's context, which `TAF_CONTEXT` names | `/taf/context.json` |
-  | tau's `TAF.md`, what a TAF takes and what a run of one promises, with dsh-taf's addition, for the agent to read | `/taf/TAF.md` |
+  | tau's `TAF.md`, what an agent, or a TAF, takes and what a run of one promises, with dsh-taf's addition, for the agent to read | `/taf/TAF.md` |
   | tau's `TAF_DEV.md`, how to make a TAF, with dsh-taf's addition, for the agent to read | `/taf/TAF_DEV.md` |
 
-  A place keeps its base name, as arun's backend helpers ask: a file whose
-  base name is taken in its folder is in a folder of its own there, named
+  Since a place keeps its base name, as tau's backend helpers ask, a file
+  whose base name is taken in its folder is in a folder of its own there, named
   for the file, with a suffix if that is taken too: `/taf/in/notes.md`,
   then `/taf/in/extra/notes.md` for the file `extra`. An `out` file has no
   content in a call. Its folder is made for a `dir`, and only its parent for a
@@ -166,37 +167,35 @@ sessions of that preset
   `invalid_argument`. A run of one by its name packs it as it is then, so a
   run is the TAF it began with, and its box, set up again, too.
 - **The init** of a TAF that has one (`init.ts`,
-  https://github.com/TauFleet/tau/blob/dev/docs/spec/init.md) is the runner's
-  init, which dsh-arun runs as the run's watch begins, in its box, which it
+  https://github.com/TauFleet/tau/blob/dev/docs/taf/init.md) is the runner's
+  init, which dsh-tau runs as the run's watch begins, in its box, which it
   occupies until it exits: the box runs `sh -c` with the command, one
   `Box.Spawn` call, in the agent's working directory, `/taf/workspace`, in the
   box's environment, with `TAF_CONTEXT`, from which it reads the args, and the
   services' commands on its PATH, so a program of the TAF's, such as
   `node ${self}/init.mts`, can run TAFs with the `tau` command, its runs the
-  run's. Its exit says what comes next, as tau's `initDecision` says: 0,
-  `TAF_SKIP`, ends the run without the agent, init's stdout its text, which
-  succeeds as if the agent had, packing what init left; 100, `TAF_RUN`, gives
-  the session its prompt as it is; 101, `TAF_FALLBACK`, and any other exit, or
-  a signal, gives it the prompt followed by a note that init failed, how it
-  ended, and what it wrote to stdout and stderr, each in a fenced block.
-  Releasing the run cancels the call, which ends the init's process group,
-  SIGTERM, then SIGKILL after five seconds.
+  run's. Its exit says what comes next, as tau's spec has it and its
+  `initDecision` reads it: a run init does without the agent packs what init
+  left, and a session whose init failed gets the prompt followed by a note
+  that it failed, how it ended, and what it wrote to stdout and stderr, each
+  in a fenced block. Releasing the run cancels the call, which ends the
+  init's process group, SIGTERM, then SIGKILL after five seconds.
 - **What dsh-taf is as a backend** is its additions to tau's primers,
   `primers/TAF.md` and `primers/TAF_DEV.md` in the package, which follow each
   primer wherever dsh-taf gives it, as `primers/primers.ts` reads them, a
   host's skill (docs/dsh-taf/primers/index.md) or a box's file (above), as
-  https://github.com/TauFleet/tau/blob/dev/docs/spec/metadata.md asks of a
+  https://github.com/TauFleet/tau/blob/dev/docs/taf/metadata.md asks of a
   backend: what a TAF asks of dsh-taf, its entry in `taf.json`'s `backends`,
   `dsh-taf`, and what dsh-taf does with each key, is `primers/TAF_DEV.md`'s
   alone, and what a caller sees of it, as a run refused, `primers/TAF.md`'s.
-- **The system prompt** of a TAF's run's session is dsh-arun's
-  (https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/preset.md), with
-  a section of the TAF's, `taf:where` (`preset/prompt.ts`), after where the
+- **The system prompt** of a TAF's run's session is dsh-tau's
+  (docs/dsh-tau/preset.md), with
+  dsh-taf's section, `taf:where` (`preset/prompt.ts`), after where the
   model works: the TAF's own directory, `/taf/self`, which it reads but does
   not change; to read tau's `TAF.md` before running a TAF, and `TAF_DEV.md`
-  before making or changing one; and that the box's service `taf`'s command
-  runs TAFs. It leaves out dsh-taf's section on running TAFs from the host,
-  `taf:host`, which is false in a box.
+  before making or changing one; and that the `tau` command, which the box's
+  service `taf` puts on its PATH, runs TAFs. It leaves out dsh-taf's section
+  on running TAFs from the host, `taf:host`, which is false in a box.
 - **The `skill` tool** is offered only to a session whose TAF has skills:
   the preset mounts dsh's `tool-skill` through `preset/tool-skill.ts`, which
   registers its `skill` with a condition dsh checks each step, the session's
@@ -208,7 +207,7 @@ sessions of that preset
   stands, so it does not do it again.
 - **tau's primers are no skills in a box.** Every session on the host has
   `TAF.md` and `TAF_DEV.md` as the skills `taf` and `taf-dev`
-  (docs/dsh-taf/primers/index.md), which are the host's, so dsh-arun's
+  (docs/dsh-taf/primers/index.md), which are the host's, so dsh-tau's
   `box-prompt` hides them from a run's session, as it does every skill of the
   host's: a TAF's run's session lists neither, and reads the files in its box.
 - **The TAF's skills** are dsh's: the preset mounts dsh's file-system skill
@@ -220,15 +219,15 @@ sessions of that preset
   no host path.
 - **A run from a box is the box's run's.** The `tau` command in a run's box
   is tau's client, whose fleet adaptor, as the box's environment says, calls
-  the gateway's `arun`, and `taf`, on the box's services socket, on which the
+  the gateway's `tau`, and `taf`, on the box's services socket, on which the
   gateway knows the box, and says which box each call comes from, which a box
-  cannot say for itself; dsh-arun serves each as the box's run's. So a run a
+  cannot say for itself; dsh-tau serves each as the box's run's. So a run a
   box starts is that run's, in its project, reached by it alone, besides its
   user's clients; and the client in the box packs the TAF and the call from the
   box's files, and puts the result at the box's paths.
 - **Printing.** The runner prints what its init decided through its
-  platform's `log`, on dsh's stderr, after `dsh-taf:`; dsh-arun prints what it
-  does with the runs after `dsh-arun:`.
+  platform's `log`, on dsh's stderr, after `dsh-taf:`; dsh-tau prints what it
+  does with the runs after `dsh-tau:`.
 
 ## Not yet
 
@@ -240,15 +239,15 @@ sessions of that preset
 
 ## Built on
 
-- dsh-arun's harness interface, `ctx.arunBackend`, its platform, and its
+- dsh-tau's harness interface, `ctx.tauBackend`, its platform, and its
   presets' and box world's modules, which the `taf` preset mounts.
-- `@sleepymug/tau`: the runner helpers, `@sleepymug/tau/runner` (`admitTaf`,
-  `initDecision`); `@sleepymug/tau/format`'s `unpackTaf`, `loadTaf`,
-  `packTaf`, `describeTaf` and a TAF's `expand`; and `@sleepymug/tau/rpc`'s
-  `routes`, `routesDescriptors`, `Tafs`, `Registry` and `FLEET_TAF_SERVICE`.
-- `@sleepymug/arun`: `AGENT_NAME` and the protocol's types;
-  `@sleepymug/arun/wire-tar`'s `unpackCall`; and `@sleepymug/arun/rpc`'s
-  `Agents` and `Runs`.
+- `@sleepymug/tau`: its API, `@sleepymug/tau/api`, `AGENT_NAME` and the
+  protocol's types; `@sleepymug/tau/wire-tar`'s `unpackCall`; and
+  `@sleepymug/tau/rpc`'s `Agents` and `Runs`. For TAF, the runner helpers,
+  `@sleepymug/tau/taf/runner` (`admitTaf`, `initDecision`);
+  `@sleepymug/tau/taf`'s `unpackTaf`, `loadTaf`, `packTaf`, `describeTaf` and
+  a TAF's `expand`; `@sleepymug/tau/taf/rpc`'s `routes`, `routesDescriptors`,
+  `Tafs` and `Registry`; and `@sleepymug/tau/fleet`'s `FLEET_TAF_SERVICE`.
 - `@sleepymug/fleet-protocol`'s box API, `Spawn`, the boxes' layout, and its
   pack's trees, for what is put in a box.
 - `@deepseek-ai/schemastery` for taf-model's volatile config; dsh's
@@ -260,17 +259,17 @@ sessions of that preset
 
 fleet's gateway runs on its own, `fleet-gateway`
 (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/index.md#the-command),
-its first admin and the client config dsh-arun reaches it with made once by
-`fleet-gateway init`. dsh's `web` profile lists dsh-arun and then dsh-taf after
+its first admin and the client config dsh-tau reaches it with made once by
+`fleet-gateway init`. dsh's `web` profile lists dsh-tau and then dsh-taf after
 dsh's base and web bundles, in `$DSH_HOME/profiles/web/package.json`:
 
 ```json
 {
   "dependencies": {
-    "@sleepymug/dsh-arun": "link:<dsh-arun checkout>",
+    "@sleepymug/dsh-tau": "link:<checkout>/packages/dsh-tau",
     "@sleepymug/dsh-taf": "link:<checkout>/packages/dsh-taf"
   },
-  "dsh": { "profile": { "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "@sleepymug/dsh-arun", "@sleepymug/dsh-taf"] } }
+  "dsh": { "profile": { "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "@sleepymug/dsh-tau", "@sleepymug/dsh-taf"] } }
 }
 ```
 
@@ -280,12 +279,12 @@ the dsh the repository pins, serves `taf` with the web host, and the host's
 config file says (docs/deploy.md). On dsh's stderr:
 
 ```
-dsh-arun: serving taf
-dsh-arun: created session-4a65… of taf in box-1c2d…, with the prompt:
+dsh-tau: serving taf
+dsh-tau: created session-4a65… of taf in box-1c2d…, with the prompt:
 Read /taf/in/notes.md, and add what it says to the pages in /taf/workspace/site it concerns, in a
 terse style. Then write what you changed to /taf/out/report.md.
-dsh-arun: started session-4a65… in /home/me/notes, and gave it its prompt
-dsh-arun: session-4a65… ended
-dsh-arun: released session-4a65…, whose session the reaper archives after its archive grace
-dsh-arun: reaped session-4a65…: archived its session, removed its box box-1c2d…, and forgot the run
+dsh-tau: started session-4a65… in /home/me/notes, and gave it its prompt
+dsh-tau: session-4a65… ended
+dsh-tau: released session-4a65…, whose session the reaper archives after its archive grace
+dsh-tau: reaped session-4a65…: archived its session, removed its box box-1c2d…, and forgot the run
 ```

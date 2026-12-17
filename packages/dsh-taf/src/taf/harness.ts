@@ -1,39 +1,39 @@
 /**
- * The TAF runner, as dsh-arun's harness (docs/dsh-taf/taf/index.md): served as
- * fleet's service `taf`, arun's `Agents` and `Runs`
- * (https://github.com/TauFleet/arun/blob/dev/docs/spec/rpc.md) and tau's
+ * The TAF runner, as dsh-tau's harness (docs/dsh-taf/taf/index.md): served as
+ * fleet's service `taf`, tau's `Agents` and `Runs`
+ * (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md) and taf.v1's
  * `Tafs` and `Registry`
- * (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), each call
- * served by dsh-arun for its caller. Its agents are the TAFs registered with it
+ * (https://github.com/TauFleet/tau/blob/dev/docs/taf/rpc.md), each call
+ * served by dsh-tau for its caller. Its agents are the TAFs registered with it
  * (./tafs.ts); a run of one, or of a TAF a call brings, is admitted, laid out
  * and given its init by tau's runner helpers (./admission.ts, ./init.ts), and
- * dsh-arun runs it, a dsh session with the `taf` preset in a box of its own.
+ * dsh-tau runs it, a dsh session with the `taf` preset in a box of its own.
  * Its service's package is tau's, its client, so every box made with `taf` has
- * the `tau` command and SDK, which call agents through the gateway's `arun`,
+ * the `tau` command and SDK, which call agents through the gateway's `tau`,
  * and run the TAFs a call brings, and register TAFs, here.
  * @module @sleepymug/dsh-taf/taf/harness
  */
 
 import {createRequire} from 'node:module';
 import {dirname} from 'node:path';
-import {Agents, Runs} from '@sleepymug/arun/rpc';
+import {Agents, Runs} from '@sleepymug/tau/rpc';
 import type {
   Admit,
   Harness,
   HarnessBackend,
   Start,
-} from '@sleepymug/dsh-arun/harness';
-import type {Platform} from '@sleepymug/dsh-arun/platform';
+} from '@sleepymug/dsh-tau/harness';
+import type {Platform} from '@sleepymug/dsh-tau/platform';
 import {packTree} from '@sleepymug/fleet-protocol/pack';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
+import {FLEET_TAF_SERVICE} from '@sleepymug/tau/fleet';
 import {
-  FLEET_TAF_SERVICE,
   Registry,
   routes,
   routesDescriptors,
   type TafBackend,
   Tafs,
-} from '@sleepymug/tau/rpc';
+} from '@sleepymug/tau/taf/rpc';
 import {admit, layoutOf, type TafPlan} from './admission.ts';
 import {runInit} from './init.ts';
 import {FOLDERS, SELF} from './layout.ts';
@@ -93,7 +93,7 @@ export interface TafHarnessDeps {
   platform: Platform;
 }
 
-/** The TAF runner, as dsh-arun serves it. */
+/** The TAF runner, as dsh-tau serves it. */
 export function tafHarness({
   tafs,
   model,
@@ -141,7 +141,7 @@ export function tafHarness({
 }
 
 /**
- * A caller's runs, as tau's routes serve them: dsh-arun's, and a run of a TAF
+ * A caller's runs, as tau's routes serve them: dsh-tau's, and a run of a TAF
  * a call brings through the same run's life, and the TAFs registered.
  */
 function tafBackend(

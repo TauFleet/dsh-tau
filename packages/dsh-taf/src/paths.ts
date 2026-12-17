@@ -1,7 +1,7 @@
 /**
  * Where dsh-taf keeps what it keeps, in the dsh home: each plugin's config
  * names the home, and takes its places from here. The runs of TAFs are
- * dsh-arun's, in its own places.
+ * dsh-tau's, in its own places.
  * @module @sleepymug/dsh-taf/paths
  */
 

@@ -1,0 +1,86 @@
+# dsh-tau's bundle patch: list dsh-tau after @deepseek-ai/dsh-base and
+# @deepseek-ai/dsh-web-app in a profile's bundles, and before each harness
+# built on it, such as @sleepymug/dsh-taf (docs/deploy.md). It needs fleet's
+# gateway running, `fleet-gateway`, whose boxes the runs are in. Every session
+# the web UI makes stays as dsh has it; dsh-tau adds the runs and their boxes,
+# the backend that serves each harness's fleet service, the route `fleet` of
+# the gateway's models, the box terminal, and, in place of dsh-base's
+# `spill-local`, a spill store that keeps a run's session's results in its
+# conversation (docs/dsh-tau/world.md). It mounts no agent preset: a harness
+# declares its own, with the box world's modules (docs/dsh-tau/preset.md). A
+# patch's `name` only asserts an existing row's module, so swapping a module
+# means disabling its row and inserting a replacement under a new id.
+
+# ═══ The runs with their boxes ═══
+
+# `ctx.tauRuns`: which sessions are a run's, and their boxes, which the
+# gateway keeps, in the registry $DSH_HOME/tau/runs/; and `ctx.fleet`, the
+# gateway's client, at the gateway's address and with a user's token as the
+# fleet SDK finds them, $FLEET_ADDRESS and $FLEET_TOKEN, or the client config's,
+# which `fleet-gateway init` writes. It needs nothing of dsh's, so the spill
+# store below, and a harness's preset's box world, build on it.
+- insert:
+    - id: tau-runs
+      name: '@sleepymug/dsh-tau/runs/plugin'
+      config:
+        dshHome: !!js dshHomePath()
+        # A box nothing uses, no turn, process or file call, is stopped after
+        # this long, and started again on its next use.
+        idleStopMs: 60000
+
+# ═══ Spill files: none for a run's session ═══
+
+# dsh's local spill store, which tau-spill mounts where only it sees it, for
+# every session that is not a run's.
+- id: spill-local
+  disabled: true
+
+# A run's session has no spill files: they would sit on the host, where its
+# model cannot read them, so its results stay in its conversation.
+- insert:
+    - id: tau-spill
+      name: '@sleepymug/dsh-tau/world/spill'
+
+# ═══ The backend ═══
+
+# `ctx.tauBackend`, which serves each harness's fleet service, its agents run
+# as dsh sessions made through dsh's session controller, each with its
+# harness's preset. A run that ended keeps its session unarchived, and its box,
+# for its archive grace, from its end or its box's last use, whichever is
+# later, so a person can look into it, as with the box terminal; then the
+# reaper archives the session, which removes its box. `archiveGraceMs` sets it,
+# 20 minutes unset; a profile sets it with a row of its own, such as
+#   - id: tau-backend
+#     config: { archiveGraceMs: 3600000 }
+- insert:
+    - id: tau-backend
+      name: '@sleepymug/dsh-tau/backend/plugin'
+
+# ═══ The model route ═══
+
+# The route `fleet` of dsh's LLM layer: the models of fleet's gateway that
+# `ctx.fleet`'s user can use, `fleet` and `<provider>/<model>`, called through
+# the gateway, which keeps the credentials, `fleet models login <provider>`
+# signing in to a provider; a call for a run's session names its run
+# (docs/dsh-tau/models.md). Any session may be on one of them, as picked in
+# its chat box, or as dsh's default model.
+- insert:
+    - id: tau-models
+      name: '@sleepymug/dsh-tau/models/plugin'
+
+# ═══ The box terminal ═══
+
+# The shells of runs' boxes, on dsh's web connection below /api/tau/shell/,
+# which the web UI's box terminal, a tab of its right sidebar, opens in the box
+# of the session on screen (docs/dsh-tau/shell.md).
+- insert:
+    - id: tau-shell
+      name: '@sleepymug/dsh-tau/shell/plugin'
+
+# ═══ The web client's tab ═══
+
+# dsh-tau's browser half, lib/client.js, which dsh's web client loads only for
+# a row that names the package itself: the box terminal's tab (src/client/).
+- insert:
+    - id: dsh-tau
+      name: '@sleepymug/dsh-tau'

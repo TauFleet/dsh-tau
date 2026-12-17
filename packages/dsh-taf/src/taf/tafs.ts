@@ -11,14 +11,14 @@ import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readdir, rename, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
-import {AGENT_NAME, type Agent} from '@sleepymug/arun';
+import {AGENT_NAME, type Agent} from '@sleepymug/tau/api';
 import {
   describeTaf,
   loadTaf,
   packTaf,
   type Taf,
   unpackTaf,
-} from '@sleepymug/tau/format';
+} from '@sleepymug/tau/taf';
 import {messageOf} from '../util/error.ts';
 
 /** The TAFs registered, in their folder. */

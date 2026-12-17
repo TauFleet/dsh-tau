@@ -4,8 +4,8 @@ dsh-taf's browser half: what dsh's web client loads of it, the TAF model
 page, which sets the model every TAF's run's session starts on,
 `taf-model`'s config (docs/dsh-taf/taf/index.md), from the models the chat
 box's model picker offers. The box terminal's tab, a shell in a run's box, is
-dsh-arun's, whose bundle loads beside dsh-taf's
-(https://github.com/TauFleet/dsh-arun/blob/dev/docs/dsh-arun/client.md).
+dsh-tau's, whose bundle loads beside dsh-taf's
+(docs/dsh-tau/client.md).
 
 ## Provides
 
@@ -23,7 +23,7 @@ row's display metadata), which the row opens:
 
 | Field | What it offers |
 |---|---|
-| Model | dsh's default, named as it is now, then each provider's models, as the chat box's picker offers them, the gateway's under dsh-arun's route `fleet` among them; a saved model the catalog no longer has, under "Saved but currently unavailable". |
+| Model | dsh's default, named as it is now, then each provider's models, as the chat box's picker offers them, the gateway's under dsh-tau's route `fleet` among them; a saved model the catalog no longer has, under "Saved but currently unavailable". |
 | Reasoning effort | The model's own, then each effort the model offers, or, for dsh's default, the default model's; a saved effort the model does not offer, as such. Shown only for a model that has efforts, or an effort saved. |
 
 Choosing a model makes its effort the model's own. A save writes the
