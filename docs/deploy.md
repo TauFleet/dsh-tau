@@ -48,10 +48,6 @@ On linux, with Docker and pnpm on the PATH:
    dsh plugin --profile web add @sleepymug/dsh-arun @sleepymug/dsh-tau
    ```
 
-   An opinionated default, dsh-basic, one basic agent preset with no
-   multi-agent tools, so sessions run taus instead, is not published; it
-   installs from a checkout (docs/dsh-basic/index.md).
-
    A profile of its own works the same, made from dsh's web template
    first, and named after its main bundle without `dsh-`, as `pi-signin`
    is below: `tau`, made with `dsh --profile tau --from-default-profile web
