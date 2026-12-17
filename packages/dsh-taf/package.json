@@ -1,7 +1,7 @@
 {
   "name": "@sleepymug/dsh-taf",
   "description": "The TAF runner on dsh-tau: fleet's service taf, tau's API and taf.v1's, running each run of a TAF as a dsh session in a box of fleet's gateway, laid out from the run's TAF and call with tau's runner helpers, and keeping the TAFs registered with it as its agents; with tau's primers, the taf preset and the TAF model, and whose package, tau, puts the tau command in every run's box",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "exports": {
     ".": {
