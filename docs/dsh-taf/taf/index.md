@@ -177,8 +177,9 @@ sessions of that preset
   model works: the TAF's own directory, `/taf/self`, which it reads but does
   not change; to read tau's `TAF.md` before running a TAF, and `TAF_DEV.md`
   before making or changing one; and that the `tau` command, which the box's
-  service `taf` puts on its PATH, runs TAFs. It leaves out dsh-taf's section
-  on running TAFs from the host, `taf:host`, which is false in a box.
+  service `taf` puts on its PATH, runs TAFs; dsh-taf's section on running
+  TAFs from the host, `taf:host`, is empty in a run's session
+  (docs/dsh-taf/primers/index.md).
 - **The `skill` tool** is offered only to a session whose TAF has skills:
   the preset mounts dsh's `tool-skill` through `preset/tool-skill.ts`, which
   registers its `skill` with a condition dsh checks each step, the session's

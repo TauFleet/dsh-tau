@@ -16,7 +16,8 @@ every agent has what it registers, whatever its preset:
   addition (docs/dsh-taf/taf/index.md), as two dsh skills (`primers.ts`):
   `taf`, its `TAF.md`, what an agent, or a TAF, takes, what a run of one
   promises, and how to run one, and `taf-dev`, its `TAF_DEV.md`, how to make one;
-- a system-prompt section, `taf:host`, which says the session runs TAFs
+- a system-prompt section, `taf:host`, empty in a run's session, of any
+  harness, in its box (below), which says the session runs TAFs
   with the `tau` command in bash, `tau usage ./<dir>` showing what one
   takes and `tau run ./<dir> name=value …` running it, and `tau agents`
   listing the agents it runs by name; its outputs going to the session's
@@ -46,14 +47,20 @@ every agent has what it registers, whatever its preset:
   `taf-dev`, registered at the top, in dsh's skill registry, each the
   file's text, then dsh-taf's addition's. A TAF's run's session does not list
   them: they are the host's, which dsh-tau's `box-prompt` hides from a
-  run's session, and its box has the files; and the `taf` preset
-  leaves out `taf:host`, which is false in a box, saying in its place where
-  the box has the primers (docs/dsh-taf/taf/index.md).
+  run's session, and its box has the files; and the `taf` preset says, in
+  place of `taf:host`, where the box has the primers
+  (docs/dsh-taf/taf/index.md).
+- **`taf:host` is the host's:** a run's session, of any harness's run in the
+  same dsh, such as dsh-veripower's beside dsh-taf, works in its box, where
+  the section is false, a box of another harness's having no `tau` command
+  at all, so it is empty in the prompt of each session dsh-tau's runs have,
+  as dsh-tau's `runOf` knows them, which dsh leaves out.
 
 ## Built on
 
 - tau's primers, `@sleepymug/tau/TAF.md` and `@sleepymug/tau/TAF_DEV.md`,
   and dsh-taf's additions, in `primers/`.
+- dsh-tau's `ctx.tauRuns`, whose `runOf` says which sessions are runs'.
 - `@deepseek-ai/dsh-skill` and `@deepseek-ai/dsh-system-prompt`, which must
   be the copies the running dsh loaded: run the repository's dsh,
   `pnpm exec dsh`.

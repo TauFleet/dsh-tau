@@ -2,8 +2,10 @@
 
 dsh-tau is not deployed on its own: it runs in a dsh profile with each
 harness built on it, such as dsh-taf, the TAF runner, or dsh-veripower, which
-deploys dsh-tau without dsh-taf, beside fleet's gateway, which keeps the boxes
-(https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md). What every
+deploys dsh-tau with dsh-taf too, one dsh serving both, beside fleet's
+gateway, which keeps the boxes
+(https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md). A harness needs
+no dsh-taf: dsh-tau runs any harness without it. What every
 deployment of a harness has in common comes first; what a harness's own
 deploy guide says is that harness's, its bundle, its images, its settings, as
 dsh-taf's, last.
@@ -24,7 +26,9 @@ web bundles, then dsh-tau's, then each harness's, in that order
 
 `dsh plugin --profile <name> add @sleepymug/dsh-tau <the harness's
 package>` adds them so to a profile made from dsh's web template; a
-harness's launcher may write the profile itself, as dsh-veripower's does.
+harness's launcher may write the profile itself, as dsh-veripower's does,
+listing dsh-taf's bundle before its own. A profile of several harnesses lists
+each after dsh-tau's, and its one dsh serves each harness's service.
 `dsh <name>` then starts it.
 
 ## The gateway

@@ -5,20 +5,24 @@
  * promises, and `taf-dev`, its TAF_DEV.md, how to make one; and a
  * system-prompt section that says a session runs TAFs with the `tau` command,
  * in its bash, and points to the skills. A session that works on the host runs
- * them as the host does, through fleet's gateway, its runs the host's; a
- * TAF's session, in its box, as its run's, which the `taf` preset tells it of
- * in their place, leaving the section out (../preset/prompt.ts); the skills
- * are the host's, which dsh-tau's box-prompt hides from it.
+ * them as the host does, through fleet's gateway, its runs the host's. The
+ * section is the host's, so a session of any harness's run, in its box, has
+ * it empty, which dsh leaves out, as dsh-tau's box-prompt hides the host's
+ * skills from it: a TAF's session runs TAFs in its box, as its run's, which
+ * the `taf` preset tells it of in their place (../preset/prompt.ts), and
+ * another harness's has no `tau` command at all.
  * @module @sleepymug/dsh-taf/primers/plugin
  */
 
 import type {Context} from '@deepseek-ai/cordis';
+import type {} from '@deepseek-ai/dsh-agent';
 import type {} from '@deepseek-ai/dsh-skill';
 import type {} from '@deepseek-ai/dsh-system-prompt';
+import type {} from '@sleepymug/dsh-tau/services';
 import {PRIMERS, pathOf, textOf} from './primers.ts';
 
 export const name = 'taf-primers';
-export const inject: string[] = ['systemPrompt', 'skills'];
+export const inject: string[] = ['systemPrompt', 'skills', 'tauRuns'];
 
 /** The system prompt's section on TAFs, by its name. */
 export const SECTION_NAME = 'taf:host';
@@ -42,9 +46,15 @@ export function apply(ctx: Context): void {
       content: textOf(primer),
     });
   }
+  const runs = ctx.tauRuns;
   ctx.systemPrompt.section({
     name: SECTION_NAME,
     order: ctx.systemPrompt.getSectionOrder('TOOL_SUBAGENT') + 50,
-    text: SECTION,
+    text: ({agent}) => {
+      const sessionId = agent?.session.header.id;
+      return sessionId !== undefined && runs.runOf(sessionId) !== undefined
+        ? ''
+        : SECTION;
+    },
   });
 }

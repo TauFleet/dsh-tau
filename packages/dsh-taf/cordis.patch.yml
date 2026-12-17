@@ -43,9 +43,10 @@
 
     # tau's primers as skills, and the system prompt's section on running
     # TAFs with the `tau` command in bash (docs/dsh-taf/primers/index.md), for
-    # every session, whatever its agent preset. The `taf` preset shadows the
-    # skills and leaves the section out for a TAF's run's session, which reads
-    # the primers in its box.
+    # every session on the host, whatever its agent preset. A run's session, of
+    # any harness, in its box, has neither: dsh-tau hides the host's skills from
+    # it, and the section is empty there; a TAF's run's session reads the
+    # primers in its box.
     - id: taf-primers
       name: '@sleepymug/dsh-taf/primers/plugin'
 
