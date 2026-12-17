@@ -450,10 +450,10 @@ export class Runs implements RunBoxes, RunLifecycle {
 
   /**
    * Keep the result of a session's run, which ended as `outcome` says, in
-   * the session's folder: for a run that succeeded, its outputs, which its
-   * harness's `collect` gets back from its box, or else what the agent left
-   * at the places of its `out` and `replace` files, checked against the run
-   * (./result.ts); a run that failed gives back nothing.
+   * the session's folder: its outputs, which its harness's `collect` gets
+   * back from its box, or else what the agent left at the places of its `out`
+   * and `replace` files, checked against the run (./result.ts): every one of
+   * a run that succeeded, each that fits of one that failed.
    * @returns how the run ended, as its result has it.
    */
   async pack(

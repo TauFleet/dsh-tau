@@ -227,7 +227,7 @@ export interface Harness<H = unknown> {
     signal: AbortSignal,
   ): Promise<InitStep>;
   /**
-   * Get back what a run that ended well gives, from its box, which it
+   * Get back what a run gives when it ended, from its box, which it
    * occupies, into `into`, a folder of this host's that dsh-tau removes once
    * it packed the result: where each output is, by its file's name. dsh-tau
    * checks them, as tau asks of a run's outputs, which fails the run if they

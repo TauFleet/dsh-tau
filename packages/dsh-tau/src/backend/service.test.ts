@@ -496,7 +496,7 @@ test("a run's trace, its session's events, is given back, ended or not, failed o
   );
 });
 
-test('a run whose agent did not leave what its agent declares fails, and gives back nothing', async t => {
+test('a run whose agent did not leave what its agent declares fails, and gives back what it left that fits', async t => {
   const {work, call} = await fixture(t);
   const sessions = new FakeSessions();
   const boxes = new FakeFleet(work, LEFT);
@@ -511,11 +511,14 @@ test('a run whose agent did not leave what its agent declares fails, and gives b
     result.failure ?? '',
     /^the run did not leave what the call asks:\n {2}report: \/echo\/out\/report\.md does not exist$/u,
   );
-  assert.deepEqual(await readdir(join(work, 'out')), []);
-  assert.deepEqual(await readdir(join(work, 'site')), ['index.md']);
+  assert.deepEqual(await readdir(join(work, 'out')), ['pages']);
+  assert.deepEqual((await readdir(join(work, 'site'))).sort(), [
+    'index.md',
+    'milk.md',
+  ]);
 });
 
-test("what the agent left that does not fit the run fails the run, since the box is the agent's", async t => {
+test("what the agent left that does not fit the run fails the run, and is not given back, since the box is the agent's", async t => {
   const {work, call} = await fixture(t);
   const sessions = new FakeSessions();
   const boxes = new FakeFleet(work, LEFT);
@@ -538,10 +541,16 @@ test("what the agent left that does not fit the run fails the run, since the box
     (await run()).failure ?? '',
     /report: \/echo\/out\/report\.md is not a file/u,
   );
-  assert.deepEqual(await readdir(join(work, 'out')), []);
+  // Each run gave back what fits: the report of the first, the pages of the
+  // second.
+  assert.deepEqual((await readdir(join(work, 'out'))).sort(), [
+    'pages',
+    'report.md',
+  ]);
+  assert.deepEqual(await readdir(join(work, 'out', 'pages')), ['a.md']);
 });
 
-test('what a run that failed left is not packed, nor given back', async t => {
+test('what a run that failed left is given back, as a run that succeeded gives it', async t => {
   const {work, call} = await fixture(t);
   const sessions = new FakeSessions();
   const boxes = new FakeFleet(work, LEFT);
@@ -553,11 +562,11 @@ test('what a run that failed left is not packed, nor given back', async t => {
     failure: 'the run was cancelled',
   });
   assert.equal((await finish(service, HOST, sessionId)).ok, false);
-  assert.deepEqual(
-    boxes.calls.filter(call => call.startsWith('get')),
-    [],
+  assert.equal(
+    await readFile(join(work, 'out', 'report.md'), 'utf8'),
+    'Added milk.\n',
   );
-  assert.deepEqual(await readdir(join(work, 'out')), []);
+  assert.deepEqual(await readdir(join(work, 'out', 'pages')), ['a.md']);
 });
 
 test('a run ends with why it failed, and is ended, not finished, until a finish gives that back', async t => {
