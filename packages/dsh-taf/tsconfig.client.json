@@ -7,5 +7,6 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "jsx": "react-jsx"
   },
-  "include": ["src/client"]
+  "include": ["src/client"],
+  "references": [{ "path": "../dsh-tau/tsconfig.client.json" }]
 }

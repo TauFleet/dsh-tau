@@ -1,121 +1,28 @@
 /**
  * dsh-taf's browser half, which dsh's web client loads while the bundle is on
- * (scripts/client-bundle.mjs builds it): the TAF model page, on the Plugins
- * page, for the taf-model row (../taf/model-plugin.ts), while dsh's settings
- * serve its row. The page edits its row's config through dsh's settings
- * (`ctx.configForms`) and offers the models of the chat box's picker,
- * `remote.session.modelCatalog()`, loaded again as the host's models or
- * settings change, or the connection is reset. It imports nothing of
- * dsh-taf's host half, which the browser has not.
+ * (scripts/client-bundle.mjs builds it): the TAF model page, dsh-tau's start
+ * model page, on the Plugins page, for the taf-model row
+ * (../taf/model-plugin.ts), which dsh-tau's browser half registers for it.
+ * It imports nothing of dsh-taf's host half, which the browser has not.
  * @module @sleepymug/dsh-taf/client
  */
 
 import type {Context} from '@deepseek-ai/cordis';
-import type {} from '@deepseek-ai/dsh-api-remotes/client';
-import type {} from '@deepseek-ai/dsh-client-locale/client';
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client';
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client';
-import type {} from '@deepseek-ai/dsh-client-ui-slots';
-import type {TafModelValue} from './catalog.ts';
-import {TafModelController} from './controller.ts';
-import {NS, en, zh} from './locales.ts';
-import type {TafModelKey} from './locales.ts';
-import {addStyles} from './styles.ts';
-import {TafModelPage} from './taf-model-page.tsx';
-import type {TafModelFace} from './taf-model-page.tsx';
+import {START_MODEL_INJECT, startModelPage} from '@sleepymug/dsh-tau/client';
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface LocaleNamespaceMap {
-    'taf.model': TafModelKey;
-  }
-}
-
-/**
- * The row the page configures, as dsh-taf's cordis.patch.yml names it, and its
- * key on the Plugins page.
- */
-const ROW = 'taf-model';
-const KEY = `@sleepymug/dsh-taf#${ROW}`;
-
-export const inject: string[] = [
-  'slots',
-  'locale',
-  'remote',
-  'remote.session',
-  'configForms',
-];
+export const inject: string[] = START_MODEL_INJECT;
 
 export function apply(ctx: Context): void {
-  addStyles();
-  ctx.effect(
-    () => ctx.locale.register(NS, {en, zh}),
-    'taf-model: dictionaries',
-  );
-  const controller = new TafModelController(
-    ctx.configForms.get<TafModelValue>(ROW),
-    ctx.remote.session,
-  );
-  ctx.effect(
-    () => () => {
-      controller.dispose();
+  startModelPage(ctx, {
+    plugin: '@sleepymug/dsh-taf',
+    row: 'taf-model',
+    en: {
+      summary: "The model every TAF's session starts on.",
+      hint: "New TAF sessions start on this model, in place of dsh's default. Switch one's model in its chat box, as any session's.",
     },
-    'taf-model: page state',
-  );
-  ctx.effect(
-    () =>
-      ctx.remote.$on('llm/adapters-updated', () => {
-        controller.refreshCatalog();
-      }),
-    'taf-model: adapter changes',
-  );
-  ctx.effect(
-    () =>
-      ctx.remote.$on('settings/document-updated', () => {
-        controller.refreshCatalog();
-      }),
-    'taf-model: settings changes',
-  );
-  ctx.effect(
-    () =>
-      ctx.on('connection/reset', () => {
-        controller.resetConnection();
-      }),
-    'taf-model: connection resets',
-  );
-  const face: TafModelFace & {hooks: {tafModel: typeof controller.store}} = {
-    hooks: {tafModel: controller.store},
-    load: () => {
-      controller.load();
+    zh: {
+      summary: '每个 TAF 会话起始使用的模型。',
+      hint: '新的 TAF 会话以此模型起始，取代 dsh 的默认模型。可像其他会话一样在其对话框中切换模型。',
     },
-    chooseModel: key => {
-      controller.chooseModel(key);
-    },
-    chooseEffort: id => {
-      controller.chooseEffort(id);
-    },
-    save: () => {
-      void controller.save();
-    },
-    discard: () => {
-      controller.discard();
-    },
-  };
-  ctx.effect(
-    () =>
-      ctx.configForms.whileServed([ROW], () =>
-        ctx.slots.inject('plugins.row.config', () =>
-          ctx.slots.register(
-            {
-              name: 'plugins.row.config',
-              key: KEY,
-              locale: NS,
-              inject: () => face,
-            },
-            TafModelPage,
-          ),
-        ),
-      ),
-    'taf-model: page',
-  );
+  });
 }

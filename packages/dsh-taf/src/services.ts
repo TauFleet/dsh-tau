@@ -7,10 +7,10 @@
  */
 
 import type {} from '@deepseek-ai/cordis';
-import type {TafModelChoice} from './taf/model.ts';
+import type {StartModelChoice} from '@sleepymug/dsh-tau/start-model';
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    tafModel: TafModelChoice;
+    tafModel: StartModelChoice;
   }
 }

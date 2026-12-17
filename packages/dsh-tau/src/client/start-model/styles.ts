@@ -1,22 +1,20 @@
 /**
- * The styles of dsh-taf's page, as dsh's own settings pages style their
- * fields, in one style element the page adds to the document once, which
- * the web client's module loader removes with the plugin, by its
- * `data-plugin`.
+ * A start model page's styles, as dsh's own settings pages style their
+ * fields, in one style element, the harness's plugin's.
+ * @module @sleepymug/dsh-tau/client/start-model/styles
  */
 
-const PLUGIN = '@sleepymug/dsh-taf';
-const TAG = `${PLUGIN}/taf-model.css`;
+import {addStyles} from '../styles.ts';
 
 /** The page's class names. */
 export const classes = {
-  fields: 'taf-model-fields',
-  field: 'taf-model-field',
-  label: 'taf-model-label',
-  select: 'taf-model-select',
-  hint: 'taf-model-hint',
-  notice: 'taf-model-notice',
-  alert: 'taf-model-alert',
+  fields: 'tau-start-model-fields',
+  field: 'tau-start-model-field',
+  label: 'tau-start-model-label',
+  select: 'tau-start-model-select',
+  hint: 'tau-start-model-hint',
+  notice: 'tau-start-model-notice',
+  alert: 'tau-start-model-alert',
 };
 
 const CSS = `
@@ -31,18 +29,7 @@ const CSS = `
 .${classes.alert}{display:flex;align-items:center;gap:8px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}
 `;
 
-/** Add the page's style element, unless the document has it. */
-export function addStyles(): void {
-  if (typeof document === 'undefined') return;
-  if (
-    document.querySelector(`style[data-plugin-css=${JSON.stringify(TAG)}]`) !==
-    null
-  ) {
-    return;
-  }
-  const tag = document.createElement('style');
-  tag.dataset['plugin'] = PLUGIN;
-  tag.dataset['pluginCss'] = TAG;
-  tag.textContent = CSS;
-  document.head.appendChild(tag);
+/** Add the page's style element, as `plugin`'s, unless the document has it. */
+export function addStartModelStyles(plugin: string): void {
+  addStyles(plugin, {[`${plugin}/start-model.css`]: CSS});
 }

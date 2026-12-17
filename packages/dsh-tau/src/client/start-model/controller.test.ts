@@ -7,9 +7,9 @@ import type {
 } from '@deepseek-ai/dsh-api-remotes/client';
 import type {ConfigFormSnapshot} from '@deepseek-ai/dsh-client-ui-settings/client';
 import {choicesOf, effortsOf, routeKey} from './catalog.ts';
-import type {TafModelValue} from './catalog.ts';
-import {TafModelController} from './controller.ts';
-import type {TafModelForm} from './controller.ts';
+import type {StartModelValue} from './catalog.ts';
+import {StartModelController} from './controller.ts';
+import type {StartModelForm} from './controller.ts';
 
 const CATALOG = {
   default: {provider: 'mock', model: 'mock-model'},
@@ -86,11 +86,11 @@ test("the efforts are the chosen model's, or, with none chosen, dsh's default's"
 });
 
 /**
- * taf-model's form, as dsh's settings would serve it: a write lands, or
+ * A start model row's form, as dsh's settings would serve it: a write lands, or
  * not, and moves the revision.
  */
-class FakeForm implements TafModelForm {
-  snapshot: ConfigFormSnapshot<TafModelValue>;
+class FakeForm implements StartModelForm {
+  snapshot: ConfigFormSnapshot<StartModelValue>;
   writes: Array<{
     ops: readonly SettingsPathOpView[];
     revision: number | undefined;
@@ -98,7 +98,7 @@ class FakeForm implements TafModelForm {
   accept = true;
   private readonly listeners = new Set<() => void>();
 
-  constructor(value: TafModelValue) {
+  constructor(value: StartModelValue) {
     this.snapshot = {
       status: 'ready',
       value,
@@ -109,7 +109,7 @@ class FakeForm implements TafModelForm {
     };
   }
 
-  getSnapshot(): ConfigFormSnapshot<TafModelValue> {
+  getSnapshot(): ConfigFormSnapshot<StartModelValue> {
     return this.snapshot;
   }
   subscribe(listener: () => void): () => void {
@@ -134,7 +134,7 @@ class FakeForm implements TafModelForm {
   }
 
   /** A change of the config, as another editor's save. */
-  change(value: TafModelValue): void {
+  change(value: StartModelValue): void {
     this.snapshot = {
       ...this.snapshot,
       value,
@@ -167,7 +167,7 @@ function settle(): Promise<void> {
 
 test('the catalog loads when the page asks, once', async () => {
   const source = catalogSource();
-  const controller = new TafModelController(new FakeForm({}), source);
+  const controller = new StartModelController(new FakeForm({}), source);
   assert.equal(controller.store.getSnapshot().catalogStatus, 'idle');
   controller.load();
   controller.load();
@@ -183,7 +183,7 @@ test("a model chosen is a draft, its effort the model's own, until saved, which 
     model: 'mock-model',
     reasoningEffort: 'low',
   });
-  const controller = new TafModelController(form, catalogSource());
+  const controller = new StartModelController(form, catalogSource());
   controller.load();
   await settle();
   controller.chooseModel(routeKey({provider: 'codex', model: 'gpt-6-astra'}));
@@ -212,7 +212,7 @@ test("a model chosen is a draft, its effort the model's own, until saved, which 
 
 test("dsh's default unsets the route, an effort alone stays, and a model unknown to the catalog cannot be chosen", async () => {
   const form = new FakeForm({provider: 'codex', model: 'gpt-6-astra'});
-  const controller = new TafModelController(form, catalogSource());
+  const controller = new StartModelController(form, catalogSource());
   controller.load();
   await settle();
   controller.chooseModel(routeKey({provider: 'nowhere', model: 'x'}));
@@ -234,7 +234,7 @@ test("dsh's default unsets the route, an effort alone stays, and a model unknown
 });
 
 test('a draft back to what is saved is none', () => {
-  const controller = new TafModelController(
+  const controller = new StartModelController(
     new FakeForm({reasoningEffort: 'low'}),
     catalogSource(),
   );
@@ -246,7 +246,7 @@ test('a draft back to what is saved is none', () => {
 
 test('a change elsewhere while a draft is made conflicts with it, which blocks its save until discarded', async () => {
   const form = new FakeForm({});
-  const controller = new TafModelController(form, catalogSource());
+  const controller = new StartModelController(form, catalogSource());
   controller.chooseEffort('high');
   form.change({reasoningEffort: 'low'});
   const conflicted = controller.store.getSnapshot();
@@ -266,7 +266,7 @@ test('a change elsewhere while a draft is made conflicts with it, which blocks i
 
 test('a change elsewhere to what the draft is ends the draft', () => {
   const form = new FakeForm({});
-  const controller = new TafModelController(form, catalogSource());
+  const controller = new StartModelController(form, catalogSource());
   controller.chooseEffort('high');
   form.change({reasoningEffort: 'high'});
   assert.deepEqual(
@@ -281,7 +281,7 @@ test('a change elsewhere to what the draft is ends the draft', () => {
 test('a save the host refuses keeps the draft, failed', async () => {
   const form = new FakeForm({});
   form.accept = false;
-  const controller = new TafModelController(form, catalogSource());
+  const controller = new StartModelController(form, catalogSource());
   controller.chooseEffort('high');
   await controller.save();
   const state = controller.store.getSnapshot();
@@ -294,7 +294,7 @@ test('a save the host refuses keeps the draft, failed', async () => {
 test('nothing can be chosen while the profile is read-only', () => {
   const form = new FakeForm({});
   form.snapshot = {...form.snapshot, writable: false};
-  const controller = new TafModelController(form, catalogSource());
+  const controller = new StartModelController(form, catalogSource());
   controller.chooseEffort('high');
   assert.equal(controller.store.getSnapshot().dirty, false);
 });
@@ -302,7 +302,7 @@ test('nothing can be chosen while the profile is read-only', () => {
 test('a refresh of the catalog while a save crosses the wire still settles the save', async () => {
   const form = new FakeForm({});
   const source = catalogSource();
-  const controller = new TafModelController(form, source);
+  const controller = new StartModelController(form, source);
   controller.load();
   await settle();
   controller.chooseEffort('high');

@@ -1,12 +1,12 @@
 /**
- * The TAF model page's state: taf-model's config as dsh's settings
+ * A start model page's state: its row's config as dsh's settings
  * serve it, a draft of the model and effort a person chose, staged until
  * saved or discarded, and dsh's model catalog, loaded when the page first
  * shows and again when the host's models change. A save writes the three
  * fields at once, fenced by the revision the draft was made on, so it does
  * not overwrite a change made meanwhile; a change made meanwhile to what
  * the draft does not match marks it conflicted, to discard.
- * @module @sleepymug/dsh-taf/client/controller
+ * @module @sleepymug/dsh-tau/client/start-model/controller
  */
 
 import type {
@@ -16,11 +16,12 @@ import type {
 } from '@deepseek-ai/dsh-api-remotes/client';
 import type {ConfigFormSnapshot} from '@deepseek-ai/dsh-client-ui-settings/client';
 import {choicesOf, effortsOf, routeKey, routeOf, sameRoute} from './catalog.ts';
-import type {Choices, Efforts, Route, TafModelValue} from './catalog.ts';
+import type {Choices, Efforts, Route, StartModelValue} from './catalog.ts';
+import type {Store} from '../store.ts';
 
-/** taf-model's form, as `ctx.configForms.get` gives it. */
-export interface TafModelForm {
-  getSnapshot(): ConfigFormSnapshot<TafModelValue>;
+/** The row's form, as `ctx.configForms.get` gives it. */
+export interface StartModelForm {
+  getSnapshot(): ConfigFormSnapshot<StartModelValue>;
   subscribe(listener: () => void): () => void;
   mutate(
     ops: readonly SettingsPathOpView[],
@@ -34,8 +35,8 @@ export interface CatalogSource {
 }
 
 /** What the page shows. */
-export interface TafModelState {
-  /** Whether dsh's settings serve taf-model to this client. */
+export interface StartModelState {
+  /** Whether dsh's settings serve the row to this client. */
   readonly available: boolean;
   /** Whether a save can write the profile. */
   readonly writable: boolean;
@@ -63,29 +64,23 @@ export interface TafModelState {
   readonly efforts: Efforts;
 }
 
-/** An observable value, as dsh's slots take a page's state. */
-export interface Store<T> {
-  getSnapshot(): T;
-  subscribe(listener: () => void): () => void;
-}
-
 interface Draft {
   route: Route | null;
   effort: string | null;
   revision: number | undefined;
 }
 
-/** The TAF model page's state, and what the page does to it. */
-export class TafModelController {
-  readonly store: Store<TafModelState>;
-  private state: TafModelState;
+/** A start model page's state, and what the page does to it. */
+export class StartModelController {
+  readonly store: Store<StartModelState>;
+  private state: StartModelState;
   private readonly listeners = new Set<() => void>();
   private draft: Draft | undefined;
   private saving = false;
   private failed = false;
   private conflicted = false;
   private catalog: ModelCatalog | undefined;
-  private catalogStatus: TafModelState['catalogStatus'] = 'idle';
+  private catalogStatus: StartModelState['catalogStatus'] = 'idle';
   /**
    * A load carries the catalog's generation it began in, a save the saves'; one
    * that settles after a refresh, a reset or a dispose is dropped.
@@ -96,7 +91,7 @@ export class TafModelController {
   private readonly unsubscribe: () => void;
 
   constructor(
-    private readonly form: TafModelForm,
+    private readonly form: StartModelForm,
     private readonly source: CatalogSource,
   ) {
     this.state = this.project();
@@ -169,7 +164,7 @@ export class TafModelController {
     this.failed = false;
     this.publish();
     const set = (
-      field: keyof TafModelValue,
+      field: keyof StartModelValue,
       value: string | null,
     ): SettingsPathOpView =>
       value === null
@@ -305,7 +300,7 @@ export class TafModelController {
     ];
   }
 
-  private project(): TafModelState {
+  private project(): StartModelState {
     const snapshot = this.form.getSnapshot();
     const saved = this.saved();
     const shown = this.draft ?? saved;

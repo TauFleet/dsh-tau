@@ -5,7 +5,10 @@
 // factory with the page's module loader, which runs it with the loader's
 // `require` the first time the plugin is used. What it requires is the
 // shell's own module table, React and dsh's static UI libraries, which the
-// bundle leaves to it; the libraries its arguments name, which keep nothing a
+// bundle leaves to it; another package's browser half its package.json names
+// among its externals, `dsh.client.external`, as a harness's names dsh-tau's,
+// `@sleepymug/dsh-tau/client`, which the loader gives it, from that package's
+// bundle, loaded first; the libraries its arguments name, which keep nothing a
 // page shares, as xterm for dsh-tau's box terminal, are bundled, a stylesheet
 // as text; any other package fails the build, rather than being bundled,
 // since the page has no copy of it to share. esbuild is the package's own.
@@ -31,7 +34,12 @@ const PLATFORM = new Set([
 /** Self-contained libraries, which the bundle carries a copy of. */
 const BUNDLED = new Set(process.argv.slice(2));
 
-const {name} = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8'));
+const {name, dsh} = JSON.parse(
+  readFileSync(join(PACKAGE, 'package.json'), 'utf8'),
+);
+
+/** Other packages' browser halves, which the loader gives the bundle. */
+const EXTERNAL = new Set(dsh?.client?.external ?? []);
 const fromPackage = createRequire(join(PACKAGE, 'package.json'));
 const {build} = await import(
   pathToFileURL(fromPackage.resolve('esbuild')).href
@@ -41,7 +49,9 @@ const platformOnly = {
   name: 'platform-only',
   setup(build) {
     build.onResolve({filter: /^[^./]/}, ({path, importer}) => {
-      if (PLATFORM.has(path)) return {path, external: true};
+      if (PLATFORM.has(path) || EXTERNAL.has(path)) {
+        return {path, external: true};
+      }
       if (BUNDLED.has(path.replace(/^((?:@[^/]+\/)?[^/]+).*$/u, '$1'))) {
         return undefined;
       }

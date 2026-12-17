@@ -32,6 +32,10 @@
       "types": "./lib/platform.d.ts",
       "default": "./lib/platform.js"
     },
+    "./start-model": {
+      "types": "./lib/start-model.d.ts",
+      "default": "./lib/start-model.js"
+    },
     "./testing": {
       "types": "./lib/testing/index.d.ts",
       "default": "./lib/testing/index.js"
@@ -157,6 +161,7 @@
     "@deepseek-ai/dsh-tool-bash": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0",
     "@sleepymug/fleet-gateway": "0.0.1"
   },
   "peerDependenciesMeta": {
@@ -168,12 +173,15 @@
     "@deepseek-ai/cordis": "4.1.0",
     "@deepseek-ai/cordis-plugin-loader": "1.1.0",
     "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-api-remotes": "0.2.2-rc.5",
     "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
     "@deepseek-ai/dsh-attachment": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-connection": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-locale": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-sidebar-right": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-theme": "0.2.2-rc.5",
@@ -195,6 +203,7 @@
     "@deepseek-ai/dsh-tool-bash": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0",
     "@sleepymug/fleet-gateway": "0.0.1",
     "@types/react": "18.3.31",
     "@xterm/addon-fit": "0.11.0",

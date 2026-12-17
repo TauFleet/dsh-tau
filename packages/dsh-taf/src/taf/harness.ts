@@ -24,6 +24,7 @@ import type {
   Start,
 } from '@sleepymug/dsh-tau/harness';
 import type {Platform} from '@sleepymug/dsh-tau/platform';
+import type {StartModelChoice} from '@sleepymug/dsh-tau/start-model';
 import {packTree} from '@sleepymug/fleet-protocol/pack';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import {FLEET_TAF_SERVICE} from '@sleepymug/tau/fleet';
@@ -37,7 +38,6 @@ import {
 import {admit, layoutOf, type TafPlan} from './admission.ts';
 import {runInit} from './init.ts';
 import {FOLDERS, SELF} from './layout.ts';
-import type {TafModelChoice} from './model.ts';
 import type {TafStore} from './tafs.ts';
 
 /** The agent preset of a TAF's run's session, which the patch declares. */
@@ -87,7 +87,7 @@ export interface TafHarnessDeps {
   /** The TAFs registered, its agents. */
   tafs: TafStore;
   /** The model a run's session starts on. */
-  model: TafModelChoice;
+  model: StartModelChoice;
   /** The image of a run whose TAF asks for none; the gateway's without it. */
   image?: string;
   platform: Platform;

@@ -74,6 +74,61 @@ A subagent is a session of the same preset, a member of the run
 process of the box's, its tool's; and the run ends once its agent and every
 subagent it started are done (docs/dsh-tau/backend.md).
 
+## A harness's start model
+
+The model a harness's runs' sessions start on, its `startModel()`, which
+`start-model` gives each (below), is, for dsh-taf and dsh-veripower, a row of
+the harness's own bundle, outside its preset, which a profile configures:
+`taf-model` and `veripower-model`. `@sleepymug/dsh-tau/start-model` has what
+each such row is made of: `StartModelConfig`, its config, the model's fields
+alone, each unset by default, to follow dsh's default model, which a person
+picks in the web UI; `startModelOf(row, fields)`, the model the fields name;
+and `provideStartModel(ctx, service, row, config)`, which checks them as the
+row loads and provides them on dsh's context as `ctx[service]`, a
+`StartModelChoice`, `{current(): StartModel}`, which the harness's own plugin
+injects and reads as each run's session starts. A harness's row is a module
+of its own, which names the row and declares the service:
+
+```ts
+import type {Context} from '@deepseek-ai/cordis';
+import {provideStartModel} from '@sleepymug/dsh-tau/start-model';
+import type {StartModelChoice, StartModelConfig} from '@sleepymug/dsh-tau/start-model';
+
+export {StartModelConfig as Config} from '@sleepymug/dsh-tau/start-model';
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    myModel: StartModelChoice;
+  }
+}
+
+export const name = 'my-model';
+
+export function apply(ctx: Context, config: StartModelConfig): void {
+  provideStartModel(ctx, 'myModel', name, config);
+}
+```
+
+| Field | What it is |
+|---|---|
+| `provider`, `model` | The route, together, as dsh's model picker names them: a provider of dsh's and its id of a model. A model of fleet's gateway's, which the gateway calls with the credential its user signed in with, `fleet models login <provider>`, is dsh-tau's route `fleet` and the gateway's id of the model, `<provider>/<model>` (docs/dsh-tau/models.md). |
+| `reasoningEffort` | The reasoning effort, as the provider names it; unset, the route's own, or, without a route, dsh's default's. |
+
+A profile sets them with a row of its own, which replaces the row's whole
+config, so it states nothing else:
+
+```yaml
+- id: taf-model
+  config: { provider: fleet, model: anthropic/claude-sonnet-4-5, reasoningEffort: high }
+```
+
+Each field is volatile, so a change, in the profile's patch or through dsh's
+settings, as the web UI's start model page makes it (docs/dsh-tau/client.md),
+reaches the next run's session to start, and mounts nothing again. A provider
+without its model, or a model without its provider, fails the row as it
+loads, naming it, or, changed later, the first request of each run's session
+that starts.
+
 ## Design
 
 - **The system prompt** of a run's session is dsh's, shaped by `box-prompt`.
@@ -181,4 +236,6 @@ subagent it started are done (docs/dsh-tau/backend.md).
   starts on; `@deepseek-ai/dsh-tools` and `@deepseek-ai/dsh-skill` for
   hiding the host's tools and skills; and
   `@deepseek-ai/dsh-tool-bash`.
+- `@deepseek-ai/schemastery`, a peer dependency, for a start model row's
+  volatile config.
 - `ctx.tauRuns` (docs/dsh-tau/runs.md).

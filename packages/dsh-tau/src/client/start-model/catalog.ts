@@ -1,10 +1,10 @@
 /**
- * What the TAF model page offers, from dsh's model catalog, the one the chat
+ * What a start model page offers, from dsh's model catalog, the one the chat
  * box's model picker offers (`remote.session.modelCatalog()`): the models by
- * provider, and the reasoning efforts of the chosen one. A route taf-model's
+ * provider, and the reasoning efforts of the chosen one. A route the row's
  * config names that the catalog no longer has stays offered, as unavailable,
  * so the page shows what is saved.
- * @module @sleepymug/dsh-taf/client/catalog
+ * @module @sleepymug/dsh-tau/client/start-model/catalog
  */
 
 import type {
@@ -12,14 +12,14 @@ import type {
   ModelReasoningEffort,
 } from '@deepseek-ai/dsh-api-remotes/client';
 
-/** A provider and its model, as taf-model's config names them. */
+/** A provider and its model, as a start model row's config names them. */
 export interface Route {
   readonly provider: string;
   readonly model: string;
 }
 
-/** taf-model's config, as dsh's settings serve it. */
-export interface TafModelValue {
+/** A start model row's config, as dsh's settings serve it. */
+export interface StartModelValue {
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
   readonly reasoningEffort?: string | undefined;
@@ -57,7 +57,7 @@ export interface Choices {
   /** The saved route, if the catalog does not have it. */
   readonly unavailable?: ModelChoice | undefined;
   /**
-   * dsh's default model, which a TAF's session starts on without a route, and
+   * dsh's default model, which a run's session starts on without a route, and
    * its name, if the catalog has it.
    */
   readonly defaultModel?:
@@ -68,7 +68,7 @@ export interface Choices {
  * The route a config names; none for dsh's default, as for a provider without
  * its model.
  */
-export function routeOf(value: TafModelValue | undefined): Route | null {
+export function routeOf(value: StartModelValue | undefined): Route | null {
   return value?.provider && value.model
     ? {provider: value.provider, model: value.model}
     : null;

@@ -38,34 +38,17 @@ TAF's run's session:
   | `image` | The image of a run's box whose TAF asks for none, an admitted one's name; unset, the gateway's own, `default`. |
 
 - `taf-model` (`@sleepymug/dsh-taf/taf/model-plugin`): the model every TAF's
-  run's session starts on (`model.ts`), in place of dsh's default, as
-  `ctx.tafModel`, which the runner gives dsh-tau as its `startModel`. Its
-  config is the model's fields alone, each unset by default, to follow dsh's
-  default model, which a person picks in the web UI:
-
-  | Field | What it is |
-  |---|---|
-  | `provider`, `model` | The route, together, as dsh's model picker names them: a provider of dsh's and its id of a model. A model of fleet's gateway's, which the gateway calls with the credential its user signed in with, `fleet models login <provider>`, is dsh-tau's route `fleet` and the gateway's id of the model, `<provider>/<model>` (docs/dsh-tau/models.md). |
-  | `reasoningEffort` | The reasoning effort, as the provider names it; unset, the route's own, or, without a route, dsh's default's. |
-
-  A profile sets them with a row of its own, which replaces the row's whole
-  config, so it states nothing else:
+  run's session starts on, in place of dsh's default, dsh-tau's start model
+  row (docs/dsh-tau/preset.md#a-harnesss-start-model), as `ctx.tafModel`,
+  which the runner gives dsh-tau as its `startModel`; its config is the
+  model's fields alone, `provider`, `model` and `reasoningEffort`, each unset
+  by default, which a profile sets with a row of its own, or the web UI's TAF
+  model page (docs/dsh-taf/client/index.md):
 
   ```yaml
   - id: taf-model
     config: { provider: fleet, model: anthropic/claude-sonnet-4-5, reasoningEffort: high }
   ```
-
-  Any session may be on the route `fleet`, a run's or not, as picked in its
-  chat box; a run's session on it says its run in each call, `taf/<session>`,
-  which the gateway keeps with the call's usage.
-
-  Each field is volatile, so a change, in the profile's patch or through dsh's
-  settings, as the web UI's TAF model page makes it
-  (docs/dsh-taf/client/index.md), reaches the next TAF's run's session to
-  start, and mounts nothing again. A provider without its model, or a model
-  without its provider, fails the plugin as it loads, or, changed later, the
-  first request of each session that starts.
 
 What the service serves, each call for its caller, as dsh-tau reaches it
 (docs/dsh-tau/backend.md):
@@ -239,7 +222,8 @@ sessions of that preset
 
 ## Built on
 
-- dsh-tau's harness interface, `ctx.tauBackend`, its platform, and its
+- dsh-tau's harness interface, `ctx.tauBackend`, its platform, its start
+  model, `@sleepymug/dsh-tau/start-model`, which `taf-model` is, and its
   presets' and box world's modules, which the `taf` preset mounts.
 - `@sleepymug/tau`: its API, `@sleepymug/tau/api`, `AGENT_NAME` and the
   protocol's types; `@sleepymug/tau/wire-tar`'s `unpackCall`; and
@@ -250,8 +234,7 @@ sessions of that preset
   `Tafs` and `Registry`; and `@sleepymug/tau/fleet`'s `FLEET_TAF_SERVICE`.
 - `@sleepymug/fleet-protocol`'s box API, `Spawn`, the boxes' layout, and its
   pack's trees, for what is put in a box.
-- `@deepseek-ai/schemastery` for taf-model's volatile config; dsh's
-  `@deepseek-ai/dsh-skill`, `dsh-system-prompt`, `dsh-skill-filesystem`,
+- dsh's `@deepseek-ai/dsh-skill`, `dsh-system-prompt`, `dsh-skill-filesystem`,
   `dsh-tool-skill` and `dsh-tools` for the `taf` preset.
 
 ## How it runs

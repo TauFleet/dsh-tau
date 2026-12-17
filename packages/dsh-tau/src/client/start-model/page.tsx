@@ -1,9 +1,10 @@
 /**
- * The TAF model page, on the Plugins page's taf-model row: the model
- * every TAF's session starts on, a drop-down of the models the chat box's
- * picker offers, by provider, with dsh's default first, and its reasoning
- * efforts, with the model's own first; saved together, as dsh's settings
- * pages save, with the shared settings form.
+ * A start model page, on the Plugins page's row of a harness's start model:
+ * the model every run's session of the harness starts on, a drop-down of the
+ * models the chat box's picker offers, by provider, with dsh's default first,
+ * and its reasoning efforts, with the model's own first; saved together, as
+ * dsh's settings pages save, with the shared settings form.
+ * @module @sleepymug/dsh-tau/client/start-model/page
  */
 
 import {useEffect} from 'react';
@@ -11,12 +12,12 @@ import type {ReactNode} from 'react';
 import {SettingsForm} from '@deepseek-ai/dsh-client-ui-primitives';
 import type {Translate} from '@deepseek-ai/dsh-client-ui-slots';
 import {routeKey} from './catalog.ts';
-import type {TafModelState} from './controller.ts';
-import type {TafModelKey} from './locales.ts';
+import type {StartModelState} from './controller.ts';
+import type {StartModelKey} from './locales.ts';
 import {classes} from './styles.ts';
 
 /** What the page acts with, which the plugin injects (./index.ts). */
-export interface TafModelFace {
+export interface StartModelFace {
   load(): void;
   chooseModel(key: string): void;
   chooseEffort(id: string): void;
@@ -25,16 +26,16 @@ export interface TafModelFace {
 }
 
 /** What the page is given: the view to show, its strings and its state. */
-export interface TafModelPageProps extends TafModelFace {
+export interface StartModelPageProps extends StartModelFace {
   readonly view: 'summary' | 'page';
-  readonly t: Translate<TafModelKey>;
-  useTafModel<S>(selector: (state: TafModelState) => S): S;
+  readonly t: Translate<StartModelKey>;
+  useStartModel<S>(selector: (state: StartModelState) => S): S;
 }
 
 /** The page, or its summary on the Plugins page's row. */
-export function TafModelPage(props: TafModelPageProps): ReactNode {
+export function StartModelPage(props: StartModelPageProps): ReactNode {
   const {t, view} = props;
-  const state = props.useTafModel(snapshot => snapshot);
+  const state = props.useStartModel(snapshot => snapshot);
   useEffect(() => {
     if (view === 'page') props.load();
   }, [view]);

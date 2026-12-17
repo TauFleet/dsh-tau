@@ -39,7 +39,7 @@ beside a dsh on the host. A harness gives:
 | `boxServices` | The services, by name, a run's box is made with beside those every run's box is: each plain service registered, those that are no tau backend, and the gateway's `tau`. A harness names its own service here, whose package puts its commands in the box, as dsh-taf's `taf` puts the `tau` command. |
 | `preset` | The dsh agent preset of its runs' sessions, which its bundle declares (docs/dsh-tau/preset.md). |
 | `resetNotice` | What a run's model is told once its box was set up again. |
-| `startModel()` | The model a run's session starts on; dsh's default without it. |
+| `startModel()` | The model a run's session starts on; dsh's default without it. A harness's start model row gives it (docs/dsh-tau/preset.md#a-harnesss-start-model). |
 | `agents(caller)`, `describe(name, caller)` | Its agents, as tau describes an agent, `describe` refusing a name it has not as `not_found`. |
 | `admit(call, start, folder)` | A call of its agent by name, as tau's `Runs.Submit` brings it, admitted into the run's plan, before any box is made: the agent's working directory in the box, each file of the call with its place there and what the agent's description says it is, the session's first message, whether `init` runs first, and what the box is made with, its image, its environment and labels of the harness's own; and the harness's own part, JSON, which dsh-tau keeps with the run and gives back. It keeps what it needs of the run in the run's folder. Its `ConnectError` fails the submit as it is; any other, as `invalid_argument`. |
 | `furnish(run, box)` | Lay the started box out for the run from its plan, the same each time: as the run begins, and each time its box is set up again, after it was gone. |
@@ -166,6 +166,8 @@ Beside each part's own modules:
   dsh home, which fails, naming the plugin, for a home that is not an
   absolute path;
 - `@sleepymug/dsh-tau/platform`, the platform;
+- `@sleepymug/dsh-tau/start-model`, what a harness's start model row is made
+  of (docs/dsh-tau/preset.md#a-harnesss-start-model);
 - `@sleepymug/dsh-tau/testing`, what a harness's tests stand in for dsh and
   the gateway with, and `@sleepymug/dsh-tau/testing/gateway`, a real gateway
   for them.

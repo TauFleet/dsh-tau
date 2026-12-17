@@ -2,8 +2,11 @@
  * dsh-tau's browser half, which dsh's web client loads while the bundle is on
  * (scripts/client-bundle.mjs builds it): the box terminal, a tab type of the
  * right sidebar, whose tab opens a shell in the box of its session, a run's,
- * through the shells' routes (../shell/routes.ts). It imports nothing of
- * dsh-tau's host half, which the browser has not.
+ * through the shells' routes (../shell/routes.ts); and, for each harness's
+ * browser half, which requires this bundle, as its package names it among its
+ * externals, the start model page, which it registers for its own row
+ * (./start-model/). It imports nothing of dsh-tau's host half, which the
+ * browser has not.
  * @module @sleepymug/dsh-tau/client
  */
 
@@ -21,13 +24,23 @@ import {httpShellApi} from './shell/api.ts';
 import {ShellTabs} from './shell/controller.ts';
 import {ShellBody, type ShellBodyInjected} from './shell/shell-body.tsx';
 import type {Store} from './store.ts';
-import {addStyles} from './styles.ts';
+import {addStyles, shellSheet} from './styles.ts';
+
+export {
+  START_MODEL_INJECT,
+  type StartModelCopy,
+  type StartModelPageOptions,
+  startModelPage,
+} from './start-model/index.ts';
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     'tau.shell': ShellKey;
   }
 }
+
+/** The package, whose plugin the box terminal's styles are. */
+const PLUGIN = '@sleepymug/dsh-tau';
 
 /** The box terminal's tab type, its id and kind in the right sidebar. */
 const SHELL_TAB = '@sleepymug/dsh-tau/shell';
@@ -41,7 +54,10 @@ export const inject: string[] = [
 ];
 
 export function apply(ctx: Context): void {
-  addStyles({'@xterm/xterm/css/xterm.css': xtermCss});
+  addStyles(PLUGIN, {
+    ...shellSheet,
+    '@xterm/xterm/css/xterm.css': xtermCss,
+  });
   ctx.effect(
     () => ctx.locale.register(SHELL_NS, {en: shellEn, zh: shellZh}),
     'tau-shell: dictionaries',
