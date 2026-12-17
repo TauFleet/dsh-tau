@@ -61,9 +61,10 @@ alike:
      the harness's service, whose run it is; `dsh.agent`, the run's agent;
      and, for a run a run started, `dsh.parent`, that run's session. Its
      environment is the plan's; its `services` every plain service
-     registered at that moment, a service that is no tau backend, as fleet's
-     `isTauBackend` says, since the gateway fixes a box's services as it makes
-     it, the gateway's `tau`, through which a box reaches every agent, and
+     registered at that moment, a service that is no tau backend, as tau's
+     `isTauBackend` says
+     (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), since the
+     gateway fixes a box's services as it makes it, the gateway's `tau`, through which a box reaches every agent, and
      the harness's `boxServices`; its image the plan's, if it names one. A
      plan that asks for one the gateway has not admitted, `NO_IMAGE`, is
      refused, `FAILED_PRECONDITION`, saying which, and how to admit one.
@@ -175,11 +176,12 @@ alike:
 ## Built on
 
 - fleet's gateway, through `@sleepymug/fleet`: `create`, `list`,
-  `serviceList`, with each service's protobuf services, `isTauBackend`,
-  `TAU_SERVICE`, and of each `FleetBox`, `api`, `watch`, `start`, `stop`,
-  `remove`, `put` and `get`, with `reasonOf`; the box API's `Stat`;
+  `serviceList`, with each service's protobuf services, and of each
+  `FleetBox`, `api`, `watch`, `start`, `stop`, `remove`, `put` and `get`, with `reasonOf`; the box API's `Stat`;
   `@sleepymug/fleet-protocol`'s box API and failures, and
   `@sleepymug/fleet-protocol/pack`'s trees, for what is got from a box.
+- `@sleepymug/tau/rpc`'s `isTauBackend` and `@sleepymug/tau/fleet`'s
+  `FLEET_TAU_SERVICE`, the gateway's own service.
 - `@sleepymug/tau/api`: `checkOutputs`, `checkReport` and `kindAt`, and the
   protocol's types; `@sleepymug/tau/wire-tar`'s `decodeResult` and
   `packResult`.

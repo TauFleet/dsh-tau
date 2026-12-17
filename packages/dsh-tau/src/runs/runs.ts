@@ -19,8 +19,10 @@
 import {mkdir, open, realpath} from 'node:fs/promises';
 import {join, posix} from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
-import {TAU_SERVICE, isTauBackend, Reason, reasonOf} from '@sleepymug/fleet';
+import {Reason, reasonOf} from '@sleepymug/fleet';
 import type {Outcome} from '@sleepymug/tau/api';
+import {FLEET_TAU_SERVICE} from '@sleepymug/tau/fleet';
+import {isTauBackend} from '@sleepymug/tau/rpc';
 import type {
   Admission,
   Admit,
@@ -316,7 +318,7 @@ export class Runs implements RunBoxes, RunLifecycle {
       ...(await this.fleet.services())
         .filter(({services}) => !isTauBackend(services))
         .map(({name}) => name),
-      TAU_SERVICE,
+      FLEET_TAU_SERVICE,
       ...(harness.boxServices ?? []),
     ]);
     try {

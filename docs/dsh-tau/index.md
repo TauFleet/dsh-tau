@@ -163,14 +163,16 @@ Beside each part's own modules:
 - fleet's gateway, `fleet-gateway`, which must be running
   (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/index.md),
   reached as a user, with the token of fleet's client config, which
-  `fleet-gateway init` writes, or `$FLEET_TOKEN`, through `@sleepymug/fleet`,
-  whose `TAU_SERVICE` and `isTauBackend` say the gateway's own service and
-  which services are tau backends; the box API's and the gateway API's types,
+  `fleet-gateway init` writes, or `$FLEET_TOKEN`, through `@sleepymug/fleet`;
+  the box API's and the gateway API's types,
   `@sleepymug/fleet-protocol`; and its pack's trees,
   `@sleepymug/fleet-protocol/pack`.
 - `@sleepymug/tau`'s core, for tau's protocol, `@sleepymug/tau/api`, its
-  routes, `Backend`, `Agents` and `Runs`, `@sleepymug/tau/rpc`, and its
-  archives, `@sleepymug/tau/wire-tar`.
+  routes, `Backend`, `Agents` and `Runs`, with `isTauBackend`, which says
+  which services are tau backends, `@sleepymug/tau/rpc`
+  (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md); the gateway's own service's name,
+  `FLEET_TAU_SERVICE`, `@sleepymug/tau/fleet`; and its archives,
+  `@sleepymug/tau/wire-tar`.
 - `@connectrpc/connect` and `@bufbuild/protobuf`, for the box API's calls
   and the services'.
 - pi-ai, `@earendil-works/pi-ai`, for the route `fleet`'s calls of the
