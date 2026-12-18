@@ -6,7 +6,7 @@ TAF asks of it is `backends`'s `dsh-taf`, an object whose keys are each optional
 
 ```json
 {
-  "backends": { "dsh-taf": { "image": "python" } }
+  "backends": { "dsh-taf": { "image": "python", "fleet": true } }
 }
 ```
 
@@ -15,3 +15,8 @@ TAF asks of it is `backends`'s `dsh-taf`, an object whose keys are each optional
   gateway's `default`. A run of a TAF that asks for an image the gateway has not admitted is
   refused, before it starts. The prompt still says what the TAF relies on of the image, such as
   `python3`.
+- **fleet**, `true`, gives the box the gateway's own service `fleet`: the `fleet` command and the
+  fleet SDK, `@sleepymug/fleet`, which reach the gateway as the box, so that the agent makes boxes
+  of its own, as `fleet box create`, runs programs in them, and calls models, as `fleet models`
+  lists them, with its user's credentials, which never enter the box. The box reaches the boxes it
+  made, and theirs, alone, and they are removed with it. Without it, the box has no `fleet`.

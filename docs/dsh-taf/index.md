@@ -4,9 +4,9 @@ The TAF runner on dsh-tau (docs/dsh-tau/index.md):
 its dsh bundle is a harness of dsh-tau's, which runs each run of a TAF as a
 dsh session in a box of its own, which fleet's gateway keeps
 (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/index.md). It
-has the TAF runner, served as fleet's service `taf`, whose package, tau, puts
-the `tau` command in every run's box, with the TAFs registered with it as its
-agents, and the layout of a TAF's run's box (docs/dsh-taf/taf/index.md); tau's
+has the TAF runner, served as fleet's service `taf`, whose client is tau's,
+the `tau` command, which the gateway's own `tau` puts in every run's box,
+with the TAFs registered with it as its agents, and the layout of a TAF's run's box (docs/dsh-taf/taf/index.md); tau's
 primers, every session's skills, and its prompt's section on running TAFs with
 the `tau` command (docs/dsh-taf/primers/index.md); and the web client's TAF
 model page (docs/dsh-taf/client/index.md). This page is how its parts are put

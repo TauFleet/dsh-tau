@@ -1134,6 +1134,7 @@ test("a submit is admitted by its harness, its box made with the plain services,
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   fleet.registered = [
+    {name: 'fleet', services: ['fleet.gateway.v1.Boxes']},
     {name: 'notes', services: ['notes.v1.Notes']},
     {name: 'other', services: ['tau.v1.Agents', 'tau.v1.Runs']},
   ];
@@ -1180,6 +1181,43 @@ test("a submit is admitted by its harness, its box made with the plain services,
     logged.join('\n'),
     new RegExp(`created ${sessionId} of echo in ${box}`, 'u'),
   );
+});
+
+test("a run's box is made with the services its plan asks for too, as the gateway's fleet, which a box has only when asked", async t => {
+  const {work, call} = await fixture(t);
+  const fleet = new FakeFleet(work, LEFT);
+  fleet.registered = [
+    {name: 'fleet', services: ['fleet.gateway.v1.Boxes']},
+    {name: 'notes', services: ['notes.v1.Notes']},
+  ];
+  const echo = echoHarness();
+  const harness: EchoHarness = {
+    ...echo,
+    async admit(given, start, folder, signal) {
+      const admission = await echo.admit(given, start, folder, signal);
+      return {
+        ...admission,
+        run: {
+          ...admission.run,
+          box: {...admission.run.box, services: ['fleet']},
+        },
+      };
+    },
+  };
+  const service = await make(
+    work,
+    () => {},
+    new FakeSessions(),
+    fleet,
+    harness,
+  );
+  const {box} = await startIn(service, HOST, call, work);
+  assert.deepEqual(fleet.made.get(box)?.spec.services, [
+    'notes',
+    'tau',
+    'extra',
+    'fleet',
+  ]);
 });
 
 test("a box that is no run's reaches the runs it started, in the folder of the runs of boxes, its owner's, and a harness reaches its own runs alone", async t => {

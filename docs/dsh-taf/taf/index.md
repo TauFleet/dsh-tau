@@ -73,9 +73,7 @@ What the service is (`harness.ts`), as the gateway lists it:
 | `name` | `taf`, tau's `FLEET_TAF_SERVICE`, so a run's id through the gateway's `tau` is `taf/<session>`. |
 | `description` | That it runs TAFs, each a dsh session in a box of its own: those registered with it, by name, and those a call brings, by their directory. |
 | `schema`, `services` | `tau.v1`'s and `taf.v1`'s, `routesDescriptors()` of `@sleepymug/tau/taf/rpc`, each file once, with their comments; `Agents`, `Runs`, `Tafs` and `Registry`. |
-| `package` | tau, `@sleepymug/tau`, as installed beside dsh-taf: every box made with `taf`, every run's box among them, has the `tau` command on its PATH, and `@sleepymug/tau` to import, its client. |
-| `env` | `TAU_ADAPTOR=fleet`, so the box's `tau` calls agents through tau's fleet adaptor: by name, and every run's life, through the gateway's `tau`, and TAFs a call brings, and the registry, through `taf`. |
-| `commands`, `client` | What the `tau` command does, and how a program uses `defaultClient()` of `@sleepymug/tau`, for the box's README, which points to `/fleet/services/taf/TAF.md`, in the package, for what a call is. |
+| `client` | That its client is tau's, `@sleepymug/tau`, the `tau` command and `defaultClient()`, which the gateway's own `tau` brings into every run's box, with `$TAU_ADAPTOR` `fleet`, so that the box's `tau` calls agents by name, and every run's life, through the gateway's `tau`, and TAFs a call brings, and the registry, through `taf`; for the box's README, which points to `/fleet/services/tau/TAF.md`, in tau's package, for what a call is. It has no package of its own. |
 | `public` | Unset: private, the service of the user dsh reaches the gateway as, reached by that user's clients and the boxes that user made, every run's box among them. |
 
 The patch also declares `taf`, the agent preset a TAF's run's session has,
@@ -115,7 +113,8 @@ sessions of that preset
   directory, `/taf/workspace`; each file with its place and what `taf.json`
   says it is; the expanded prompt; whether the TAF has an init; and a box made
   with `TAF_CONTEXT=/taf/context.json` in its environment, from the image the
-  TAF asks for, or else the plugin's `image`. dsh-taf's own part is the names
+  TAF asks for, or else the plugin's `image`, and with the gateway's own
+  service `fleet` too, if the TAF asks for it. dsh-taf's own part is the names
   of the TAF's skills, and its init's expanded command.
 - **Furnishing the box** is putting the layout in it as one tree, a tar
   archive unpacked at `/` (`Box.Put`): as the run begins, and each time
@@ -203,7 +202,7 @@ sessions of that preset
   no host path.
 - **A run from a box is the box's run's.** The `tau` command in a run's box
   is tau's client, whose fleet adaptor, as the box's environment says, calls
-  the gateway's `tau`, and `taf`, on the box's services socket, on which the
+  the gateway's `tau`, and `taf`, on the box's own socket, on which the
   gateway knows the box, and says which box each call comes from, which a box
   cannot say for itself; dsh-tau serves each as the box's run's. So a run a
   box starts is that run's, in its project, reached by it alone, besides its

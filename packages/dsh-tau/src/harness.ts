@@ -62,6 +62,12 @@ export interface BoxAsk {
   readonly env?: Readonly<Record<string, string>>;
   /** Labels of the harness's own, under dsh-tau's, which win. */
   readonly labels?: Readonly<Record<string, string>>;
+  /**
+   * The services, by name, this run's box is made with beside those every
+   * run's box is and the harness's `boxServices`, such as the gateway's own
+   * `fleet`, as the run's agent asks.
+   */
+  readonly services?: readonly string[];
 }
 
 /** What dsh-tau keeps of a run's plan, and does with it. */
@@ -187,8 +193,8 @@ export interface Harness<H = unknown> {
    */
   readonly service: HarnessService<H>;
   /**
-   * The services a run's box is made with, by name, beside every plain one and
-   * the gateway's `tau`.
+   * The services each run's box is made with, by name, beside every plain one
+   * and the gateway's `tau`, such as its own, or the gateway's `fleet`.
    */
   readonly boxServices?: readonly string[];
   /** The dsh agent preset its runs' sessions are made with. */

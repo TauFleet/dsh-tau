@@ -8,14 +8,13 @@
  * (./tafs.ts); a run of one, or of a TAF a call brings, is admitted, laid out
  * and given its init by tau's runner helpers (./admission.ts, ./init.ts), and
  * dsh-tau runs it, a dsh session with the `taf` preset in a box of its own.
- * Its service's package is tau's, its client, so every box made with `taf` has
- * the `tau` command and SDK, which call agents through the gateway's `tau`,
- * and run the TAFs a call brings, and register TAFs, here.
+ * Its service's client is tau's, which a box made with the gateway's own `tau`
+ * has, as every run's box is: the `tau` command and SDK, which call agents
+ * through the gateway's `tau`, and run the TAFs a call brings, and register
+ * TAFs, here.
  * @module @sleepymug/dsh-taf/taf/harness
  */
 
-import {createRequire} from 'node:module';
-import {dirname} from 'node:path';
 import {Agents, Runs} from '@sleepymug/tau/rpc';
 import type {
   Admit,
@@ -27,7 +26,7 @@ import type {Platform} from '@sleepymug/dsh-tau/platform';
 import type {StartModelChoice} from '@sleepymug/dsh-tau/start-model';
 import {packTree} from '@sleepymug/fleet-protocol/pack';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
-import {FLEET_TAF_SERVICE} from '@sleepymug/tau/fleet';
+import {FLEET_TAF_SERVICE, FLEET_TAU_SERVICE} from '@sleepymug/tau/fleet';
 import {
   Registry,
   routes,
@@ -43,38 +42,20 @@ import type {TafStore} from './tafs.ts';
 /** The agent preset of a TAF's run's session, which the patch declares. */
 export const PRESET = 'taf';
 
-/** tau, as installed beside dsh-taf: the service's package, its client. */
-export const TAU_PACKAGE: string = dirname(
-  createRequire(import.meta.url).resolve('@sleepymug/tau/package.json'),
-);
-
 /** What the service is, for whoever lists the services, and a box's README. */
 export const DESCRIPTION =
   'Runs TAFs, each a dsh session in a box of its own: those registered with it, its agents, by name, and those a call brings, by their directory.';
 
-/** What the service's command does, for a box's README. */
-export const COMMANDS: Record<string, string> = {
-  tau:
-    'Calls an agent and waits for it, `tau run <agent> name=value name:=json …`, the agent by its name, as `tau agents` ' +
-    'lists them, or a TAF by its directory, such as `./plan-trip`, a pair for each file and arg, as `tau usage <agent>` ' +
-    'shows them, printing its result as JSON; or starts it, `tau start`, so that several run at once, for ' +
-    '`tau finish <id> name=path …`, given where the outputs go; `tau register <dir>` keeps a TAF as an agent, by its ' +
-    'name; `tau exec <script>` runs a script on its SDK; `tau --help` says the rest.',
-};
-
 /**
- * How a box's programs use the service's package, its client, for a box's
- * README; and where its TAF.md says what an agent takes and a run promises.
+ * How a box's programs use the service, for a box's README: through tau's
+ * client, which the gateway's own `tau` brings; and where tau's TAF.md says
+ * what a TAF's call is and a run promises.
  */
 export const CLIENT: string =
-  '`defaultClient()`, from `@sleepymug/tau`, calls agents, as the `tau` command does, in a script written for the ' +
-  'task at hand that `tau exec <script>` runs: `const tau = await defaultClient(); await tau.run(agent, call)` runs ' +
-  'one and waits, giving its result, `{ result, ok, text, failure }`, the agent by its name, or `{ taf: dir }`; ' +
-  '`start` gives a run, whose `finish` and `release` let several run at once. What a call is, and what a run ' +
-  `promises: ${BOX_LAYOUT.services}/${FLEET_TAF_SERVICE}/TAF.md.`;
-
-/** What a box made with the service runs `tau` through: its fleet adaptor. */
-export const ENV: Record<string, string> = {TAU_ADAPTOR: 'fleet'};
+  "Its client is tau's, `@sleepymug/tau`, the `tau` command and `defaultClient()`, of a box made with the gateway's " +
+  `\`${FLEET_TAU_SERVICE}\` too, as every run's box is: \`tau run ./<dir> name=value …\` runs a TAF a call brings, by its ` +
+  'directory, here, and `tau register <dir>` keeps one as an agent of this service, by its name. What a call is, and ' +
+  `what a run promises: ${BOX_LAYOUT.services}/${FLEET_TAU_SERVICE}/TAF.md.`;
 
 /** What the model is told of its box set up again. */
 export const NOTICE: string =
@@ -118,9 +99,6 @@ export function tafHarness({
       description: DESCRIPTION,
       schema: routesDescriptors(),
       services: [Agents, Runs, Tafs, Registry],
-      package: TAU_PACKAGE,
-      env: ENV,
-      commands: COMMANDS,
       client: CLIENT,
       routes: backendOf =>
         routes(context => tafBackend(backendOf(context), tafs, admitting)),

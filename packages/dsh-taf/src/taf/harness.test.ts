@@ -404,6 +404,24 @@ test("a TAF that asks dsh-taf for an image has its box made from it, and made ag
   assert.equal(fleet.made.get(again?.id ?? '')?.spec.image, 'python');
 });
 
+test("a TAF that asks dsh-taf for fleet has its box made with the gateway's own fleet too", async t => {
+  const {work, tafDir, call} = await fixture(t);
+  const fleet = new FakeFleet(work, LEFT);
+  const service = await make(work, () => {}, new FakeSessions(), fleet);
+  const plain = await create(service, tafDir, call, work);
+  const services = fleet.made.get(plain.box)?.spec.services ?? [];
+
+  const metadata = JSON.parse(
+    await readFile(join(tafDir, 'taf.json'), 'utf8'),
+  ) as object;
+  await writeFile(
+    join(tafDir, 'taf.json'),
+    JSON.stringify({...metadata, backends: {'dsh-taf': {fleet: true}}}),
+  );
+  const {box} = await create(service, tafDir, call, work);
+  assert.deepEqual(fleet.made.get(box)?.spec.services, [...services, 'fleet']);
+});
+
 test('submit refuses a TAF or a call that breaks the spec, or a call that does not fit the TAF, before it makes a box', async t => {
   const {work, tafDir, call} = await fixture(t);
   const boxes = new FakeFleet(work, LEFT);

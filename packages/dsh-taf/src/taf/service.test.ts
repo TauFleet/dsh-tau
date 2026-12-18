@@ -85,7 +85,7 @@ async function tafAt(
   return dir;
 }
 
-test("dsh-taf's service is fleet's taf, tau's API and taf.v1's, private, its package tau's own, whose command calls agents through tau's fleet adaptor", async t => {
+test("dsh-taf's service is fleet's taf, tau's API and taf.v1's, private, its client tau's, which the gateway's own tau brings, with TAF.md", async t => {
   const {definition} = await served(t);
   assert.equal(definition.name, 'taf');
   assert.deepEqual(
@@ -95,16 +95,9 @@ test("dsh-taf's service is fleet's taf, tau's API and taf.v1's, private, its pac
     [Agents, Runs, Tafs, Registry].map(({typeName}) => typeName),
   );
   assert.equal(definition.public, undefined);
-  assert.equal(
-    JSON.parse(
-      await readFile(join(String(definition.package), 'package.json'), 'utf8'),
-    ).name,
-    '@sleepymug/tau',
-  );
-  assert.deepEqual(definition.env, {TAU_ADAPTOR: 'fleet'});
-  assert.deepEqual(Object.keys(definition.commands ?? {}), ['tau']);
+  assert.equal(definition.package, undefined);
   assert.ok(
-    String(definition.client).endsWith(`${BOX_LAYOUT.services}/taf/TAF.md.`),
+    String(definition.client).endsWith(`${BOX_LAYOUT.services}/tau/TAF.md.`),
   );
 });
 
