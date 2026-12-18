@@ -27,7 +27,12 @@ import {
 import {readContents} from '@sleepymug/tau/transfer';
 import {encodeCall, packCall} from '@sleepymug/tau/wire-tar';
 import {checkTafCall, describeTaf, loadTaf, packTaf} from '@sleepymug/tau/taf';
-import type {Admit, Caller, RunBox} from '@sleepymug/dsh-tau/harness';
+import {
+  type Admit,
+  type Caller,
+  type RunBox,
+  userOf,
+} from '@sleepymug/dsh-tau/harness';
 import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {
   deliveries,
@@ -46,7 +51,7 @@ import {
 import {absent, IMAGE, realFleet} from '@sleepymug/dsh-tau/testing/gateway';
 import {admit, BOX_ENV, type TafPlan} from './admission.ts';
 import {tafHarness} from './harness.ts';
-import {TafStore} from './tafs.ts';
+import {tafStores} from './tafs.ts';
 import {PRIMERS, textOf} from '../primers/primers.ts';
 
 /** A time past every run's archive grace. */
@@ -156,7 +161,7 @@ async function make(
   const platform = {...systemPlatform(), log};
   const backend = await testBackend({work, fleet, sessions, platform});
   const harness = tafHarness({
-    tafs: new TafStore(join(work, 'registered')),
+    tafs: tafStores(join(work, 'registered')),
     model: {current: () => ({})},
     platform,
     ...(image === undefined ? {} : {image}),
@@ -604,7 +609,7 @@ test("a TAF's init exiting 100 has the agent run on the prompt as it is, and any
 
 /** A TAF's run as the caller of the runs it starts from its box. */
 function from(sessionId: string): Caller {
-  return {kind: 'run', run: sessionId};
+  return {kind: 'run', run: sessionId, user: userOf(HOST)};
 }
 
 /**

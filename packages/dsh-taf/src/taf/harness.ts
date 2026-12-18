@@ -4,23 +4,24 @@
  * (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md) and taf.v1's
  * `Tafs` and `Registry`
  * (https://github.com/TauFleet/tau/blob/dev/docs/taf/rpc.md), each call
- * served by dsh-tau for its caller. Its agents are the TAFs registered with it
- * (./tafs.ts); a run of one, or of a TAF a call brings, is admitted, laid out
- * and given its init by tau's runner helpers (./admission.ts, ./init.ts), and
- * dsh-tau runs it, a dsh session with the `taf` preset in a box of its own.
- * Its service's client is tau's, which a box made with the gateway's own `tau`
- * has, as every run's box is: the `tau` command and SDK, which call agents
- * through the gateway's `tau`, and run the TAFs a call brings, and register
- * TAFs, here.
+ * served by dsh-tau for its caller. Its agents are the TAFs its caller's user
+ * registered with it (./tafs.ts); a run of one, or of a TAF a call brings, is
+ * admitted, laid out and given its init by tau's runner helpers
+ * (./admission.ts, ./init.ts), and dsh-tau runs it, a dsh session with the
+ * `taf` preset in a box of its own. Its service's client is tau's, which a
+ * box made with the gateway's own `tau` has, as every run's box is: the `tau`
+ * command and SDK, which call agents through the gateway's `tau`, and run the
+ * TAFs a call brings, and register TAFs, here.
  * @module @sleepymug/dsh-taf/taf/harness
  */
 
 import {Agents, Runs} from '@sleepymug/tau/rpc';
-import type {
-  Admit,
-  Harness,
-  HarnessBackend,
-  Start,
+import {
+  type Admit,
+  type Harness,
+  type HarnessBackend,
+  type Start,
+  userOf,
 } from '@sleepymug/dsh-tau/harness';
 import type {Platform} from '@sleepymug/dsh-tau/platform';
 import type {StartModelChoice} from '@sleepymug/dsh-tau/start-model';
@@ -37,7 +38,7 @@ import {
 import {admit, layoutOf, type TafPlan} from './admission.ts';
 import {runInit} from './init.ts';
 import {FOLDERS, SELF} from './layout.ts';
-import type {TafStore} from './tafs.ts';
+import type {TafStores} from './tafs.ts';
 
 /** The agent preset of a TAF's run's session, which the patch declares. */
 export const PRESET = 'taf';
@@ -65,8 +66,8 @@ export const NOTICE: string =
 
 /** What the TAF runner is built on. */
 export interface TafHarnessDeps {
-  /** The TAFs registered, its agents. */
-  tafs: TafStore;
+  /** The TAFs each user registered, its agents. */
+  tafs: TafStores;
   /** The model a run's session starts on. */
   model: StartModelChoice;
   /** The image of a run whose TAF asks for none; the gateway's without it. */
@@ -107,10 +108,14 @@ export function tafHarness({
     preset: PRESET,
     resetNotice: NOTICE,
     startModel: () => model.current(),
-    agents: async () => await tafs.agents(),
-    describe: async name => tafs.describe(name),
-    admit: (call, start, folder, signal) =>
-      admitting(tafs.archive(start.agent), call, start)(folder, signal),
+    agents: async caller => await tafs(userOf(caller)).agents(),
+    describe: async (name, caller) => tafs(userOf(caller)).describe(name),
+    admit: (call, start, folder, signal, caller) =>
+      admitting(
+        tafs(userOf(caller)).archive(start.agent),
+        call,
+        start,
+      )(folder, signal),
     furnish: async (run, box) => {
       await box.put(packTree(layoutOf(run.folder)), '/');
     },
@@ -120,11 +125,12 @@ export function tafHarness({
 
 /**
  * A caller's runs, as tau's routes serve them: dsh-tau's, and a run of a TAF
- * a call brings through the same run's life, and the TAFs registered.
+ * a call brings through the same run's life, and the TAFs its user
+ * registered.
  */
 function tafBackend(
   runs: HarnessBackend<TafPlan>,
-  tafs: TafStore,
+  tafs: TafStores,
   admitting: (
     taf: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
@@ -142,9 +148,9 @@ function tafBackend(
     runs: signal => runs.runs(signal),
     submitTaf: (taf, call, start, signal) =>
       runs.start(start, admitting(taf, call, start), signal),
-    register: (name, taf) => tafs.register(name, taf),
+    register: (name, taf) => tafs(userOf(runs.caller)).register(name, taf),
     unregister: async name => {
-      await tafs.unregister(name);
+      await tafs(userOf(runs.caller)).unregister(name);
     },
   };
 }

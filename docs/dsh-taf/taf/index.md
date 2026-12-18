@@ -55,10 +55,10 @@ What the service serves, each call for its caller, as dsh-tau reaches it
 
 | Method | What it does |
 |---|---|
-| `Agents.List`, `Agents.Describe` | The TAFs registered, each described as tau describes it, by the name it was registered as; `Describe` of a name none is registered as is `not_found`. |
-| `Runs.Submit` | A run of the TAF registered as `agent`, for the call: the TAF as it is registered now, which a later registration of the name changes nothing of. |
+| `Agents.List`, `Agents.Describe` | The TAFs the caller's user registered, each described as tau describes it, by the name it was registered as; `Describe` of a name none is registered as is `not_found`. |
+| `Runs.Submit` | A run of the TAF the caller's user registered as `agent`, for the call: the TAF as it is registered now, which a later registration of the name changes nothing of. |
 | `Tafs.Submit`, `{ start: { agent, project? } }`, then the TAF, then the call | A run of the TAF the call brings, named `agent`, through the same run's life. A TAF or a call that breaks the spec, and a call that does not fit its TAF, are `invalid_argument`. |
-| `Registry.Register`, `Registry.Unregister` | Keep the TAF the call brings as the agent `name`, replacing one registered by that name; drop the one registered as `name`, `not_found` for none; runs of it under way go on. Any caller that reaches the service registers and drops them. |
+| `Registry.Register`, `Registry.Unregister` | Keep the TAF the call brings as the caller's user's agent `name`, replacing one it registered by that name; drop the one it registered as `name`, `not_found` for none; runs of it under way go on. Each user has its registry: a client's is its user's, a run's, and a box's made under it, the run's user's, any other box's its owner's. |
 | `Runs.Status`, `Result`, `Trace`, `Release`, `List` | dsh-tau's, of the runner's runs, as the caller reaches them. |
 
 dsh-taf's agents are its registered TAFs alone, so a name it is asked to
@@ -216,7 +216,6 @@ sessions of that preset
 
 - A run cannot name a model of its own: each TAF's run's session starts on
   `taf-model`'s.
-- A registered TAF is any caller's of the service to register, run and drop.
 - The box has tau's `TAF.md` twice: `/taf/TAF.md`, with dsh-taf's addition,
   which the prompt names, and the service's package's.
 

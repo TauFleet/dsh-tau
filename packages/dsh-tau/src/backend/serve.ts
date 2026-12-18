@@ -18,12 +18,12 @@ import {callerFrom} from './callers.ts';
 
 /**
  * The service of `harness`, each call served by `backendFor` its caller, a
- * box's as `runOfBox` says whose run it is.
+ * box's as `runOfBox` says whose run it is, and whose.
  */
 export function serviceOf<H>(
   harness: Harness<H>,
   backendFor: (caller: Caller) => HarnessBackend<H>,
-  runOfBox: (box: string) => string | undefined,
+  runOfBox: (box: string) => {run: string; user: string} | undefined,
 ): ServiceDefinition {
   const {
     routes = tauRoutes,

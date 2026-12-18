@@ -43,7 +43,8 @@ export function backendFor<H>(
     submit: (call, begun, signal) =>
       start(
         begun,
-        (folder, admitting) => harness.admit(call, begun, folder, admitting),
+        (folder, admitting) =>
+          harness.admit(call, begun, folder, admitting, caller),
         signal,
       ),
     start,

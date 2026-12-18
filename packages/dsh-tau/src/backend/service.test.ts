@@ -56,7 +56,7 @@ const LATER = new Date(8.64e15);
 
 /** A run's box's run, as the caller of the runs it starts from its box. */
 function from(sessionId: string): Caller {
-  return {kind: 'run', run: sessionId};
+  return {kind: 'run', run: sessionId, user: 'me'};
 }
 
 /** The runs a test loaded, which it closes as it ends. */
@@ -151,7 +151,7 @@ function admitting(
   start: {agent: string; project?: string},
   call: AsyncIterable<Uint8Array>,
 ): Admit<unknown> {
-  return (folder, signal) => harness.admit(call, start, folder, signal);
+  return (folder, signal) => harness.admit(call, start, folder, signal, HOST);
 }
 
 /** Submit a run of the agent for `call`, packed in `cwd`, as a caller does. */
@@ -803,7 +803,7 @@ test("a run's box is started for its files and processes once, and again after a
   // which their boxes are.
   const later = await make(work, () => {}, new FakeSessions(), boxes);
   assert.equal(later.runs.isRun(sessionId), true);
-  assert.equal(later.runs.runOfBox(box), sessionId);
+  assert.equal(later.runs.runOfBox(box)?.run, sessionId);
   await later.release(HOST, sessionId);
   assert.equal(later.runs.isRun(sessionId), false);
   assert.equal(await later.runs.boxFor(sessionId), undefined);
@@ -840,7 +840,7 @@ test("archiving a run's session removes its box once the run ended, keeping the 
   const again = await service.runs.boxFor(sessionId);
   assert.notEqual(again?.id, box);
   assert.equal((await entryOf(work, sessionId)).box, again?.id);
-  assert.equal(service.runs.runOfBox(again?.id ?? ''), sessionId);
+  assert.equal(service.runs.runOfBox(again?.id ?? '')?.run, sessionId);
   assert.deepEqual(
     boxes.calls.map(call => call.split(' ')[0]),
     ['create', 'start', 'put'],
@@ -1174,7 +1174,7 @@ test("a submit is admitted by its harness, its box made with the plain services,
   assert.equal(entry.prompt, PROMPT);
   assert.deepEqual(entry.harness, {style: 'terse'});
   assert.equal(entry.files['report']?.place, '/echo/out/report.md');
-  assert.equal(service.runs.runOfBox(box), sessionId);
+  assert.deepEqual(service.runs.runOfBox(box), {run: sessionId, user: 'me'});
   assert.equal(service.runs.runOfBox('box-ffffffffffffffff'), undefined);
   assert.equal(service.runs.cwdOf(sessionId), '/echo/work');
   assert.match(
@@ -1183,7 +1183,7 @@ test("a submit is admitted by its harness, its box made with the plain services,
   );
 });
 
-test("a run's box is made with the services its plan asks for too, as the gateway's fleet, which a box has only when asked", async t => {
+test("a run's box is made with the services its plan asks for too, as the gateway's fleet, which a box has only when asked, and granted the capabilities it asks for", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   fleet.registered = [
@@ -1193,13 +1193,17 @@ test("a run's box is made with the services its plan asks for too, as the gatewa
   const echo = echoHarness();
   const harness: EchoHarness = {
     ...echo,
-    async admit(given, start, folder, signal) {
-      const admission = await echo.admit(given, start, folder, signal);
+    async admit(given, start, folder, signal, caller) {
+      const admission = await echo.admit(given, start, folder, signal, caller);
       return {
         ...admission,
         run: {
           ...admission.run,
-          box: {...admission.run.box, services: ['fleet']},
+          box: {
+            ...admission.run.box,
+            services: ['fleet'],
+            grants: ['boxes.create', 'image:default'],
+          },
         },
       };
     },
@@ -1217,6 +1221,10 @@ test("a run's box is made with the services its plan asks for too, as the gatewa
     'tau',
     'extra',
     'fleet',
+  ]);
+  assert.deepEqual(fleet.made.get(box)?.spec.grants, [
+    'boxes.create',
+    'image:default',
   ]);
 });
 
@@ -1265,7 +1273,7 @@ test("a box set up again is furnished by its harness from the run's plan, and th
   const again = await service.runs.boxFor(parent);
   assert.ok(again !== undefined && again.id !== box);
   assert.equal(service.harness.furnished.at(-1), again.id);
-  assert.equal(service.runs.runOfBox(again.id), parent);
+  assert.equal(service.runs.runOfBox(again.id)?.run, parent);
   assert.equal(service.runs.runOfBox(box), undefined);
   assert.deepEqual(
     (await service.list(from(parent))).map(({sessionId}) => sessionId),
@@ -1312,7 +1320,8 @@ test("a harness's own RPC starts a run with an admission of its own, through the
   const echo = service.backend.serve(service.harness);
   const id = await echo(HOST).start(
     {...start, agent: 'brought'},
-    (folder, signal) => service.harness.admit(archive, start, folder, signal),
+    (folder, signal) =>
+      service.harness.admit(archive, start, folder, signal, HOST),
     SIGNAL,
   );
   deliveries.set(id, targets);

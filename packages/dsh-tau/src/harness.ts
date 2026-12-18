@@ -22,12 +22,18 @@ export type BoxApi = Client<typeof Box>;
 /**
  * Who calls, as fleet's gateway says it, never as the request does: a client
  * of the gateway, as its user; a run of this dsh's, of any harness, from its
- * box; or any other box, as one of another backend's runs.
+ * box, or a box made under it, the run's user's; or any other box, as one of
+ * another backend's runs, its owner's.
  */
 export type Caller =
   | {readonly kind: 'client'; readonly user: string}
-  | {readonly kind: 'run'; readonly run: string}
+  | {readonly kind: 'run'; readonly run: string; readonly user: string}
   | {readonly kind: 'box'; readonly box: string; readonly owner: string};
+
+/** The user whose call `caller` makes. */
+export function userOf(caller: Caller): string {
+  return caller.kind === 'box' ? caller.owner : caller.user;
+}
 
 /** What a submit says of its run, as tau's `Runs.Submit` begins. */
 export interface Start {
@@ -68,6 +74,13 @@ export interface BoxAsk {
    * `fleet`, as the run's agent asks.
    */
   readonly services?: readonly string[];
+  /**
+   * The capabilities the box is granted, each one dsh-tau's user holds, in
+   * place of what its services bring, as fleet's gateway has them
+   * (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md);
+   * what they bring without it.
+   */
+  readonly grants?: readonly string[];
 }
 
 /** What dsh-tau keeps of a run's plan, and does with it. */
@@ -207,12 +220,16 @@ export interface Harness<H = unknown> {
   agents(caller: Caller, signal: AbortSignal): Promise<readonly Agent[]>;
   /** Its agent `name`, described; `not_found` for none. */
   describe(name: string, caller: Caller, signal: AbortSignal): Promise<Agent>;
-  /** Admit a call of its agent `start.agent`, as `Runs.Submit` brings it. */
+  /**
+   * Admit a call of its agent `start.agent`, as `Runs.Submit` brings it from
+   * `caller`.
+   */
   admit(
     call: AsyncIterable<Uint8Array>,
     start: Start,
     folder: RunFolder,
     signal: AbortSignal,
+    caller: Caller,
   ): Promise<Admission<H>>;
   /**
    * Lay a started box out for a run from its plan: as the run begins, and each

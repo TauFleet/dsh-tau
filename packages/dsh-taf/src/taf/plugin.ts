@@ -16,7 +16,7 @@ import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {tafPaths} from '../paths.ts';
 import type {} from '../services.ts';
 import {tafHarness} from './harness.ts';
-import {TafStore} from './tafs.ts';
+import {tafStores} from './tafs.ts';
 
 export const name = 'taf-backend';
 export const inject: string[] = ['tauBackend', 'tafModel'];
@@ -41,7 +41,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // user's serves `taf`.
   const served = await ctx.tauBackend.serve(
     tafHarness({
-      tafs: new TafStore(paths.tafs),
+      tafs: tafStores(paths.tafs),
       model: ctx.tafModel,
       platform: systemPlatform('dsh-taf'),
       ...(image === undefined ? {} : {image}),

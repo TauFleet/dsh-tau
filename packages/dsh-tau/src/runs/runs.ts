@@ -298,11 +298,12 @@ export class Runs implements RunBoxes, RunLifecycle {
    * Make a run's box with the gateway, its labels naming the run, with every
    * plain service registered now, the gateway's `tau`, the harness's own, and
    * those its plan asks for, such as the gateway's `fleet`, which a box has
-   * only when asked, as its plan asks, and give its id. A plan that asks for an
+   * only when asked, as its plan asks, granted what its plan asks, else what
+   * its services bring, and give its id. A plan that asks for an
    * image the gateway has not admitted cannot run here.
    */
   private async makeBox(harness: Harness, entry: RunEntry): Promise<string> {
-    const {image, env, labels, services: asked = []} = entry.boxAsk;
+    const {image, env, labels, services: asked = [], grants} = entry.boxAsk;
     const parent: Record<string, string> =
       entry.caller.kind === 'run' ? {[LABELS.parent]: entry.caller.run} : {};
     const services = new Set([
@@ -328,6 +329,7 @@ export class Runs implements RunBoxes, RunLifecycle {
         env: {...env},
         services: [...services],
         ...(image === undefined ? {} : {image}),
+        ...(grants === undefined ? {} : {grants: [...grants]}),
       });
     } catch (error) {
       if (image === undefined || reasonOf(error) !== Reason.NO_IMAGE) {
@@ -638,9 +640,14 @@ export class Runs implements RunBoxes, RunLifecycle {
     );
   }
 
-  /** The run whose box `box` is, if any: whose runs a call from it makes. */
-  runOfBox(box: string): string | undefined {
-    return this.boxes.get(box);
+  /**
+   * The run whose box `box` is, and its user, if any: whose runs a call from
+   * it makes.
+   */
+  runOfBox(box: string): {run: string; user: string} | undefined {
+    const run = this.boxes.get(box);
+    const user = run === undefined ? undefined : this.runs.get(run)?.user;
+    return run === undefined || user === undefined ? undefined : {run, user};
   }
 
   /** A run's folder, in which its harness keeps its files. */

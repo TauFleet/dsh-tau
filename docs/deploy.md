@@ -69,8 +69,8 @@ deployment keeps it, as a volume in a container:
   its result, so that a dsh started later goes on with the runs: a run cut
   short by a restart ends, `interrupted`, its result saying so for its
   caller (docs/dsh-tau/backend.md);
-- what a harness keeps of its own, as dsh-taf the TAFs registered with it,
-  `taf/tafs/`.
+- what a harness keeps of its own, as dsh-taf the TAFs each user registered
+  with it, `taf/tafs/<user>/`.
 
 ## Boxes, while it runs
 
