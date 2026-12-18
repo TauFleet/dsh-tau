@@ -1,7 +1,7 @@
 {
   "name": "@sleepymug/dsh-tau",
   "description": "Agents run as dsh sessions in boxes of fleet's gateway, served as tau backends: the runs, their boxes and their lifecycle, the box world a harness's agent preset includes, the runs' backend, which serves each harness's fleet service, the route `fleet` of dsh's LLM layer over the gateway's models, and the box terminal; the generic layer a harness, such as dsh-taf, is built on",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "exports": {
     ".": {
@@ -133,8 +133,8 @@
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
     "@earendil-works/pi-ai": "^1.10.0",
-    "@sleepymug/fleet": "0.0.3",
-    "@sleepymug/fleet-protocol": "0.0.2",
+    "@sleepymug/fleet": "0.0.4",
+    "@sleepymug/fleet-protocol": "0.0.3",
     "@sleepymug/tau": "0.2.0",
     "zod": "4.6.6"
   },
@@ -162,7 +162,7 @@
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "3.19.0",
-    "@sleepymug/fleet-gateway": "0.0.4"
+    "@sleepymug/fleet-gateway": "0.0.5"
   },
   "peerDependenciesMeta": {
     "@sleepymug/fleet-gateway": {
@@ -204,7 +204,7 @@
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "3.19.0",
-    "@sleepymug/fleet-gateway": "0.0.4",
+    "@sleepymug/fleet-gateway": "0.0.5",
     "@types/react": "18.3.31",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
