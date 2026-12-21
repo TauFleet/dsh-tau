@@ -261,7 +261,7 @@ export class FakeFleet implements FleetPort {
               }
             }
           }
-          await unpackTree(chunks(), at(to), {followLinks: true});
+          await unpackTree(chunks(), at(to));
           return {};
         },
         get: async function* ({path}) {
