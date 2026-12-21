@@ -1,9 +1,11 @@
 /**
- * The TAFs registered with dsh-taf, each one of its agents, by the name it was
- * registered as (docs/dsh-taf/taf/index.md): each kept as its directory,
- * `<name>/` in dsh-taf's `tafs` folder, read from its archive as tau reads one,
- * checked as it comes, and replacing a TAF registered by that name whole. Any
- * caller that reaches dsh-taf's service registers, runs and drops them.
+ * The TAFs a user registered with dsh-taf, each one of its agents, by the name
+ * it was registered as (docs/dsh-taf/taf/index.md): each kept as its
+ * directory, `<user>/<name>/` in dsh-taf's `tafs` folder, read from its
+ * archive as tau reads one, checked as it comes, and replacing a TAF
+ * registered by that name whole. Each user has its own: a caller that reaches
+ * dsh-taf's service registers, runs and drops its user's, a client its own,
+ * a box, or a run, its owner's, or the run's user's.
  * @module @sleepymug/dsh-taf/taf/tafs
  */
 
@@ -20,7 +22,18 @@ import {
   unpackTaf,
 } from '@sleepymug/tau/taf';
 
-/** The TAFs registered, in their folder. */
+/** The TAFs each user registered, by the user. */
+export type TafStores = (user: string) => TafStore;
+
+/**
+ * Each user's TAFs, each in a folder of its own in `dir`, by its id, which
+ * fleet's gateway gives as a name a folder can have.
+ */
+export function tafStores(dir: string): TafStores {
+  return user => new TafStore(join(dir, user));
+}
+
+/** A user's TAFs registered, in their folder. */
 export class TafStore {
   /** @param dir - the folder of the TAFs, made as the first is registered. */
   constructor(private readonly dir: string) {}

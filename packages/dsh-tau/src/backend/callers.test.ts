@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import type {HandlerContext} from '@connectrpc/connect';
+import {encodeCaller, HEADERS} from '@sleepymug/fleet-protocol/wire';
+import {callerFrom} from './callers.ts';
+
+/** A call's context, from box `id`, made under `parents`, as fleet says. */
+function fromBox(id: string, parents: string[]): HandlerContext {
+  return {
+    requestHeader: new Headers({
+      [HEADERS.caller]: encodeCaller({
+        from: {case: 'box', value: {id, labels: {}, owner: 'dsh', parents}},
+      }),
+    }),
+  } as unknown as HandlerContext;
+}
+
+test("a run's box, and a box made under it, on down, call as the run, its user's; another box as itself, its owner's", () => {
+  const runOfBox = (box: string) =>
+    box === 'box-run' ? {run: 'session-1', user: 'ann'} : undefined;
+  const run = {kind: 'run', run: 'session-1', user: 'ann'};
+  assert.deepEqual(callerFrom(fromBox('box-run', []), runOfBox), run);
+  assert.deepEqual(callerFrom(fromBox('box-a', ['box-run']), runOfBox), run);
+  assert.deepEqual(
+    callerFrom(fromBox('box-b', ['box-a', 'box-run']), runOfBox),
+    run,
+  );
+  assert.deepEqual(callerFrom(fromBox('box-c', ['box-other']), runOfBox), {
+    kind: 'box',
+    box: 'box-c',
+    owner: 'dsh',
+  });
+});

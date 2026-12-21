@@ -27,6 +27,22 @@ process
   .once('SIGTERM', () => {
     interrupt.abort();
   });
+// The reader of its output gone, as `fleet-trace … | head` leaves it once it
+// read its lines, which SIGPIPE ends a program for, Node ignoring it and
+// failing the write, EPIPE, in its place: the run stops as an interrupt stops
+// it, cleaning up, and the command ends saying nothing more, 141, as a
+// program SIGPIPE ends.
+let readerGone = false;
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_DESTROYED') {
+      throw error;
+    }
+    readerGone = true;
+    process.exitCode = 141;
+    interrupt.abort();
+  });
+}
 try {
   await runScenario(resolve(scenario), target, interrupt.signal);
   process.stdout.write(`${target}\n`);
@@ -36,3 +52,4 @@ try {
   );
   process.exitCode = interrupt.signal.aborted ? 130 : 1;
 }
+if (readerGone) process.exitCode = 141;

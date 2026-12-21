@@ -170,10 +170,10 @@ export interface RunLifecycle {
    */
   join(sessionId: string, parentId: string): string | undefined;
   /**
-   * The run whose box `box` is, the gateway's id of it; undefined for a box
-   * that is no run's.
+   * The run whose box `box` is, the gateway's id of it, and the run's user;
+   * undefined for a box that is no run's.
    */
-  runOfBox(box: string): string | undefined;
+  runOfBox(box: string): {run: string; user: string} | undefined;
   /** A run's registry entry; a session that is not a run's fails. */
   entry(sessionId: string): Promise<RunEntry>;
   /** A run, as its harness's hooks are given it. */

@@ -149,7 +149,9 @@ told so after the prompt, defines the term.
   a run left; the scenario's services and the gateway are stopped; and the
   temporary folder removed. A run that stops when dsh exits says so, with its log. An
   interrupted one, by Ctrl-C or SIGTERM, cleans up the same way before it
-  exits.
+  exits, 130; so does one whose output's reader is gone, as `fleet-trace … |
+  head` leaves it, which then exits saying nothing more, 141, as a program
+  that SIGPIPE ends, which Node ignores.
 
 ## Built on
 

@@ -22,12 +22,18 @@ export type BoxApi = Client<typeof Box>;
 /**
  * Who calls, as fleet's gateway says it, never as the request does: a client
  * of the gateway, as its user; a run of this dsh's, of any harness, from its
- * box; or any other box, as one of another backend's runs.
+ * box, or a box made under it, the run's user's; or any other box, as one of
+ * another backend's runs, its owner's.
  */
 export type Caller =
   | {readonly kind: 'client'; readonly user: string}
-  | {readonly kind: 'run'; readonly run: string}
+  | {readonly kind: 'run'; readonly run: string; readonly user: string}
   | {readonly kind: 'box'; readonly box: string; readonly owner: string};
+
+/** The user whose call `caller` makes. */
+export function userOf(caller: Caller): string {
+  return caller.kind === 'box' ? caller.owner : caller.user;
+}
 
 /** What a submit says of its run, as tau's `Runs.Submit` begins. */
 export interface Start {
@@ -62,6 +68,12 @@ export interface BoxAsk {
   readonly env?: Readonly<Record<string, string>>;
   /** Labels of the harness's own, under dsh-tau's, which win. */
   readonly labels?: Readonly<Record<string, string>>;
+  /**
+   * The services, by name, this run's box is made with beside those every
+   * run's box is and the harness's `boxServices`, such as the gateway's own
+   * `fleet`, as the run's agent asks.
+   */
+  readonly services?: readonly string[];
 }
 
 /** What dsh-tau keeps of a run's plan, and does with it. */
@@ -187,8 +199,8 @@ export interface Harness<H = unknown> {
    */
   readonly service: HarnessService<H>;
   /**
-   * The services a run's box is made with, by name, beside every plain one and
-   * the gateway's `tau`.
+   * The services each run's box is made with, by name, beside every plain one
+   * and the gateway's `tau`, such as its own, or the gateway's `fleet`.
    */
   readonly boxServices?: readonly string[];
   /** The dsh agent preset its runs' sessions are made with. */
@@ -201,12 +213,16 @@ export interface Harness<H = unknown> {
   agents(caller: Caller, signal: AbortSignal): Promise<readonly Agent[]>;
   /** Its agent `name`, described; `not_found` for none. */
   describe(name: string, caller: Caller, signal: AbortSignal): Promise<Agent>;
-  /** Admit a call of its agent `start.agent`, as `Runs.Submit` brings it. */
+  /**
+   * Admit a call of its agent `start.agent`, as `Runs.Submit` brings it from
+   * `caller`.
+   */
   admit(
     call: AsyncIterable<Uint8Array>,
     start: Start,
     folder: RunFolder,
     signal: AbortSignal,
+    caller: Caller,
   ): Promise<Admission<H>>;
   /**
    * Lay a started box out for a run from its plan: as the run begins, and each

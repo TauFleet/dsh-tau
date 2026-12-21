@@ -22,6 +22,7 @@ import {placedFiles} from '@sleepymug/dsh-tau/files';
 import type {Admission, RunFolder} from '@sleepymug/dsh-tau/harness';
 import {unpackTaf} from '@sleepymug/tau/taf';
 import {type AdmittedTaf, admitTaf} from '@sleepymug/tau/taf/runner';
+import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import {PRIMERS, textOf} from '../primers/primers.ts';
 import {CONTEXT, CONTEXT_VARIABLE, FOLDERS, SELF, placer} from './layout.ts';
 
@@ -137,14 +138,19 @@ async function layOut(
   for (const primer of PRIMERS) {
     await writeFile(at(primer.box), textOf(primer));
   }
-  const asked = askedOf(taf.backends[BACKEND] ?? {}).image ?? image;
+  const asked = askedOf(taf.backends[BACKEND] ?? {});
+  const boxImage = asked.image ?? image;
   return {
     run: {
       cwd: FOLDERS.replace,
       files: placedFiles(envelope, taf.files, places),
       prompt: run.prompt,
       init: run.init !== undefined,
-      box: {env: BOX_ENV, ...(asked === undefined ? {} : {image: asked})},
+      box: {
+        env: BOX_ENV,
+        ...(boxImage === undefined ? {} : {image: boxImage}),
+        ...(asked.fleet === true ? {services: [FLEET_SERVICE]} : {}),
+      },
     },
     harness: {
       skills: taf.skills.map(skill => skill.name),
@@ -163,9 +169,16 @@ function rooted(
   );
 }
 
-/** What the TAF asks of dsh-taf, its entry in `backends`, checked. */
-function askedOf(asked: {readonly [key: string]: unknown}): {image?: string} {
-  const {image, ...rest} = asked;
+/**
+ * What the TAF asks of dsh-taf, its entry in `backends`, checked: the image
+ * its run's box runs, and whether the box has the gateway's own `fleet`, so
+ * that its agent drives boxes of its own and calls models.
+ */
+function askedOf(asked: {readonly [key: string]: unknown}): {
+  image?: string;
+  fleet?: boolean;
+} {
+  const {image, fleet, ...rest} = asked;
   const [key] = Object.keys(rest);
   if (key !== undefined) {
     throw new Error(
@@ -177,5 +190,13 @@ function askedOf(asked: {readonly [key: string]: unknown}): {image?: string} {
       `dsh-taf: taf.json: \`backends\`: ${BACKEND}: \`image\` must be the name of an image fleet's gateway admitted`,
     );
   }
-  return image === undefined ? {} : {image};
+  if (fleet !== undefined && typeof fleet !== 'boolean') {
+    throw new Error(
+      `dsh-taf: taf.json: \`backends\`: ${BACKEND}: \`fleet\` must be true or false`,
+    );
+  }
+  return {
+    ...(image === undefined ? {} : {image}),
+    ...(fleet === undefined ? {} : {fleet}),
+  };
 }

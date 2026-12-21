@@ -474,7 +474,7 @@ function packageName(path: string): string {
  */
 async function admin(fleetHome: string): Promise<string> {
   const users = new FileUsers(join(fleetHome, 'users.json'));
-  await users.setUser(ADMIN, 'admin');
+  await users.setUser(ADMIN, true);
   return await users.createToken(ADMIN, 'fleet-trace');
 }
 

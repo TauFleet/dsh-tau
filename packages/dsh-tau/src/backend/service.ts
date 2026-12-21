@@ -11,18 +11,23 @@
  * result, once it ended, for the caller's adaptor to check and put at the
  * caller's paths, and its trace, its dsh session's events; and releases the
  * run, removing its box. It never learns a caller's paths, so it serves a
- * client of the gateway, which reaches every run of its user's, a run's box,
- * which reaches the runs it started, and any other box, which reaches the runs
- * it started, alike; a run's end releases those it started whose result it
- * did not take, its release all it started, and a box's removal all a box
- * that is no run's started (./callers.ts). The service reaches dsh's sessions
- * only through {@link Sessions}.
+ * client of the gateway, a run's box and any other box alike, each reaching
+ * every run of its user's; a run's end releases those it started whose
+ * result it did not take, its release all it started, and a box's removal
+ * all a box that is no run's started (./callers.ts). The service reaches
+ * dsh's sessions only through {@link Sessions}.
  * @module @sleepymug/dsh-tau/backend/service
  */
 
 import {Code, ConnectError} from '@connectrpc/connect';
 import type {Outcome, Status, Trace} from '@sleepymug/tau/api';
-import type {Admit, Caller, Harness, Start} from '../harness.ts';
+import {
+  type Admit,
+  type Caller,
+  type Harness,
+  type Start,
+  userOf,
+} from '../harness.ts';
 import type {Platform} from '../platform.ts';
 import type {FleetPort, RunLifecycle, Started} from '../runs/ports.ts';
 import type {RunEntry} from '../runs/registry.ts';
@@ -757,19 +762,7 @@ function visible(service: string, caller: Caller, entry: RunEntry): boolean {
   );
 }
 
-/**
- * Whether a caller reaches a run: a client every run of its user's; a run, or
- * any other box, the runs it started.
- */
+/** Whether a caller reaches a run: every run of its user's. */
 function reaches(caller: Caller, entry: RunEntry): boolean {
-  switch (caller.kind) {
-    case 'client':
-      return entry.user === caller.user;
-    case 'run':
-      return entry.caller.kind === 'run' && entry.caller.run === caller.run;
-    case 'box':
-      return entry.caller.kind === 'box' && entry.caller.box === caller.box;
-    default:
-      return false;
-  }
+  return entry.user === userOf(caller);
 }

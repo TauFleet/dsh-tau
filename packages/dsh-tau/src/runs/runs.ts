@@ -20,6 +20,7 @@ import {mkdir, open, realpath} from 'node:fs/promises';
 import {join, posix} from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {Reason, reasonOf} from '@sleepymug/fleet';
+import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import type {Outcome} from '@sleepymug/tau/api';
 import {FLEET_TAU_SERVICE} from '@sleepymug/tau/fleet';
 import {isTauBackend} from '@sleepymug/tau/rpc';
@@ -295,20 +296,25 @@ export class Runs implements RunBoxes, RunLifecycle {
 
   /**
    * Make a run's box with the gateway, its labels naming the run, with every
-   * plain service registered now, the gateway's `tau` and the harness's own,
-   * as its plan asks, and give its id. A plan that asks for an image the
-   * gateway has not admitted cannot run here.
+   * plain service registered now, the gateway's `tau`, the harness's own, and
+   * those its plan asks for, such as the gateway's `fleet`, which a box has
+   * only when asked, as its plan asks, and give its id. A plan that asks for
+   * an image the gateway has not admitted cannot run here.
    */
   private async makeBox(harness: Harness, entry: RunEntry): Promise<string> {
-    const {image, env, labels} = entry.boxAsk;
+    const {image, env, labels, services: asked = []} = entry.boxAsk;
     const parent: Record<string, string> =
       entry.caller.kind === 'run' ? {[LABELS.parent]: entry.caller.run} : {};
     const services = new Set([
       ...(await this.fleet.services())
-        .filter(({services}) => !isTauBackend(services))
+        .filter(
+          ({name, services}) =>
+            !isTauBackend(services) && name !== FLEET_SERVICE,
+        )
         .map(({name}) => name),
       FLEET_TAU_SERVICE,
       ...(harness.boxServices ?? []),
+      ...asked,
     ]);
     try {
       return await this.fleet.create({
@@ -632,9 +638,14 @@ export class Runs implements RunBoxes, RunLifecycle {
     );
   }
 
-  /** The run whose box `box` is, if any: whose runs a call from it makes. */
-  runOfBox(box: string): string | undefined {
-    return this.boxes.get(box);
+  /**
+   * The run whose box `box` is, and its user, if any: whose runs a call from
+   * it makes.
+   */
+  runOfBox(box: string): {run: string; user: string} | undefined {
+    const run = this.boxes.get(box);
+    const user = run === undefined ? undefined : this.runs.get(run)?.user;
+    return run === undefined || user === undefined ? undefined : {run, user};
   }
 
   /** A run's folder, in which its harness keeps its files. */

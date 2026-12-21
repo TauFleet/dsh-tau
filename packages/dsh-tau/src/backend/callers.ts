@@ -16,23 +16,26 @@ import {messageOf} from '../util/error.ts';
 
 /**
  * Who makes the call `context` is of: a client of the gateway, as its user;
- * the run whose box a box is, for a box that is a run's here, so that what it
- * started outlives its box set up again; or any other box.
- * @param runOfBox - the run whose box a box is, if any.
+ * the run whose box a box is, for a box that is a run's here, or was made
+ * under one, its lineage as the gateway says it, so that what it started
+ * outlives its box set up again, and is the run's; or any other box.
+ * @param runOfBox - the run whose box a box is, and its user, if any.
  */
 export function callerFrom(
   context: HandlerContext,
-  runOfBox: (box: string) => string | undefined,
+  runOfBox: (box: string) => {run: string; user: string} | undefined,
 ): Caller {
   const {from} = callerOf(context);
   switch (from.case) {
     case 'client':
       return {kind: 'client', user: from.value.user};
     case 'box': {
-      const run = runOfBox(from.value.id);
-      return run === undefined
-        ? {kind: 'box', box: from.value.id, owner: from.value.owner}
-        : {kind: 'run', run};
+      // A box a run's box made, or one made under it, calls as the run.
+      for (const box of [from.value.id, ...from.value.parents]) {
+        const run = runOfBox(box);
+        if (run !== undefined) return {kind: 'run', ...run};
+      }
+      return {kind: 'box', box: from.value.id, owner: from.value.owner};
     }
     default:
       throw new ConnectError(

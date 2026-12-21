@@ -56,7 +56,7 @@ const LATER = new Date(8.64e15);
 
 /** A run's box's run, as the caller of the runs it starts from its box. */
 function from(sessionId: string): Caller {
-  return {kind: 'run', run: sessionId};
+  return {kind: 'run', run: sessionId, user: 'me'};
 }
 
 /** The runs a test loaded, which it closes as it ends. */
@@ -151,7 +151,7 @@ function admitting(
   start: {agent: string; project?: string},
   call: AsyncIterable<Uint8Array>,
 ): Admit<unknown> {
-  return (folder, signal) => harness.admit(call, start, folder, signal);
+  return (folder, signal) => harness.admit(call, start, folder, signal, HOST);
 }
 
 /** Submit a run of the agent for `call`, packed in `cwd`, as a caller does. */
@@ -368,10 +368,6 @@ test("a run's trace, its session's events, is given back, ended or not, failed o
     failure: 'the run was cancelled',
   });
   assert.deepEqual(await service.trace(HOST, sessionId, signal), trace);
-  await assert.rejects(
-    service.trace(from(sessionId), sessionId, signal),
-    /no run/u,
-  );
 });
 
 test('a run whose agent did not leave what its agent declares fails, and gives back what it left that fits', async t => {
@@ -697,7 +693,7 @@ test('a run submits a run from its box as a client does, in its own project, wha
   assert.equal((await listed(service, child)).parent, parent);
 });
 
-test("a run reaches only the runs it started, and a client every run of its user's", async t => {
+test("a run, as a client, reaches every run of its user's", async t => {
   const {work, call} = await fixture(t);
   const service = await make(
     work,
@@ -708,28 +704,14 @@ test("a run reaches only the runs it started, and a client every run of its user
   const {sessionId: parent} = await startIn(service, HOST, call, work);
   const {sessionId: other} = await startIn(service, HOST, call, work);
   const {sessionId: child} = await startIn(service, from(parent), call, work);
-  assert.deepEqual(
-    (await service.list(from(parent))).map(status => status.sessionId),
-    [child],
-  );
-  assert.deepEqual(await service.list(from(other)), []);
-  assert.deepEqual(
-    (await service.list(HOST)).map(status => status.sessionId),
-    [parent, other, child],
-  );
-  const signal = new AbortController().signal;
-  const reaches = [
-    () => service.status(from(other), child),
-    () => service.result(from(other), child),
-    () => service.trace(from(other), child, signal),
-    () => service.untilEnded(from(other), child, signal),
-    () => service.release(from(other), child),
-    () => service.status(from(child), parent),
-  ];
-  for (const reach of reaches) {
-    await assert.rejects(reach, new RegExp(`no run (${child}|${parent})`, 'u'));
+  for (const caller of [HOST, from(parent), from(other)]) {
+    assert.deepEqual(
+      (await service.list(caller)).map(status => status.sessionId),
+      [parent, other, child],
+    );
   }
-  assert.equal((await service.status(from(parent), child)).state, 'running');
+  assert.equal((await service.status(from(other), child)).state, 'running');
+  assert.equal((await service.status(from(child), parent)).state, 'running');
 });
 
 test("a run's end releases the runs it started and did not finish, and its release every run it started", async t => {
@@ -803,7 +785,7 @@ test("a run's box is started for its files and processes once, and again after a
   // which their boxes are.
   const later = await make(work, () => {}, new FakeSessions(), boxes);
   assert.equal(later.runs.isRun(sessionId), true);
-  assert.equal(later.runs.runOfBox(box), sessionId);
+  assert.equal(later.runs.runOfBox(box)?.run, sessionId);
   await later.release(HOST, sessionId);
   assert.equal(later.runs.isRun(sessionId), false);
   assert.equal(await later.runs.boxFor(sessionId), undefined);
@@ -840,7 +822,7 @@ test("archiving a run's session removes its box once the run ended, keeping the 
   const again = await service.runs.boxFor(sessionId);
   assert.notEqual(again?.id, box);
   assert.equal((await entryOf(work, sessionId)).box, again?.id);
-  assert.equal(service.runs.runOfBox(again?.id ?? ''), sessionId);
+  assert.equal(service.runs.runOfBox(again?.id ?? '')?.run, sessionId);
   assert.deepEqual(
     boxes.calls.map(call => call.split(' ')[0]),
     ['create', 'start', 'put'],
@@ -1134,6 +1116,7 @@ test("a submit is admitted by its harness, its box made with the plain services,
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   fleet.registered = [
+    {name: 'fleet', services: ['fleet.gateway.v1.Boxes']},
     {name: 'notes', services: ['notes.v1.Notes']},
     {name: 'other', services: ['tau.v1.Agents', 'tau.v1.Runs']},
   ];
@@ -1173,7 +1156,7 @@ test("a submit is admitted by its harness, its box made with the plain services,
   assert.equal(entry.prompt, PROMPT);
   assert.deepEqual(entry.harness, {style: 'terse'});
   assert.equal(entry.files['report']?.place, '/echo/out/report.md');
-  assert.equal(service.runs.runOfBox(box), sessionId);
+  assert.deepEqual(service.runs.runOfBox(box), {run: sessionId, user: 'me'});
   assert.equal(service.runs.runOfBox('box-ffffffffffffffff'), undefined);
   assert.equal(service.runs.cwdOf(sessionId), '/echo/work');
   assert.match(
@@ -1182,7 +1165,47 @@ test("a submit is admitted by its harness, its box made with the plain services,
   );
 });
 
-test("a box that is no run's reaches the runs it started, in the folder of the runs of boxes, its owner's, and a harness reaches its own runs alone", async t => {
+test("a run's box is made with the services its plan asks for too, as the gateway's fleet, which a box has only when asked", async t => {
+  const {work, call} = await fixture(t);
+  const fleet = new FakeFleet(work, LEFT);
+  fleet.registered = [
+    {name: 'fleet', services: ['fleet.gateway.v1.Boxes']},
+    {name: 'notes', services: ['notes.v1.Notes']},
+  ];
+  const echo = echoHarness();
+  const harness: EchoHarness = {
+    ...echo,
+    async admit(given, start, folder, signal, caller) {
+      const admission = await echo.admit(given, start, folder, signal, caller);
+      return {
+        ...admission,
+        run: {
+          ...admission.run,
+          box: {
+            ...admission.run.box,
+            services: ['fleet'],
+          },
+        },
+      };
+    },
+  };
+  const service = await make(
+    work,
+    () => {},
+    new FakeSessions(),
+    fleet,
+    harness,
+  );
+  const {box} = await startIn(service, HOST, call, work);
+  assert.deepEqual(fleet.made.get(box)?.spec.services, [
+    'notes',
+    'tau',
+    'extra',
+    'fleet',
+  ]);
+});
+
+test("a box that is no run's reaches its owner's runs, those it starts in the folder of the runs of boxes, its owner's, and a harness reaches its own runs alone", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), fleet);
@@ -1210,7 +1233,7 @@ test("a box that is no run's reaches the runs it started, in the folder of the r
   assert.equal(entry.user, 'me');
 });
 
-test("a box set up again is furnished by its harness from the run's plan, and the runs its run started stay its own, labelled as its", async t => {
+test("a box set up again is furnished by its harness from the run's plan, and the runs its run started stay its run's, labelled as its", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), fleet);
@@ -1227,12 +1250,9 @@ test("a box set up again is furnished by its harness from the run's plan, and th
   const again = await service.runs.boxFor(parent);
   assert.ok(again !== undefined && again.id !== box);
   assert.equal(service.harness.furnished.at(-1), again.id);
-  assert.equal(service.runs.runOfBox(again.id), parent);
+  assert.equal(service.runs.runOfBox(again.id)?.run, parent);
   assert.equal(service.runs.runOfBox(box), undefined);
-  assert.deepEqual(
-    (await service.list(from(parent))).map(({sessionId}) => sessionId),
-    [child],
-  );
+  assert.deepEqual((await service.runs.entry(child)).caller, from(parent));
 });
 
 test("the runs a box that is no run's started are released once the gateway removes it, or as the runs load if it is gone", async t => {
@@ -1274,7 +1294,8 @@ test("a harness's own RPC starts a run with an admission of its own, through the
   const echo = service.backend.serve(service.harness);
   const id = await echo(HOST).start(
     {...start, agent: 'brought'},
-    (folder, signal) => service.harness.admit(archive, start, folder, signal),
+    (folder, signal) =>
+      service.harness.admit(archive, start, folder, signal, HOST),
     SIGNAL,
   );
   deliveries.set(id, targets);

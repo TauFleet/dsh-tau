@@ -67,9 +67,11 @@ fleet-trace does, finds each run.
      environment is the plan's; its `services` every plain service
      registered at that moment, a service that is no tau backend, as tau's
      `isTauBackend` says
-     (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), since the
-     gateway fixes a box's services as it makes it, the gateway's `tau`, through which a box reaches every agent, and
-     the harness's `boxServices`; its image the plan's, if it names one. A
+     (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), but the
+     gateway's own `fleet`, since the gateway fixes a box's services as it
+     makes it; the gateway's `tau`, through which a box reaches every agent;
+     the harness's `boxServices`; and the plan's, such as `fleet`, which a box
+     has only when asked; its image the plan's, if it names one. A
      plan that asks for one the gateway has not admitted, `NO_IMAGE`, is
      refused, `FAILED_PRECONDITION`, saying which, and how to admit one.
   5. It starts the box, and has the harness furnish it from the plan.

@@ -27,7 +27,12 @@ import {
 import {readContents} from '@sleepymug/tau/transfer';
 import {encodeCall, packCall} from '@sleepymug/tau/wire-tar';
 import {checkTafCall, describeTaf, loadTaf, packTaf} from '@sleepymug/tau/taf';
-import type {Admit, Caller, RunBox} from '@sleepymug/dsh-tau/harness';
+import {
+  type Admit,
+  type Caller,
+  type RunBox,
+  userOf,
+} from '@sleepymug/dsh-tau/harness';
 import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {
   deliveries,
@@ -46,7 +51,7 @@ import {
 import {absent, IMAGE, realFleet} from '@sleepymug/dsh-tau/testing/gateway';
 import {admit, BOX_ENV, type TafPlan} from './admission.ts';
 import {tafHarness} from './harness.ts';
-import {TafStore} from './tafs.ts';
+import {tafStores} from './tafs.ts';
 import {PRIMERS, textOf} from '../primers/primers.ts';
 
 /** A time past every run's archive grace. */
@@ -156,7 +161,7 @@ async function make(
   const platform = {...systemPlatform(), log};
   const backend = await testBackend({work, fleet, sessions, platform});
   const harness = tafHarness({
-    tafs: new TafStore(join(work, 'registered')),
+    tafs: tafStores(join(work, 'registered')),
     model: {current: () => ({})},
     platform,
     ...(image === undefined ? {} : {image}),
@@ -404,6 +409,24 @@ test("a TAF that asks dsh-taf for an image has its box made from it, and made ag
   assert.equal(fleet.made.get(again?.id ?? '')?.spec.image, 'python');
 });
 
+test("a TAF that asks dsh-taf for fleet has its box made with the gateway's own fleet too", async t => {
+  const {work, tafDir, call} = await fixture(t);
+  const fleet = new FakeFleet(work, LEFT);
+  const service = await make(work, () => {}, new FakeSessions(), fleet);
+  const plain = await create(service, tafDir, call, work);
+  const services = fleet.made.get(plain.box)?.spec.services ?? [];
+
+  const metadata = JSON.parse(
+    await readFile(join(tafDir, 'taf.json'), 'utf8'),
+  ) as object;
+  await writeFile(
+    join(tafDir, 'taf.json'),
+    JSON.stringify({...metadata, backends: {'dsh-taf': {fleet: true}}}),
+  );
+  const {box} = await create(service, tafDir, call, work);
+  assert.deepEqual(fleet.made.get(box)?.spec.services, [...services, 'fleet']);
+});
+
 test('submit refuses a TAF or a call that breaks the spec, or a call that does not fit the TAF, before it makes a box', async t => {
   const {work, tafDir, call} = await fixture(t);
   const boxes = new FakeFleet(work, LEFT);
@@ -586,7 +609,7 @@ test("a TAF's init exiting 100 has the agent run on the prompt as it is, and any
 
 /** A TAF's run as the caller of the runs it starts from its box. */
 function from(sessionId: string): Caller {
-  return {kind: 'run', run: sessionId};
+  return {kind: 'run', run: sessionId, user: userOf(HOST)};
 }
 
 /**
@@ -725,7 +748,10 @@ test(
           status.parent,
           status.agent,
         ]),
-        [[child, sessionId, 'child']],
+        [
+          [sessionId, undefined, 'taf'],
+          [child, sessionId, 'child'],
+        ],
       );
       await service.release(HOST, child);
     } finally {
