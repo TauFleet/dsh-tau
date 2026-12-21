@@ -16,10 +16,8 @@ import {
   fleetPaths,
   FleetGateway,
   MemoryUsers,
-  OPERATOR,
   serve,
   systemPlatform,
-  type User,
 } from '@sleepymug/fleet-gateway/gateway';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
 import {fleetOf} from '../runs/fleet.ts';
@@ -38,13 +36,13 @@ export async function absent(image: string): Promise<string | false> {
   );
 }
 
-/** The operator of the real gateway, whose token its client says. */
+/** The admin of the real gateway, whose token its client says. */
 export const ADMIN = 'admin';
 
 /**
  * A gateway in this process, on sockets in `work`, its boxes Docker's, of
- * {@link IMAGE}, its one user the operator {@link ADMIN}, in memory; its
- * client, as that operator, through which a test serves a harness's service;
+ * {@link IMAGE}, its one user the admin {@link ADMIN}, in memory; its
+ * client, as that admin, through which a test serves a harness's service;
  * and the runs' port over that client. As the test ends, its boxes are
  * removed and the gateway closed.
  */
@@ -60,7 +58,7 @@ export async function realFleet(
     image: IMAGE,
   });
   const users = new MemoryUsers();
-  const token = users.add(ADMIN, OPERATOR);
+  const token = users.add(ADMIN, true);
   const serving = await serve(
     gateway,
     {clients: paths.socket, boxes: paths.gatewaySocket},
@@ -70,9 +68,9 @@ export async function realFleet(
   t.after(async () => {
     await client.close();
     // The gateway leaves its boxes running as it closes; the test's go with it.
-    const operator: User = {id: ADMIN, grants: OPERATOR};
-    for (const box of gateway.listBoxes({}, operator)) {
-      await gateway.removeBox(box.id, operator).catch(() => {});
+    const admin = {id: ADMIN, admin: true};
+    for (const box of gateway.listBoxes({}, admin)) {
+      await gateway.removeBox(box.id, admin).catch(() => {});
     }
     await serving.close();
   });

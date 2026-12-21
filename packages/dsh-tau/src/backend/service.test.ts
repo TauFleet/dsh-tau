@@ -368,10 +368,6 @@ test("a run's trace, its session's events, is given back, ended or not, failed o
     failure: 'the run was cancelled',
   });
   assert.deepEqual(await service.trace(HOST, sessionId, signal), trace);
-  await assert.rejects(
-    service.trace(from(sessionId), sessionId, signal),
-    /no run/u,
-  );
 });
 
 test('a run whose agent did not leave what its agent declares fails, and gives back what it left that fits', async t => {
@@ -697,7 +693,7 @@ test('a run submits a run from its box as a client does, in its own project, wha
   assert.equal((await listed(service, child)).parent, parent);
 });
 
-test("a run reaches only the runs it started, and a client every run of its user's", async t => {
+test("a run, as a client, reaches every run of its user's", async t => {
   const {work, call} = await fixture(t);
   const service = await make(
     work,
@@ -708,28 +704,14 @@ test("a run reaches only the runs it started, and a client every run of its user
   const {sessionId: parent} = await startIn(service, HOST, call, work);
   const {sessionId: other} = await startIn(service, HOST, call, work);
   const {sessionId: child} = await startIn(service, from(parent), call, work);
-  assert.deepEqual(
-    (await service.list(from(parent))).map(status => status.sessionId),
-    [child],
-  );
-  assert.deepEqual(await service.list(from(other)), []);
-  assert.deepEqual(
-    (await service.list(HOST)).map(status => status.sessionId),
-    [parent, other, child],
-  );
-  const signal = new AbortController().signal;
-  const reaches = [
-    () => service.status(from(other), child),
-    () => service.result(from(other), child),
-    () => service.trace(from(other), child, signal),
-    () => service.untilEnded(from(other), child, signal),
-    () => service.release(from(other), child),
-    () => service.status(from(child), parent),
-  ];
-  for (const reach of reaches) {
-    await assert.rejects(reach, new RegExp(`no run (${child}|${parent})`, 'u'));
+  for (const caller of [HOST, from(parent), from(other)]) {
+    assert.deepEqual(
+      (await service.list(caller)).map(status => status.sessionId),
+      [parent, other, child],
+    );
   }
-  assert.equal((await service.status(from(parent), child)).state, 'running');
+  assert.equal((await service.status(from(other), child)).state, 'running');
+  assert.equal((await service.status(from(child), parent)).state, 'running');
 });
 
 test("a run's end releases the runs it started and did not finish, and its release every run it started", async t => {
@@ -1183,7 +1165,7 @@ test("a submit is admitted by its harness, its box made with the plain services,
   );
 });
 
-test("a run's box is made with the services its plan asks for too, as the gateway's fleet, which a box has only when asked, and granted the capabilities it asks for", async t => {
+test("a run's box is made with the services its plan asks for too, as the gateway's fleet, which a box has only when asked", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   fleet.registered = [
@@ -1202,7 +1184,6 @@ test("a run's box is made with the services its plan asks for too, as the gatewa
           box: {
             ...admission.run.box,
             services: ['fleet'],
-            grants: ['boxes.create', 'image:default'],
           },
         },
       };
@@ -1222,13 +1203,9 @@ test("a run's box is made with the services its plan asks for too, as the gatewa
     'extra',
     'fleet',
   ]);
-  assert.deepEqual(fleet.made.get(box)?.spec.grants, [
-    'boxes.create',
-    'image:default',
-  ]);
 });
 
-test("a box that is no run's reaches the runs it started, in the folder of the runs of boxes, its owner's, and a harness reaches its own runs alone", async t => {
+test("a box that is no run's reaches its owner's runs, those it starts in the folder of the runs of boxes, its owner's, and a harness reaches its own runs alone", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), fleet);
@@ -1256,7 +1233,7 @@ test("a box that is no run's reaches the runs it started, in the folder of the r
   assert.equal(entry.user, 'me');
 });
 
-test("a box set up again is furnished by its harness from the run's plan, and the runs its run started stay its own, labelled as its", async t => {
+test("a box set up again is furnished by its harness from the run's plan, and the runs its run started stay its run's, labelled as its", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), fleet);
@@ -1275,10 +1252,7 @@ test("a box set up again is furnished by its harness from the run's plan, and th
   assert.equal(service.harness.furnished.at(-1), again.id);
   assert.equal(service.runs.runOfBox(again.id)?.run, parent);
   assert.equal(service.runs.runOfBox(box), undefined);
-  assert.deepEqual(
-    (await service.list(from(parent))).map(({sessionId}) => sessionId),
-    [child],
-  );
+  assert.deepEqual((await service.runs.entry(child)).caller, from(parent));
 });
 
 test("the runs a box that is no run's started are released once the gateway removes it, or as the runs load if it is gone", async t => {

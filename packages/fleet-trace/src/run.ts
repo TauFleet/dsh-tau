@@ -44,7 +44,7 @@ import {createFleetAdaptor, FLEET_TAF_SERVICE} from '@sleepymug/tau/fleet';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
 import {LABELS} from '@sleepymug/dsh-tau/runs/labels';
 import {Fleet} from '@sleepymug/fleet';
-import {FileUsers, OPERATOR} from '@sleepymug/fleet-gateway/gateway';
+import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
 import {ScriptedModel, type Script, type Step} from './model.ts';
 import {render} from './render.ts';
@@ -148,13 +148,13 @@ const DSH = binOf('@deepseek-ai/dsh', 'dsh');
 /** The image the boxes run: $FLEET_TRACE_IMAGE, or the gateway's default. */
 const IMAGE = process.env.FLEET_TRACE_IMAGE;
 
-/** The scratch gateway's one user, an operator, as whom its clients call. */
+/** The scratch gateway's one user, an admin, as whom its clients call. */
 const ADMIN = 'fleet-trace';
 
 /** The scripted model, as the scratch gateway's provider and its model. */
 const MODEL = {provider: 'mock', id: 'mock-model'};
 
-/** Where the scratch gateway is, and the operator's token its clients say. */
+/** Where the scratch gateway is, and the admin's token its clients say. */
 interface ScratchGateway {
   address: string;
   token: string;
@@ -192,7 +192,7 @@ export async function runScenario(
   const fleetHome = join(scratch, 'fleet');
   const fleetSock = join(fleetHome, 'fleet.sock');
   const work = join(scratch, 'work');
-  const gateway = {address: fleetSock, token: await operator(fleetHome)};
+  const gateway = {address: fleetSock, token: await admin(fleetHome)};
   const env = scratchEnv(scratch, gateway);
   const model = await ScriptedModel.start(
     scenario.steps,
@@ -370,7 +370,7 @@ export async function runScenario(
 /**
  * The scripted model, as the scratch gateway's custom provider `mock`, in its
  * config file, which {@link scratchEnv} names: an OpenAI-compatible endpoint,
- * whose key is its own, the public credential, so that the operator's calls use
+ * whose key is its own, the public credential, so that the admin's calls use
  * it.
  */
 function gatewayConfig(scratch: string, port: number): void {
@@ -468,19 +468,19 @@ function packageName(path: string): string {
 }
 
 /**
- * Add the scratch gateway's operator, {@link ADMIN}, to the users' file in its
+ * Add the scratch gateway's admin, {@link ADMIN}, to the users' file in its
  * home, `users.json`, as the gateway finds it, and make a token of its.
  * @return the token.
  */
-async function operator(fleetHome: string): Promise<string> {
+async function admin(fleetHome: string): Promise<string> {
   const users = new FileUsers(join(fleetHome, 'users.json'));
-  await users.setUser(ADMIN, OPERATOR);
+  await users.setUser(ADMIN, true);
   return await users.createToken(ADMIN, 'fleet-trace');
 }
 
 /**
- * tau's fleet adaptor to the scratch gateway's services, as its operator, in
- * the caller's folder `project`, if any.
+ * tau's fleet adaptor to the scratch gateway's services, as its admin, in the
+ * caller's folder `project`, if any.
  */
 function adaptorOf(
   {address, token}: ScratchGateway,
@@ -499,7 +499,7 @@ function adaptorOf(
  * the scratch gateway and its clients take none of: their config files are in
  * the scratch folder, the clients' none, the gateway's the scripted model's
  * ({@link gatewayConfig}), and the clients reach the gateway at its address,
- * as its operator, with the operator's token.
+ * as its admin, with the admin's token.
  */
 function scratchEnv(
   scratch: string,

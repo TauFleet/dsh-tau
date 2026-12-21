@@ -27,11 +27,6 @@ export interface BoxSpec {
   /** The services it has, fixed once it is made. */
   services: string[];
   image?: string;
-  /**
-   * The capabilities it is granted, each one dsh-tau's user holds; what its
-   * services bring without it.
-   */
-  grants?: string[];
 }
 
 /** A service registered with the gateway. */

@@ -748,7 +748,10 @@ test(
           status.parent,
           status.agent,
         ]),
-        [[child, sessionId, 'child']],
+        [
+          [sessionId, undefined, 'taf'],
+          [child, sessionId, 'child'],
+        ],
       );
       await service.release(HOST, child);
     } finally {

@@ -51,9 +51,9 @@ another harness, is `not_found`, as one that is not there.
   down, as the gateway's lineage of it says (`Caller`'s `parents`), as that
   run, the run's user's, so that what it, and the boxes it made, started
   outlives its box set up again, and is the run's; or any other box, as that
-  box, with its owner. A client reaches every run of its user's: for a
-  harness served as a private service, its user's alone, every run; a run, or
-  any other box, the runs it started. Who calls makes no difference to a run's files, which only
+  box, with its owner. Each caller reaches every run of its user's, and no
+  other's: for a harness served as a private service, its user's alone,
+  every run. Who calls makes no difference to a run's files, which only
   the caller reads and writes, through its adaptor, which packs the call and
   puts the result at the caller's paths: the backend never learns them.
 - **The runs a run started go with it.** Once a run ends, its box is stopped,

@@ -74,13 +74,6 @@ export interface BoxAsk {
    * `fleet`, as the run's agent asks.
    */
   readonly services?: readonly string[];
-  /**
-   * The capabilities the box is granted, each one dsh-tau's user holds, in
-   * place of what its services bring, as fleet's gateway has them
-   * (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md);
-   * what they bring without it.
-   */
-  readonly grants?: readonly string[];
 }
 
 /** What dsh-tau keeps of a run's plan, and does with it. */
