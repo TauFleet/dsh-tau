@@ -49,21 +49,33 @@ another harness, is `not_found`, as one that is not there.
   `fleet-caller-bin`, never the request: a client of the gateway, as its user;
   a box that is a run's here, of any harness, or a box made under one, on
   down, as the gateway's lineage of it says (`Caller`'s `parents`), as that
-  run, the run's user's, so that what it, and the boxes it made, started
-  outlives its box set up again, and is the run's; or any other box, as that
-  box, with its owner. Each caller reaches every run of its user's, and no
-  other's: for a harness served as a private service, its user's alone,
-  every run. Who calls makes no difference to a run's files, which only
-  the caller reads and writes, through its adaptor, which packs the call and
-  puts the result at the caller's paths: the backend never learns them.
+  run, from that box, the run's user's, so that what it, and the boxes made
+  for it, started outlives its box set up again, and is the run's; or any
+  other box, as that box, with its owner. The gateway says too the caps the
+  caller holds of the harness's service, and of no other
+  (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md).
+  Who calls makes no difference to a run's files, which only the caller reads
+  and writes, through its adaptor, which packs the call and puts the result at
+  the caller's paths: the backend never learns them.
+- **A run is its submitter's**
+  (https://github.com/TauFleet/tau/blob/dev/docs/spec/protocol.md#a-runs-life):
+  each harness's service declares the class `run`, and as a run is registered
+  its submitter's line is granted its cap, `<service>:run/<id>` (`runCap`):
+  the box it was submitted from, the boxes that box was made for, on up, and
+  its user, or a client's user alone. A caller reaches a run, its status,
+  result and trace, and releases it, while it holds its cap, and lists those
+  it does; since the gateway tells a service only its own caps, holding the
+  cap is all reaching a run asks. Releasing the run destroys the cap, last; a
+  failure to is logged, a cap of a run released reaching nothing; a submit
+  undone destroys it too. The caps are the gateway's, which keeps them as dsh
+  restarts.
 - **The runs a run started go with it.** Once a run ends, its box is stopped,
   and nothing it started whose result it did not take can give anything back,
   so those runs are released. Releasing a run releases every run it started
   first, its result taken or not, and theirs.
 - **The runs a box that is no run's started** go with the box: the backend
-  follows each such box with the gateway's watch of it, which a box's owner or
-  an admin may use, and a box that can call a harness's service is its server's
-  user's, or the service is public, an admin's; once the gateway removes it,
+  follows each such box with the gateway's watch of it, which dsh's user may
+  use, as it manages its boxes; once the gateway removes it,
   or its container is gone, or as the backend loads, if it is gone already,
   every run it started and no caller released is released.
 - **Starting the run**, once its box is set up: the submit starts the box,
@@ -146,6 +158,9 @@ another harness, is `not_found`, as one that is not there.
   the web UI, leads to it.
 - A run's agent cannot name a model of its own: each run's session starts on
   its harness's.
+- A public harness serves other users' clients, but not their boxes: a box of
+  another user's can be neither followed nor the maker of a run's box, which
+  dsh's user makes.
 
 ## Built on
 

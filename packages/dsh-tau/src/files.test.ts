@@ -87,7 +87,7 @@ test("a call's files are laid out where the harness places each, a place in anot
 test('an output is what is at its place in the box, less what the harness leaves out, its symlinks repaired as tau takes them', async t => {
   const work = await folder(t);
   const fleet = new FakeFleet(work);
-  const id = await fleet.create({labels: {}, env: {}, services: []});
+  const id = await fleet.create({labels: {}, env: {}, grant: []});
   const box = fleet.box(id);
   await box.start();
   const site = join(fleet.root(id), 'work', 'site');

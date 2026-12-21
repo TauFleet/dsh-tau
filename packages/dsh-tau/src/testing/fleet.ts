@@ -41,13 +41,14 @@ import {
   unpackTree,
   writeTar,
 } from '@sleepymug/fleet-protocol/pack';
-import type {BoxApi} from '../harness.ts';
-import type {
-  BoxSpec,
-  BoxState,
-  FleetBoxPort,
-  FleetPort,
-  ServiceInfo,
+import type {BoxApi, CallerId} from '../harness.ts';
+import {
+  type BoxSpec,
+  type BoxState,
+  type CapHolder,
+  type FleetBoxPort,
+  type FleetPort,
+  holderOf,
 } from '../runs/ports.ts';
 
 /**
@@ -66,6 +67,82 @@ function failed(message: string, reason: Reason): ConnectError {
   ]);
 }
 
+/**
+ * The caps a gateway keeps for its one user, `user`, as a test follows them
+ * through the runs' {@link FleetPort}: each created granted to its holder's
+ * line, the holder, the boxes it was made for, on up, and the user.
+ */
+export class KeptCaps {
+  /** The caps each holder holds, by `user:<id>` or `box:<id>`. */
+  private readonly held = new Map<string, Set<string>>();
+  /** The box each box was made for, if any. */
+  private readonly makers = new Map<string, string | undefined>();
+
+  constructor(private readonly user: string) {}
+
+  /** A box made, for `maker`. */
+  made(id: string, maker: string | undefined): void {
+    this.makers.set(id, maker);
+  }
+
+  create(cap: string, holder: CapHolder): void {
+    const line: string[] = [];
+    for (
+      let box = (('box' in holder) ? holder.box : undefined) as
+        string | undefined;
+      box !== undefined;
+      box = this.makers.get(box)
+    ) {
+      line.push(`box:${box}`);
+    }
+    line.push(`user:${'user' in holder ? holder.user : this.user}`);
+    for (const key of line) {
+      const held = this.held.get(key) ?? new Set<string>();
+      this.held.set(key, held);
+      held.add(cap);
+    }
+  }
+
+  destroy(cap: string): void {
+    for (const held of this.held.values()) {
+      held.delete(cap);
+    }
+  }
+
+  /** The caps `caller` holds of `service`, each without its name. */
+  of(caller: CallerId, service: string): string[] {
+    const holder = holderOf(caller);
+    const key = 'box' in holder ? `box:${holder.box}` : `user:${holder.user}`;
+    return [...(this.held.get(key) ?? [])]
+      .filter(cap => cap.startsWith(`${service}:`))
+      .map(cap => cap.slice(service.length + 1));
+  }
+}
+
+/**
+ * `fleet`, its caps followed in `kept`, as a test of a real gateway follows
+ * them.
+ */
+export function keeping(fleet: FleetPort, kept: KeptCaps): FleetPort {
+  return {
+    create: async spec => {
+      const id = await fleet.create(spec);
+      kept.made(id, spec.maker);
+      return id;
+    },
+    list: () => fleet.list(),
+    box: id => fleet.box(id),
+    createCap: async (cap, holder) => {
+      await fleet.createCap(cap, holder);
+      kept.create(cap, holder);
+    },
+    destroyCap: async cap => {
+      await fleet.destroyCap(cap);
+      kept.destroy(cap);
+    },
+  };
+}
+
 /** A box of the fake gateway's. */
 interface FakeBox {
   spec: BoxSpec;
@@ -80,18 +157,14 @@ interface FakeBox {
  * verb `failing` names. Each box has its files in a folder of `work`; what
  * `left` says the agent left is put there once the run's outputs are first
  * got back. A box runs from its start until its stop; its API needs it
- * started.
+ * started. It keeps the caps a service creates, as the gateway does, for its
+ * one user, `me` ({@link KeptCaps}).
  */
 export class FakeFleet implements FleetPort {
   readonly calls: string[] = [];
   readonly made: Map<string, FakeBox> = new Map();
   failing: string | undefined;
   left: Left;
-  /**
-   * The services registered, whose plain ones every box is made with, as
-   * `services` gives them.
-   */
-  registered: ServiceInfo[] = [];
   /**
    * How a process a box spawns, such as a run's init, ends, after writing what
    * it writes: by default at once, with 0, writing nothing.
@@ -113,6 +186,17 @@ export class FakeFleet implements FleetPort {
     this.left = {...left};
   }
 
+  /** The caps it keeps, as the gateway keeps them across dsh's restarts. */
+  readonly kept: KeptCaps = new KeptCaps('me');
+
+  async createCap(cap: string, holder: CapHolder): Promise<void> {
+    this.kept.create(cap, holder);
+  }
+
+  async destroyCap(cap: string): Promise<void> {
+    this.kept.destroy(cap);
+  }
+
   /** Where a box has its files, on this machine. */
   root(id: string): string {
     return join(this.work, 'boxes', id);
@@ -121,6 +205,7 @@ export class FakeFleet implements FleetPort {
   async create(spec: BoxSpec): Promise<string> {
     const id = `box-${(++this.boxCount).toString(16).padStart(16, '0')}`;
     this.record('create', `create ${id}`);
+    this.kept.made(id, spec.maker);
     this.made.set(id, {
       spec,
       state: 'stopped',
@@ -133,10 +218,6 @@ export class FakeFleet implements FleetPort {
 
   async list(): Promise<Array<{id: string; labels: Record<string, string>}>> {
     return [...this.made].map(([id, {spec}]) => ({id, labels: spec.labels}));
-  }
-
-  async services(): Promise<ServiceInfo[]> {
-    return this.registered;
   }
 
   /**

@@ -16,13 +16,20 @@ import type {ServiceDefinition} from '@sleepymug/fleet';
 import {backendFor} from '../backend/backend.ts';
 import {serviceOf} from '../backend/serve.ts';
 import {RunService, type Sessions} from '../backend/service.ts';
-import type {Caller, Harness, HarnessBackend} from '../harness.ts';
+import {
+  type Caller,
+  type CallerId,
+  type Harness,
+  type HarnessBackend,
+  userOf,
+} from '../harness.ts';
 import {type Platform, systemPlatform} from '../platform.ts';
 import type {FleetPort} from '../runs/ports.ts';
 import {Registry} from '../runs/registry.ts';
 import {Runs} from '../runs/runs.ts';
-import {FakeFleet} from './fleet.ts';
+import {FakeFleet, KeptCaps, keeping} from './fleet.ts';
 import {FakeSessions} from './sessions.ts';
+import {HOST} from './served.ts';
 
 export {FakeFleet, type Left} from './fleet.ts';
 export {FakeSessions} from './sessions.ts';
@@ -61,8 +68,22 @@ export interface TestBackend {
   readonly service: RunService;
   readonly fleet: FleetPort;
   readonly sessions: Sessions;
-  /** Serve a harness: its runs, as `caller` reaches them. */
-  serve<H>(harness: Harness<H>): (caller: Caller) => HarnessBackend<H>;
+  /**
+   * Serve a harness: its runs, as `caller` reaches them, holding what the
+   * gateway holds for it ({@link TestBackend.callerOf}).
+   */
+  serve<H>(harness: Harness<H>): (caller: CallerId) => HarnessBackend<H>;
+  /**
+   * `caller`, as a call of `service`'s comes from it, holding, whenever it is
+   * asked, the caps of the service's the gateway keeps for it, as the runs
+   * made them ({@link TestBackend.capsOf}).
+   */
+  callerOf(caller: CallerId, service: string): Caller;
+  /**
+   * The caps of `service`'s `caller` holds, as the gateway tells the service,
+   * each without its name.
+   */
+  capsOf(caller: CallerId, service: string): string[];
   /**
    * A harness's fleet service, as dsh-tau serves it, its calls served by these
    * runs, for a test's own gateway to serve.
@@ -78,11 +99,15 @@ export interface TestBackend {
  */
 export async function testBackend({
   work,
-  fleet = new FakeFleet(work),
+  fleet: given = new FakeFleet(work),
   sessions = new FakeSessions(),
   platform = {...systemPlatform(), log: () => {}},
   archiveGraceMs,
 }: TestBackendOptions): Promise<TestBackend> {
+  // The caps, as the gateway keeps them: a fake's, or a real one's followed.
+  const kept =
+    given instanceof FakeFleet ? given.kept : new KeptCaps(userOf(HOST));
+  const fleet = given instanceof FakeFleet ? given : keeping(given, kept);
   const runs = new Runs({
     registry: new Registry(join(work, 'runs')),
     fleet,
@@ -98,20 +123,34 @@ export async function testBackend({
     ...(archiveGraceMs === undefined ? {} : {archiveGraceMs}),
   });
   await service.load();
+  const callerOf = (caller: CallerId, name: string): Caller => ({
+    ...caller,
+    get caps() {
+      return kept.of(caller, name);
+    },
+  });
   return {
     runs,
     service,
     fleet,
     sessions,
+    callerOf,
+    capsOf: (caller, name) => kept.of(caller, name),
     serve(harness) {
       runs.attach(harness as Harness);
-      return caller => backendFor(service, harness, caller);
+      return caller =>
+        backendFor(
+          service,
+          fleet,
+          harness,
+          callerOf(caller, harness.service.name),
+        );
     },
     definition(harness) {
       runs.attach(harness as Harness);
       return serviceOf(
         harness,
-        caller => backendFor(service, harness, caller),
+        caller => backendFor(service, fleet, harness, caller),
         box => runs.runOfBox(box),
       );
     },

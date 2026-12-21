@@ -68,10 +68,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   const platform = systemPlatform();
   const runs = ctx.tauRuns;
+  const fleet = fleetOf(ctx.fleet);
   const service = new RunService({
     runs,
     sessions: dshSessions(ctx, {log: platform.log}),
-    fleet: fleetOf(ctx.fleet),
+    fleet,
     platform,
     ...(archiveGraceMs === undefined ? {} : {archiveGraceMs}),
   });
@@ -106,7 +107,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     async serve<H>(harness: Harness<H>): Promise<Served<H>> {
       const detach = runs.attach(harness as Harness);
       const forCaller = (caller: Caller): HarnessBackend<H> =>
-        backendFor(service, harness, caller);
+        backendFor(service, fleet, harness, caller);
       let registration;
       try {
         registration = await ctx.fleet.serve(

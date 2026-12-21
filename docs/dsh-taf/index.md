@@ -82,6 +82,6 @@ Beside each part's own modules:
 - `@sleepymug/tau`, for tau's protocol, its archives and its services,
   `tau.v1.Agents` and `tau.v1.Runs`; for TAF, its runner helpers, its routes
   and its services, `taf.v1.Tafs` and `taf.v1.Registry`; and as its service's
-  package, the client of every box made with `taf`.
+  package, the client of every box holding `taf:call`.
 - `@sleepymug/fleet-protocol`, for the box API's `Spawn`, the boxes' layout,
   and its pack's trees, for what is put in a box.

@@ -2,7 +2,8 @@
  * A harness's fleet service, as dsh-tau serves it through fleet's gateway: the
  * harness's own spec, and its routes, each call served by the harness's runs as
  * the caller the gateway says reaches them (./callers.ts); tau's `Agents` and
- * `Runs`, its schema and its routes, for a harness without routes of its own.
+ * `Runs`, its schema and its routes, for a harness without routes of its own;
+ * and its class of caps `run`, of its runs, beside the harness's own.
  * @module @sleepymug/dsh-tau/backend/serve
  */
 
@@ -14,6 +15,7 @@ import {
 } from '@sleepymug/tau/rpc';
 import type {ServiceDefinition} from '@sleepymug/fleet';
 import type {Caller, Harness, HarnessBackend} from '../harness.ts';
+import {RUN_CAP} from '../runs/ports.ts';
 import {callerFrom} from './callers.ts';
 
 /**
@@ -35,6 +37,14 @@ export function serviceOf<H>(
     ...spec,
     schema,
     services,
+    caps: {
+      ...spec.caps,
+      [RUN_CAP]: {
+        description:
+          'A run, by its id: its status, its result and its trace, and releasing it.',
+        parameterized: true,
+      },
+    },
     routes: routes(context => backendFor(callerFrom(context, runOfBox))),
   };
 }

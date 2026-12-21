@@ -20,7 +20,7 @@ import {
 } from 'node:fs/promises';
 import {join} from 'node:path';
 import type {Outcome} from '@sleepymug/tau/api';
-import type {BoxAsk, Caller, PlacedFile} from '../harness.ts';
+import type {BoxAsk, CallerId, PlacedFile} from '../harness.ts';
 import {KeyedQueue} from '../util/queue.ts';
 import {removeTree} from '../util/remove.ts';
 
@@ -42,11 +42,12 @@ export interface RunEntry {
   sessionId: string;
   /** The harness's service, whose run it is. */
   service: string;
-  /** Who started the run, who alone, but its user's clients, reaches it. */
-  caller: Caller;
+  /** Who submitted the run, which, with its line, holds its `run/<id>`. */
+  caller: CallerId;
   /**
    * Whose run it is: the client's user, the calling box's owner, or the
-   * calling run's.
+   * calling run's; whose runs it starts are, and whose a harness's own
+   * things for it are, such as dsh-taf's TAFs.
    */
   user: string;
   /**

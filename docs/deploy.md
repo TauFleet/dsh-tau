@@ -40,8 +40,10 @@ config file, `$FLEET_CONFIG`, or `~/.config/fleet/config.yaml`
 That user's are:
 
 - **each harness's service**, private to the user unless the harness says it
-  is public, which takes an admin's token: reached by the user's clients and
-  by the boxes the user made, and no one else's;
+  is public, which takes the token of a user holding `fleet:services.public`:
+  reached by the clients and boxes that hold its `call`
+  (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md),
+  the user's alone for a private one;
 - **one dsh's at a time**, each harness's service
   (docs/dsh-tau/index.md#harnesses);
 - **the runs' boxes**, and their model calls, on dsh-tau's route `fleet`,
@@ -52,7 +54,8 @@ That user's are:
 A harness's plan names the image of each run's box, an admitted one's name,
 or none, for the gateway's `default`. A run whose image the gateway has not
 admitted is refused as it is submitted, `failed_precondition`, saying how
-to admit it; it never runs in another. Admitting is an admin's
+to admit it; it never runs in another. Admitting takes
+`fleet:images.admin`, the admin's
 (https://github.com/TauFleet/fleet/blob/dev/docs/deploy.md#images), and an
 image built again is used once admitted again.
 

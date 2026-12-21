@@ -36,22 +36,28 @@ beside a dsh on the host. A harness gives:
 | Field | What it is |
 |---|---|
 | `service` | Its fleet service: fleet's `ServiceDefinition` (https://github.com/TauFleet/fleet/blob/dev/docs/fleet/index.md), its name and description, a tau backend, which the gateway's `tau` knows by the service's name, and its runs' ids as `<name>/<id>`. Its routes serve tau's `Agents` and `Runs`, with tau's schema, unless it has `routes` of its own, which it makes of the backend dsh-tau gives for each call, `routes(backendOf)`, with its `schema` and `services`, as dsh-taf does for its own RPCs beside tau's. |
-| `boxServices` | The services, by name, each run's box is made with beside those every run's box is: each plain service registered, those that are no tau backend, but the gateway's own `fleet`, which a box has only when asked, and the gateway's `tau`, which brings the `tau` command. A harness names its own service here, whose package puts its commands in the box, or the gateway's `fleet`, for runs that drive boxes of their own and call models. A run's plan may ask for more, its box's `services`, as dsh-taf's do for a TAF that asks for `fleet`. |
+| `grant` | The caps each run's box is granted beside its defaults as a box made for its maker (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md), each its maker's: a service's `call` brings its client, as `<name>:call` for the harness's own service, or `fleet:call` for runs that drive boxes of their own and call models. A run's plan may ask for more, its box's `grant`, as dsh-taf's do for a TAF that asks for `fleet`. |
 | `preset` | The dsh agent preset of its runs' sessions, which its bundle declares (docs/dsh-tau/preset.md). |
 | `resetNotice` | What a run's model is told once its box was set up again. |
 | `startModel()` | The model a run's session starts on; dsh's default without it. A harness's start model row gives it (docs/dsh-tau/preset.md#a-harnesss-start-model). |
 | `agents(caller)`, `describe(name, caller)` | Its agents, as tau describes an agent, `describe` refusing a name it has not as `not_found`. |
-| `admit(call, start, folder, signal, caller)` | A call of its agent by name, as tau's `Runs.Submit` brings it from `caller`, admitted into the run's plan, before any box is made: the agent's working directory in the box, each file of the call with its place there and what the agent's description says it is, the session's first message, whether `init` runs first, and what the box is made with, its image, its environment, labels of the harness's own, and services beside every run's box's, such as the gateway's `fleet`; and the harness's own part, JSON, which dsh-tau keeps with the run and gives back. It keeps what it needs of the run in the run's folder. Its `ConnectError` fails the submit as it is; any other, as `invalid_argument`. |
+| `admit(call, start, folder, signal, caller)` | A call of its agent by name, as tau's `Runs.Submit` brings it from `caller`, admitted into the run's plan, before any box is made: the agent's working directory in the box, each file of the call with its place there and what the agent's description says it is, the session's first message, whether `init` runs first, and what the box is made with, its image, its environment, labels of the harness's own, and the caps it is granted beside the harness's `grant`, such as `fleet:call`; and the harness's own part, JSON, which dsh-tau keeps with the run and gives back. It keeps what it needs of the run in the run's folder. Its `ConnectError` fails the submit as it is; any other, as `invalid_argument`. |
 | `furnish(run, box)` | Lay the started box out for the run from its plan, the same each time: as the run begins, and each time its box is set up again, after it was gone. |
 | `collect(run, box, into)` | What a run gives back once it ended, got from its box into a folder of the host's: where each `out` and `replace` file's output is there. dsh-tau checks them, as tau asks: those of a run that succeeded fail it if they do not fit, and a run that failed gives back those that fit; and packs the result. Without it, each output is what is at its file's place, as `fetchOutputs` gets it. |
 | `init(run, box)` | For a run whose plan says so, before the prompt, in its box, which it occupies: what comes next, the run done without its agent, its text given, or the session given a prompt. A run released meanwhile, or a dsh that stops, aborts its signal. |
 
 dsh-tau gives back, for each caller, as each call's context says it
 (docs/dsh-tau/backend.md), a `HarnessBackend`: tau's `Backend`, its agents the
-harness's, its runs those of the harness's the caller reaches, and `start(start,
+harness's, its runs those of the harness's the caller reaches; `start(start,
 admit)`, a run whose admission the harness makes itself, as an RPC of its own
-brings a call, which goes through the same run's life as `submit`'s. dsh-taf's
-`taf.v1.Tafs.Submit`, a TAF by value, is one.
+brings a call, which goes through the same run's life as `submit`'s, as
+dsh-taf's `taf.v1.Tafs.Submit`, a TAF by value, does; and `caps`, the caps of
+the harness's service the caller holds, `holds(cap)`, and those the harness
+makes for it, `create(cap)`, granted to the caller's line, and `destroy(cap)`,
+each `<class>/<param>` of a class its `service`'s `caps` declares, beside
+dsh-tau's own `run`, as dsh-taf's `agent` is. A caller (`Caller`) is who calls
+and the caps it holds of the harness's service; a run keeps who submitted it
+alone (`CallerId`), a run's caller with the box it called from.
 
 `@sleepymug/dsh-tau/files` has what most harnesses do with a run's files:
 `admitFiles`, a call checked against its agent, as tau's backend helpers
@@ -80,8 +86,8 @@ A harness's preset's plugins reach a run's harness through
   `RunLifecycle` and the box world's and presets' `RunBoxes`
   (`runs/ports.ts`); the backend reaches dsh's sessions through its
   `Sessions`; and the runs reach fleet's gateway through their `FleetPort`,
-  its boxes as the fleet SDK's `FleetBox` is (`runs/fleet.ts` gives one of the
-  client's). A test gives a fake of it, `FakeFleet` of
+  its boxes as the fleet SDK's `FleetBox` is, and its caps, created and
+  destroyed (`runs/fleet.ts` gives one of the client's). A test gives a fake of it, `FakeFleet` of
   `@sleepymug/dsh-tau/testing`, whose boxes are folders, each serving the box
   API in the test's own process, or a gateway in the test's own process, its
   boxes Docker's.
@@ -149,10 +155,16 @@ A harness's preset's plugins reach a run's harness through
   its outputs, `deliver`, `finish`, which also checks that the run's status
   and the service's list agree with how it ended, `listed`, `resultOf` and
   `entryOf`, a run's registry entry, with `HOST`, a host's client as the
-  caller. `@sleepymug/dsh-tau/testing/gateway` has a real gateway in the
+  caller, each caller a `CallerId`. Each caller holds, as a call is made, the
+  caps the gateway keeps for it, as the runs created them, which `FakeFleet`
+  keeps (`fleet.kept`), as a gateway keeps them as dsh restarts, so a test
+  that opens the runs again does so on the same `FakeFleet`; the backend
+  follows those of any other gateway (`TestBackend.callerOf`, `capsOf`).
+  `@sleepymug/dsh-tau/testing/gateway` has a real gateway in the
   test's process, `realFleet`, its boxes Docker's, of `IMAGE`, its user
-  `ADMIN`, and `absent`, why a test skips without the image; only a test that
-  imports it needs `@sleepymug/fleet-gateway`, an optional peer of dsh-tau's.
+  `ADMIN`, `HOST`'s, and `absent`, why a test skips without the image; only a
+  test that imports it needs `@sleepymug/fleet-gateway`, an optional peer of
+  dsh-tau's.
 
 ## Provides
 

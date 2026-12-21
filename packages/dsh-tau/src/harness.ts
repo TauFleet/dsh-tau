@@ -20,19 +20,61 @@ import type {Box} from '@sleepymug/fleet-protocol/box';
 export type BoxApi = Client<typeof Box>;
 
 /**
- * Who calls, as fleet's gateway says it, never as the request does: a client
- * of the gateway, as its user; a run of this dsh's, of any harness, from its
- * box, or a box made under it, the run's user's; or any other box, as one of
- * another backend's runs, its owner's.
+ * Who calls, as fleet's gateway says it, never as the request does, as a run
+ * keeps it: a client of the gateway, as its user; a run of this dsh's, of any
+ * harness, from its box, or a box made under it, `box`, the run's user's; or
+ * any other box, as one of another backend's runs, its owner's.
  */
-export type Caller =
+export type CallerId =
   | {readonly kind: 'client'; readonly user: string}
-  | {readonly kind: 'run'; readonly run: string; readonly user: string}
+  | {
+      readonly kind: 'run';
+      readonly run: string;
+      readonly user: string;
+      /** The box the call came from, the run's or one made under it. */
+      readonly box: string;
+    }
   | {readonly kind: 'box'; readonly box: string; readonly owner: string};
 
+/**
+ * Who calls, and the caps it holds of the harness's service, as the gateway
+ * says them (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md),
+ * each `<class>` or `<class>/<param>`, as `run/<id>` for each run it reaches.
+ */
+export type Caller = CallerId & {readonly caps: readonly string[]};
+
 /** The user whose call `caller` makes. */
-export function userOf(caller: Caller): string {
+export function userOf(caller: CallerId): string {
   return caller.kind === 'box' ? caller.owner : caller.user;
+}
+
+/** Who a caller is, as its run keeps it, without what it holds. */
+export function idOf(caller: CallerId): CallerId {
+  switch (caller.kind) {
+    case 'client':
+      return {kind: 'client', user: caller.user};
+    case 'run':
+      return {kind: 'run', run: caller.run, user: caller.user, box: caller.box};
+    default:
+      return {kind: 'box', box: caller.box, owner: caller.owner};
+  }
+}
+
+/**
+ * The caps of the harness's service a caller holds, and those the harness
+ * makes for it, each named without the service's name, `<class>/<param>`,
+ * of a class its service's `caps` declares.
+ */
+export interface CallerCaps {
+  /** Whether the caller holds `cap`. */
+  holds(cap: string): boolean;
+  /**
+   * Create the instance `cap`, granted to the caller's line: its box, those
+   * it was made for, on up, and its user.
+   */
+  create(cap: string): Promise<void>;
+  /** Destroy the instance `cap`: none holds it after. */
+  destroy(cap: string): Promise<void>;
 }
 
 /** What a submit says of its run, as tau's `Runs.Submit` begins. */
@@ -60,7 +102,7 @@ export type PlacedFile = CallFile & {
   readonly description?: string;
 };
 
-/** What a run's box is made with, beside dsh-tau's own labels and services. */
+/** What a run's box is made with, beside dsh-tau's own labels and grants. */
 export interface BoxAsk {
   /** An admitted image, by its name; the gateway's `default` without it. */
   readonly image?: string;
@@ -69,11 +111,12 @@ export interface BoxAsk {
   /** Labels of the harness's own, under dsh-tau's, which win. */
   readonly labels?: Readonly<Record<string, string>>;
   /**
-   * The services, by name, this run's box is made with beside those every
-   * run's box is and the harness's `boxServices`, such as the gateway's own
-   * `fleet`, as the run's agent asks.
+   * The caps this run's box is granted, beside those every box made for its
+   * maker holds and the harness's `grant`, each its maker's, such as the
+   * gateway's own `fleet:call`, as the run's agent asks, which brings the
+   * fleet SDK.
    */
-  readonly services?: readonly string[];
+  readonly grant?: readonly string[];
 }
 
 /** What dsh-tau keeps of a run's plan, and does with it. */
@@ -116,7 +159,8 @@ export interface PlannedRun<H> extends RunPlan {
   /** The harness's service, whose run it is. */
   readonly service: string;
   readonly agent: string;
-  readonly caller: Caller;
+  /** Its submitter. */
+  readonly caller: CallerId;
   /** The dsh workspace's folder the session is in. */
   readonly project: string;
   readonly folder: RunFolder;
@@ -167,6 +211,8 @@ export interface StartModel {
 /** A harness's runs, as one caller reaches them: tau's `Backend`, and more. */
 export interface HarnessBackend<H = unknown> extends Backend {
   readonly caller: Caller;
+  /** The caps of the harness's service the caller holds, and makes. */
+  readonly caps: CallerCaps;
   /**
    * Start a run whose call `admit` admits, as an RPC of the harness's own
    * brings it: the same run's life as `submit`'s; gives its id.
@@ -199,10 +245,10 @@ export interface Harness<H = unknown> {
    */
   readonly service: HarnessService<H>;
   /**
-   * The services each run's box is made with, by name, beside every plain one
-   * and the gateway's `tau`, such as its own, or the gateway's `fleet`.
+   * The caps each run's box is granted, beside those every box made for its
+   * maker holds, such as its own service's `call`, which brings its client.
    */
-  readonly boxServices?: readonly string[];
+  readonly grant?: readonly string[];
   /** The dsh agent preset its runs' sessions are made with. */
   readonly preset: string;
   /** What the model is told once its box was set up again. */

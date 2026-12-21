@@ -64,25 +64,27 @@ fleet-trace does, finds each run.
      dsh-tau's, which win: `dsh.session`, the session's id; `dsh.service`,
      the harness's service, whose run it is; `dsh.agent`, the run's agent;
      and, for a run a run started, `dsh.parent`, that run's session. Its
-     environment is the plan's; its `services` every plain service
-     registered at that moment, a service that is no tau backend, as tau's
-     `isTauBackend` says
-     (https://github.com/TauFleet/tau/blob/dev/docs/spec/rpc.md), but the
-     gateway's own `fleet`, since the gateway fixes a box's services as it
-     makes it; the gateway's `tau`, through which a box reaches every agent;
-     the harness's `boxServices`; and the plan's, such as `fleet`, which a box
-     has only when asked; its image the plan's, if it names one. A
-     plan that asks for one the gateway has not admitted, `NO_IMAGE`, is
-     refused, `FAILED_PRECONDITION`, saying which, and how to admit one.
+     environment is the plan's; it is made for the box the call came from,
+     its `maker`, if any, so that it holds no more than that box: the
+     defaults of a box made for it
+     (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md),
+     and the caps the harness's `grant` and the plan's name, such as its own
+     service's `call`, or `fleet:call`, each its maker's; its image the
+     plan's, if it names one. A plan that asks for one the gateway has not
+     admitted, `NO_IMAGE`, is refused, `FAILED_PRECONDITION`, saying which,
+     and how to admit one.
   5. It starts the box, and has the harness furnish it from the plan.
-  6. It writes the registry entry.
+  6. It has the gateway grant the caller's line the run's cap
+     (docs/dsh-tau/backend.md), and writes the registry entry.
 
   The box then stops once it has been idle for the idle time, unless the run's
   start uses it first, as a submit's does. A failure removes the box and the
   run's folder.
 - **The registry** (`registry.ts`) has one JSON file per run,
   `$DSH_HOME/tau/runs/<session>.json`: the harness's service, whose run it
-  is; who started the run, its caller, and whose it is, its user; the box, the
+  is; who submitted the run, its caller, with the box it called from, and
+  whose it is, its user, whose its runs and its harness's things for it are;
+  the box, the
   gateway's id of it; the run's agent, the project, the session's first message
   and the request id it is sent under, whether the harness's init runs first,
   each file of the call with its place in the box, the agent's working
@@ -101,8 +103,10 @@ fleet-trace does, finds each run.
 - **A box gone is set up again** from the run's plan, when a start of it fails
   because the gateway says it is gone (`BOX_GONE`), its container removed by
   other means, or does not know it (`NO_BOX`), as after an unarchive: a new box
-  made with the same labels and environment, from the plan's image, and every
-  plain service registered now, which its harness furnishes as when the run
+  made with the same labels, environment, image and caps, for the box its
+  submitter calls from now, a calling run's box as it is now, or the calling
+  box, and granted the caps of the runs its run started, and theirs, so that
+  it reaches them as its old box did; its harness furnishes it as when the run
   began; the entry records its id, and when, which the agent is told of once
   (docs/dsh-tau/preset.md). The box is then as it was when the run began: what
   the agent did in the box is gone. A run whose harness is not served now
@@ -181,13 +185,11 @@ fleet-trace does, finds each run.
 
 ## Built on
 
-- fleet's gateway, through `@sleepymug/fleet`: `create`, `list`,
-  `serviceList`, with each service's protobuf services, and of each
-  `FleetBox`, `api`, `watch`, `start`, `stop`, `remove`, `put` and `get`, with `reasonOf`; the box API's `Stat`;
+- fleet's gateway, through `@sleepymug/fleet`: `create`, `list`, `caps`'s
+  `create` and `destroy`, and of each `FleetBox`, `api`, `watch`, `start`,
+  `stop`, `remove`, `put` and `get`, with `reasonOf`; the box API's `Stat`;
   `@sleepymug/fleet-protocol`'s box API and failures, and
   `@sleepymug/fleet-protocol/pack`'s trees, for what is got from a box.
-- `@sleepymug/tau/rpc`'s `isTauBackend` and `@sleepymug/tau/fleet`'s
-  `FLEET_TAU_SERVICE`, the gateway's own service.
 - `@sleepymug/tau/api`: `checkOutputs`, `checkReport` and `kindAt`, and the
   protocol's types; `@sleepymug/tau/wire-tar`'s `decodeResult` and
   `packResult`.

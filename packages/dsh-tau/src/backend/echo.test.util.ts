@@ -87,7 +87,7 @@ export function echoHarness(name = 'echo'): EchoHarness {
       services: [],
       routes: backendOf => routes(backendOf),
     },
-    boxServices: ['extra'],
+    grant: ['extra:call'],
     preset: 'echo-preset',
     resetNotice: 'Your box is new.',
     agents: async () => [AGENT],

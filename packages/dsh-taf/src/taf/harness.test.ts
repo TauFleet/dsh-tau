@@ -29,7 +29,7 @@ import {encodeCall, packCall} from '@sleepymug/tau/wire-tar';
 import {checkTafCall, describeTaf, loadTaf, packTaf} from '@sleepymug/tau/taf';
 import {
   type Admit,
-  type Caller,
+  type CallerId,
   type RunBox,
   userOf,
 } from '@sleepymug/dsh-tau/harness';
@@ -140,7 +140,7 @@ interface Service extends Omit<
     call: AsyncIterable<Uint8Array>,
   ): Admit<TafPlan>;
   submit(
-    caller: Caller,
+    caller: CallerId,
     about: {agent: string; project?: string},
     taf: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
@@ -239,7 +239,7 @@ function callOf(
  */
 async function startIn(
   service: Service,
-  caller: Caller,
+  caller: CallerId,
   tafDir: string,
   call: Call,
   cwd: string,
@@ -286,7 +286,7 @@ test("a run of a TAF is admitted into its plan, its box, made with its run's con
   // Made with its run's context, and the runner's own service, taf.
   const spec = fleet.made.get(created.box)?.spec;
   assert.deepEqual(spec?.env, BOX_ENV);
-  assert.ok(spec?.services.includes('taf'));
+  assert.ok(spec?.grant.includes('taf:call'));
   assert.deepEqual(BOX_ENV, {TAF_CONTEXT: '/taf/context.json'});
   // Laid out here, and put in the box as one tree: everything where the box has
   // it.
@@ -409,12 +409,12 @@ test("a TAF that asks dsh-taf for an image has its box made from it, and made ag
   assert.equal(fleet.made.get(again?.id ?? '')?.spec.image, 'python');
 });
 
-test("a TAF that asks dsh-taf for fleet has its box made with the gateway's own fleet too", async t => {
+test("a TAF that asks dsh-taf for fleet has its box granted the gateway's own fleet:call too", async t => {
   const {work, tafDir, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), fleet);
   const plain = await create(service, tafDir, call, work);
-  const services = fleet.made.get(plain.box)?.spec.services ?? [];
+  const grant = fleet.made.get(plain.box)?.spec.grant ?? [];
 
   const metadata = JSON.parse(
     await readFile(join(tafDir, 'taf.json'), 'utf8'),
@@ -424,7 +424,7 @@ test("a TAF that asks dsh-taf for fleet has its box made with the gateway's own 
     JSON.stringify({...metadata, backends: {'dsh-taf': {fleet: true}}}),
   );
   const {box} = await create(service, tafDir, call, work);
-  assert.deepEqual(fleet.made.get(box)?.spec.services, [...services, 'fleet']);
+  assert.deepEqual(fleet.made.get(box)?.spec.grant, [...grant, 'fleet:call']);
 });
 
 test('submit refuses a TAF or a call that breaks the spec, or a call that does not fit the TAF, before it makes a box', async t => {
@@ -608,8 +608,8 @@ test("a TAF's init exiting 100 has the agent run on the prompt as it is, and any
 });
 
 /** A TAF's run as the caller of the runs it starts from its box. */
-function from(sessionId: string): Caller {
-  return {kind: 'run', run: sessionId, user: userOf(HOST)};
+function from(sessionId: string, box: string): CallerId {
+  return {kind: 'run', run: sessionId, user: userOf(HOST), box};
 }
 
 /**
@@ -743,15 +743,12 @@ test(
         .trim()
         .slice('fleet:taf/'.length);
       assert.deepEqual(
-        (await service.list(from(sessionId))).map(status => [
+        (await service.list(from(sessionId, box))).map(status => [
           status.sessionId,
           status.parent,
           status.agent,
         ]),
-        [
-          [sessionId, undefined, 'taf'],
-          [child, sessionId, 'child'],
-        ],
+        [[child, sessionId, 'child']],
       );
       await service.release(HOST, child);
     } finally {
