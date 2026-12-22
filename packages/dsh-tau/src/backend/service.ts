@@ -12,7 +12,9 @@
  * caller's paths, and its trace, its dsh session's events; and releases the
  * run, removing its box. It never learns a caller's paths, so it serves a
  * client of the gateway, a run's box and any other box alike, each reaching
- * every run of its user's; a run's end releases those it started whose
+ * the runs whose cap it holds, `run/<id>` of the harness's service, which the
+ * gateway grants a run's submitter's line as the run is submitted, and which
+ * goes as it is released; a run's end releases those it started whose
  * result it did not take, its release all it started, and a box's removal
  * all a box that is no run's started (./callers.ts). The service reaches
  * dsh's sessions only through {@link Sessions}.
@@ -21,19 +23,20 @@
 
 import {Code, ConnectError} from '@connectrpc/connect';
 import type {Outcome, Status, Trace} from '@sleepymug/tau/api';
-import {
-  type Admit,
-  type Caller,
-  type Harness,
-  type Start,
-  userOf,
-} from '../harness.ts';
+import {type Admit, type Caller, type Harness, type Start} from '../harness.ts';
 import type {Platform} from '../platform.ts';
-import type {FleetPort, RunLifecycle, Started} from '../runs/ports.ts';
+import {
+  type FleetPort,
+  RUN_CAP,
+  runCap,
+  type RunLifecycle,
+  type Started,
+} from '../runs/ports.ts';
 import type {RunEntry} from '../runs/registry.ts';
 import {abortable} from '../util/abort.ts';
 import {messageOf} from '../util/error.ts';
 import {KeyedQueue} from '../util/queue.ts';
+import {onceReached} from '../util/unreachable.ts';
 import {CallerBoxes} from './callers.ts';
 
 /**
@@ -106,8 +109,11 @@ export const ARCHIVE_GRACE_MS: number = 20 * 60_000;
 export interface RunServiceDeps {
   runs: RunLifecycle;
   sessions: Sessions;
-  /** fleet's gateway, whose boxes that are no run's it follows. */
-  fleet: Pick<FleetPort, 'box'>;
+  /**
+   * fleet's gateway, whose boxes that are no run's it follows, and which keeps
+   * the runs' caps.
+   */
+  fleet: Pick<FleetPort, 'box' | 'createCap' | 'destroyCap'>;
   platform: Platform;
   /** The archive grace; {@link ARCHIVE_GRACE_MS} by default. */
   archiveGraceMs?: number;
@@ -136,8 +142,10 @@ export class RunService {
 
   private readonly runs: RunLifecycle;
   private readonly sessions: Sessions;
+  private readonly fleet: RunServiceDeps['fleet'];
   private readonly log: (message: string) => void;
   private readonly archiveGraceMs: number;
+  private readonly platform: Platform;
 
   constructor({
     runs,
@@ -149,6 +157,8 @@ export class RunService {
     this.archiveGraceMs = archiveGraceMs ?? ARCHIVE_GRACE_MS;
     this.runs = runs;
     this.sessions = sessions;
+    this.fleet = fleet;
+    this.platform = platform;
     this.log = platform.log;
     this.callers = new CallerBoxes({
       fleet,
@@ -173,9 +183,10 @@ export class RunService {
 
   /**
    * Submit a run of a harness's agent, for a call `admit` admits: set up its
-   * box (../runs/runs.ts), start it, make the dsh session, and give it the
-   * prompt, unless its plan has an init, which the watch runs first. A failure
-   * on the way undoes it all. Then the run is watched until it ends.
+   * box (../runs/runs.ts), which gives its submitter's line its cap, start
+   * it, make the dsh session, and give it the prompt, unless its plan has an
+   * init, which the watch runs first. A failure on the way undoes it all. Then
+   * the run is watched until it ends.
    * @param caller - who submits it, whose run it is.
    */
   async submit(
@@ -220,6 +231,7 @@ export class RunService {
       await this.serial(sessionId, async () => {
         await this.sessions.archive(sessionId);
         await this.runs.remove(sessionId);
+        await this.dropCap(runCap(harness.service.name, sessionId));
       }).catch((undoing: unknown) => {
         this.log(
           `could not undo the start of ${sessionId}: ${messageOf(undoing)}`,
@@ -238,23 +250,17 @@ export class RunService {
    * Where a run is, at once, as tau's status has it: running until it
    * ended, then ended, with its one result, numbered 1, and how it ended.
    */
-  async status(
-    service: string,
-    caller: Caller,
-    sessionId: string,
-  ): Promise<Status> {
-    return statusOf(
-      (await this.reach(service, caller, sessionId)).ended?.result,
-    );
+  async status(caller: Caller, sessionId: string): Promise<Status> {
+    return statusOf((await this.reach(caller, sessionId)).ended?.result);
   }
 
   /**
    * Every run of `service`'s the caller reaches, oldest first, as the backend
    * lists them for whoever looks into them here.
    */
-  async list(service: string, caller: Caller): Promise<RunStatus[]> {
+  async list(caller: Caller): Promise<RunStatus[]> {
     return (await this.runs.list())
-      .filter(entry => visible(service, caller, entry))
+      .filter(entry => visible(caller, entry))
       .map(listed);
   }
 
@@ -264,11 +270,10 @@ export class RunService {
    * files, the same each time. A run that has not ended has none yet.
    */
   async result(
-    service: string,
     caller: Caller,
     sessionId: string,
   ): Promise<{result: number; archive: AsyncIterable<Uint8Array>}> {
-    await this.reach(service, caller, sessionId);
+    await this.reach(caller, sessionId);
     return await this.serial(sessionId, async () => {
       const {ended, finishedAt} = await this.runs.entry(sessionId);
       if (ended === undefined) {
@@ -288,12 +293,11 @@ export class RunService {
    * @param signal - gives up the wait; the run goes on.
    */
   async untilEnded(
-    service: string,
     caller: Caller,
     sessionId: string,
     signal: AbortSignal,
   ): Promise<void> {
-    if ((await this.reach(service, caller, sessionId)).ended === undefined) {
+    if ((await this.reach(caller, sessionId)).ended === undefined) {
       await abortable(this.watch(sessionId), signal);
     }
   }
@@ -303,12 +307,11 @@ export class RunService {
    * whether the run ended or not.
    */
   async trace(
-    service: string,
     caller: Caller,
     sessionId: string,
     signal: AbortSignal,
   ): Promise<Trace> {
-    await this.reach(service, caller, sessionId);
+    await this.reach(caller, sessionId);
     return {
       format: TRACE_FORMAT,
       events: (await this.sessions.history(
@@ -322,12 +325,8 @@ export class RunService {
    * Release a run the caller reaches, and the runs it started, first: no caller
    * reaches it after ({@link releaseRun}).
    */
-  async release(
-    service: string,
-    caller: Caller,
-    sessionId: string,
-  ): Promise<void> {
-    await this.reach(service, caller, sessionId);
+  async release(caller: Caller, sessionId: string): Promise<void> {
+    await this.reach(caller, sessionId);
     await this.releaseRun(sessionId);
   }
 
@@ -352,13 +351,25 @@ export class RunService {
         this.log(
           `released ${sessionId}, whose session the reaper archives after its archive grace`,
         );
-        return;
+      } else {
+        await this.sessions.archive(sessionId);
+        await this.runs.remove(sessionId);
+        this.log(`released ${sessionId}, and removed its box ${entry.box}`);
       }
-      await this.sessions.archive(sessionId);
-      await this.runs.remove(sessionId);
-      this.log(`released ${sessionId}, and removed its box ${entry.box}`);
+      // No caller reaches it now.
+      await this.dropCap(runCap(entry.service, sessionId));
     });
     if (caller.kind === 'box') await this.letGo(caller.box);
+  }
+
+  /**
+   * Destroy a run's cap, as the run is released or undone; a failure is
+   * logged, since a cap left of a run released reaches it no more.
+   */
+  private async dropCap(cap: string): Promise<void> {
+    await this.fleet.destroyCap(cap).catch((error: unknown) => {
+      this.log(`could not destroy ${cap}: ${messageOf(error)}`);
+    });
   }
 
   /**
@@ -439,21 +450,17 @@ export class RunService {
   }
 
   /**
-   * A run's entry, if it is `service`'s and the caller reaches it. Another is
-   * as if it were not there.
+   * A run's entry, if the caller reaches it. Another is as if it were not
+   * there.
    */
-  private async reach(
-    service: string,
-    caller: Caller,
-    sessionId: string,
-  ): Promise<RunEntry> {
+  private async reach(caller: Caller, sessionId: string): Promise<RunEntry> {
     let entry: RunEntry;
     try {
       entry = await this.runs.entry(sessionId);
     } catch {
       throw noRun(sessionId);
     }
-    if (!visible(service, caller, entry)) throw noRun(sessionId);
+    if (!visible(caller, entry)) throw noRun(sessionId);
     return entry;
   }
 
@@ -605,7 +612,7 @@ export class RunService {
         };
       }
     }
-    await this.serial(sessionId, async () => {
+    const end = async (): Promise<void> => {
       // Released meanwhile, or ended already, as by a watch before a restart.
       if (
         !this.runs.isRun(sessionId) ||
@@ -620,6 +627,17 @@ export class RunService {
       );
       // At once, unless something still uses the box: then once nothing does.
       await this.runs.runEnded(sessionId);
+    };
+    // Its box, which holds what it gives back, is the gateway's: while that
+    // cannot be reached, the run is running, and free to be released.
+    await onceReached(() => this.serial(sessionId, end), {
+      platform: this.platform,
+      signal: this.closing.signal,
+      waiting: error => {
+        this.log(
+          `${sessionId} is done, and ends once fleet's gateway, which cannot be reached, is back: ${messageOf(error)}`,
+        );
+      },
     });
     // What it started and did not take the result of cannot give back anything
     // now: its box is its caller's.
@@ -751,18 +769,12 @@ function listed(entry: RunEntry): RunStatus {
 }
 
 /**
- * Whether a caller reaches a run of `service`'s, which it does as long as the
- * run is not released.
+ * Whether a caller reaches a run: holding its cap, of the service it calls, as
+ * long as the run is not released.
  */
-function visible(service: string, caller: Caller, entry: RunEntry): boolean {
+function visible(caller: Caller, entry: RunEntry): boolean {
   return (
-    entry.service === service &&
     entry.releasedAt === undefined &&
-    reaches(caller, entry)
+    caller.caps.includes(`${RUN_CAP}/${entry.sessionId}`)
   );
-}
-
-/** Whether a caller reaches a run: every run of its user's. */
-function reaches(caller: Caller, entry: RunEntry): boolean {
-  return entry.user === userOf(caller);
 }

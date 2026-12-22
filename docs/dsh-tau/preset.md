@@ -197,6 +197,9 @@ that starts.
 - **The box is ready before each step** (`box-reset`). Before each step of a
   run's session, or a member's, that sends messages, the plugin has the box ready, through
   `boxFor`, so a failure to set it up fails the step rather than a tool call.
+  While fleet's gateway cannot be reached, as while it restarts, the step waits
+  for it, so the run goes on once it is back: a tool call it cut has failed,
+  which the model sees, and may make again.
   A session that is not a run's, as one a person gives the preset in the web
   UI, has no box, so each step fails, saying the preset is for runs, before
   the model is asked anything. When the box was set up again since the agent

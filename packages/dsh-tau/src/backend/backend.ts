@@ -9,7 +9,8 @@
  * @module @sleepymug/dsh-tau/backend/backend
  */
 
-import type {Caller, Harness, HarnessBackend} from '../harness.ts';
+import type {Caller, CallerCaps, Harness, HarnessBackend} from '../harness.ts';
+import {type FleetPort, holderOf} from '../runs/ports.ts';
 import type {RunService} from './service.ts';
 import {statusOf} from './service.ts';
 
@@ -19,13 +20,22 @@ export type Operations = Pick<
   'submit' | 'status' | 'result' | 'trace' | 'release' | 'list'
 >;
 
-/** `harness`'s runs, as `caller` reaches them. */
+/**
+ * `harness`'s runs, as `caller` reaches them, and the caps of the harness's
+ * service it holds, and makes through `fleet`.
+ */
 export function backendFor<H>(
   service: Operations,
+  fleet: Pick<FleetPort, 'createCap' | 'destroyCap'>,
   harness: Harness<H>,
   caller: Caller,
 ): HarnessBackend<H> {
   const {name} = harness.service;
+  const caps: CallerCaps = {
+    holds: cap => caller.caps.includes(cap),
+    create: cap => fleet.createCap(`${name}:${cap}`, holderOf(caller)),
+    destroy: cap => fleet.destroyCap(`${name}:${cap}`),
+  };
   const start: HarnessBackend<H>['start'] = async (begun, admit, signal) =>
     (
       await service.submit(
@@ -38,7 +48,8 @@ export function backendFor<H>(
     ).sessionId;
   return {
     caller,
-    agents: signal => harness.agents(caller, signal),
+    caps,
+    agents: async signal => ({agents: await harness.agents(caller, signal)}),
     describe: (agent, signal) => harness.describe(agent, caller, signal),
     submit: (call, begun, signal) =>
       start(
@@ -48,15 +59,16 @@ export function backendFor<H>(
         signal,
       ),
     start,
-    status: id => service.status(name, caller, id),
-    result: id => service.result(name, caller, id),
-    trace: (id, signal) => service.trace(name, caller, id, signal),
-    release: id => service.release(name, caller, id),
-    runs: async () =>
-      (await service.list(name, caller)).map(run => ({
+    status: id => service.status(caller, id),
+    result: id => service.result(caller, id),
+    trace: (id, signal) => service.trace(caller, id, signal),
+    release: id => service.release(caller, id),
+    runs: async () => ({
+      runs: (await service.list(caller)).map(run => ({
         id: run.sessionId,
         agent: run.agent,
         status: statusOf(run.result),
       })),
+    }),
   };
 }

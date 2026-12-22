@@ -20,7 +20,9 @@ import {
   systemPlatform,
 } from '@sleepymug/fleet-gateway/gateway';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
+import {userOf} from '../harness.ts';
 import {fleetOf} from '../runs/fleet.ts';
+import {HOST} from './served.ts';
 import type {FleetPort} from '../runs/ports.ts';
 
 const run = promisify(execFile);
@@ -36,8 +38,12 @@ export async function absent(image: string): Promise<string | false> {
   );
 }
 
-/** The admin of the real gateway, whose token its client says. */
-export const ADMIN = 'admin';
+/**
+ * The admin of the real gateway, whose token its client says: {@link HOST}'s
+ * user, so that the caps the gateway keeps for a run a test submits as HOST
+ * are HOST's.
+ */
+export const ADMIN: string = userOf(HOST);
 
 /**
  * A gateway in this process, on sockets in `work`, its boxes Docker's, of
@@ -68,7 +74,7 @@ export async function realFleet(
   t.after(async () => {
     await client.close();
     // The gateway leaves its boxes running as it closes; the test's go with it.
-    const admin = {id: ADMIN, admin: true};
+    const admin = {id: ADMIN};
     for (const box of gateway.listBoxes({}, admin)) {
       await gateway.removeBox(box.id, admin).catch(() => {});
     }

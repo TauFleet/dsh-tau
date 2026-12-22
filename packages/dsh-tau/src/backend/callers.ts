@@ -25,17 +25,19 @@ export function callerFrom(
   context: HandlerContext,
   runOfBox: (box: string) => {run: string; user: string} | undefined,
 ): Caller {
-  const {from} = callerOf(context);
+  const {from, caps} = callerOf(context);
   switch (from.case) {
     case 'client':
-      return {kind: 'client', user: from.value.user};
+      return {kind: 'client', user: from.value.user, caps};
     case 'box': {
       // A box a run's box made, or one made under it, calls as the run.
       for (const box of [from.value.id, ...from.value.parents]) {
         const run = runOfBox(box);
-        if (run !== undefined) return {kind: 'run', ...run};
+        if (run !== undefined) {
+          return {kind: 'run', ...run, box: from.value.id, caps};
+        }
       }
-      return {kind: 'box', box: from.value.id, owner: from.value.owner};
+      return {kind: 'box', box: from.value.id, owner: from.value.owner, caps};
     }
     default:
       throw new ConnectError(
@@ -55,11 +57,12 @@ export interface CallerBoxesDeps {
 
 /**
  * The boxes that are no run's here which started runs here, each followed
- * through the gateway's watch of it, which a box's owner may use, until it is
- * removed, or its container is gone, so that the runs it started are released:
- * nothing of it can take their results after. A box that can call a harness
- * served as a user is that user's, or the harness is public, an admin's, so
- * the watch is allowed.
+ * through the gateway's watch of it, which this dsh's user may use, holding
+ * every box of its user's, until it is removed, or its container is gone, so
+ * that the runs it started are released: nothing of it can take their
+ * results after. Another user's box, of a public harness's caller, cannot be
+ * followed so, nor its runs' boxes made for it: that waits for a harness
+ * that serves other users.
  */
 export class CallerBoxes {
   /** What stops following each box, by its id. */

@@ -31,7 +31,7 @@ async function make(t: {after(fn: () => Promise<void>): void}): Promise<{
   const platform = manualPlatform();
   const box = new SessionBox({
     sessionId: SESSION,
-    box: await fleet.create({labels: {}, env: {}, services: []}),
+    box: await fleet.create({labels: {}, env: {}, grant: []}),
     fleet,
     platform,
     idleStopMs: IDLE,

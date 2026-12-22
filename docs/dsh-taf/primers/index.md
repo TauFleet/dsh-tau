@@ -32,7 +32,8 @@ every agent has what it registers, whatever its preset:
   the host's client, with the host's config (`~/.config/tau/config.yaml`,
   its adaptor `fleet`, and fleet's client config, its address and token).
   So its runs are the host's, not the session's: the host reaches them, as
-  it reaches every run, and archiving the session leaves them be. That is
+  it reaches every run its user's line submitted, and archiving the session
+  leaves them be. That is
   the price of one way to run TAFs everywhere, the `tau` command, and the
   SDK for more (https://github.com/TauFleet/tau/blob/dev/TAF.md).
 - **It writes where its sandbox lets it,** since the `tau` command runs in

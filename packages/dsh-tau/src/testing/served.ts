@@ -1,9 +1,9 @@
 /**
  * A harness served on a test's runs, its service's calls as a caller makes
- * them ({@link servedHarness}), and what a test does with a run as a caller
- * does: takes its result, puts what it gave back where the caller has its
- * outputs, and checks that its status and the service's list agree
- * ({@link finish}).
+ * them, holding what the gateway would hold for it ({@link servedHarness}),
+ * and what a test does with a run as a caller does: takes its result, puts
+ * what it gave back where the caller has its outputs, and checks that its
+ * status and the service's list agree ({@link finish}).
  */
 
 import assert from 'node:assert/strict';
@@ -12,14 +12,14 @@ import {join} from 'node:path';
 import type {Outcome, Report, Targets} from '@sleepymug/tau/api';
 import {unpackResult} from '@sleepymug/tau/wire-tar';
 import type {RunService, RunStatus} from '../backend/service.ts';
-import type {Admit, Caller, Harness, Start} from '../harness.ts';
+import type {Admit, CallerId, Harness, Start} from '../harness.ts';
 import type {Started} from '../runs/ports.ts';
 import type {RunEntry} from '../runs/registry.ts';
 import type {Runs} from '../runs/runs.ts';
 import type {TestBackend} from './index.ts';
 
 /** A client of the gateway's, as a host's command is, its user `me`. */
-export const HOST: Caller = {kind: 'client', user: 'me'};
+export const HOST: CallerId = {kind: 'client', user: 'me'};
 
 const SIGNAL = new AbortController().signal;
 
@@ -29,19 +29,27 @@ export interface ServedHarness<T> {
   readonly runs: Runs;
   readonly harness: T;
   /** Submit a run of the harness's agent, for a call `admit` admits. */
-  submit(caller: Caller, start: Start, admit: Admit<unknown>): Promise<Started>;
+  submit(
+    caller: CallerId,
+    start: Start,
+    admit: Admit<unknown>,
+  ): Promise<Started>;
   /** Set up a run's box, for a call `admit` admits, without its session. */
-  create(caller: Caller, start: Start, admit: Admit<unknown>): Promise<Started>;
-  status(caller: Caller, id: string): ReturnType<RunService['status']>;
-  result(caller: Caller, id: string): ReturnType<RunService['result']>;
+  create(
+    caller: CallerId,
+    start: Start,
+    admit: Admit<unknown>,
+  ): Promise<Started>;
+  status(caller: CallerId, id: string): ReturnType<RunService['status']>;
+  result(caller: CallerId, id: string): ReturnType<RunService['result']>;
   trace(
-    caller: Caller,
+    caller: CallerId,
     id: string,
     signal: AbortSignal,
   ): ReturnType<RunService['trace']>;
-  untilEnded(caller: Caller, id: string, signal: AbortSignal): Promise<void>;
-  release(caller: Caller, id: string): Promise<void>;
-  list(caller: Caller): Promise<RunStatus[]>;
+  untilEnded(caller: CallerId, id: string, signal: AbortSignal): Promise<void>;
+  release(caller: CallerId, id: string): Promise<void>;
+  list(caller: CallerId): Promise<RunStatus[]>;
   reap(now: Date): Promise<void>;
   followArchive(archived: ReadonlySet<string>): Promise<void>;
   close(): Promise<void>;
@@ -62,21 +70,22 @@ export function servedHarness<T extends {readonly service: {name: string}}>(
   backend.serve(served);
   const {service, runs} = backend;
   const {name} = harness.service;
+  const as = (caller: CallerId) => backend.callerOf(caller, name);
   return {
     backend,
     runs,
     harness,
     submit: (caller, start, admit) =>
-      service.submit(served, caller, start, admit, SIGNAL),
+      service.submit(served, as(caller), start, admit, SIGNAL),
     create: (caller, start, admit) =>
-      runs.create(served, start, caller, admit, SIGNAL),
-    status: (caller, id) => service.status(name, caller, id),
-    result: (caller, id) => service.result(name, caller, id),
-    trace: (caller, id, signal) => service.trace(name, caller, id, signal),
+      runs.create(served, start, as(caller), admit, SIGNAL),
+    status: (caller, id) => service.status(as(caller), id),
+    result: (caller, id) => service.result(as(caller), id),
+    trace: (caller, id, signal) => service.trace(as(caller), id, signal),
     untilEnded: (caller, id, signal) =>
-      service.untilEnded(name, caller, id, signal),
-    release: (caller, id) => service.release(name, caller, id),
-    list: caller => service.list(name, caller),
+      service.untilEnded(as(caller), id, signal),
+    release: (caller, id) => service.release(as(caller), id),
+    list: caller => service.list(as(caller)),
     reap: now => service.reap(now),
     followArchive: archived => service.followArchive(archived),
     close: () => backend.close(),
@@ -124,7 +133,7 @@ export async function deliver(
  */
 export async function finish(
   service: Finishing,
-  caller: Caller,
+  caller: CallerId,
   sessionId: string,
 ): Promise<Outcome> {
   await service.untilEnded(caller, sessionId, new AbortController().signal);

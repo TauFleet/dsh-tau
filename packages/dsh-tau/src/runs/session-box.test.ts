@@ -10,7 +10,7 @@ import {SessionBox} from './session-box.ts';
 const SESSION = 'session-11111111-1111-4111-8111-111111111111';
 
 /** A box's spec, as the runs make one. */
-const SPEC = {labels: {}, env: {}, services: []};
+const SPEC = {labels: {}, env: {}, grant: []};
 
 /** How long the test's boxes idle before they are stopped. */
 const IDLE = 1000;

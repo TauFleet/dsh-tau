@@ -22,7 +22,7 @@ import {placedFiles} from '@sleepymug/dsh-tau/files';
 import type {Admission, RunFolder} from '@sleepymug/dsh-tau/harness';
 import {unpackTaf} from '@sleepymug/tau/taf';
 import {type AdmittedTaf, admitTaf} from '@sleepymug/tau/taf/runner';
-import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
+import {CALL_CAP, FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import {PRIMERS, textOf} from '../primers/primers.ts';
 import {CONTEXT, CONTEXT_VARIABLE, FOLDERS, SELF, placer} from './layout.ts';
 
@@ -149,7 +149,9 @@ async function layOut(
       box: {
         env: BOX_ENV,
         ...(boxImage === undefined ? {} : {image: boxImage}),
-        ...(asked.fleet === true ? {services: [FLEET_SERVICE]} : {}),
+        ...(asked.fleet === true
+          ? {grant: [`${FLEET_SERVICE}:${CALL_CAP}`]}
+          : {}),
       },
     },
     harness: {

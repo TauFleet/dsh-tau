@@ -13,6 +13,7 @@ import type {
   Admit,
   BoxApi,
   Caller,
+  CallerId,
   Harness,
   PlannedRun,
   RunBox,
@@ -20,31 +21,53 @@ import type {
 } from '../harness.ts';
 import type {RunEntry} from './registry.ts';
 
-/** What a run's box is made with. */
+/**
+ * What a run's box is made with: the caps every box made for its maker holds,
+ * and those `grant` names, as a service's `call`, which brings its client.
+ */
 export interface BoxSpec {
   labels: Record<string, string>;
   env: Record<string, string>;
-  /** The services it has, fixed once it is made. */
-  services: string[];
+  /** The caps it is granted beside its defaults, each its maker's. */
+  grant: string[];
+  /** The box it is made for, whose caps bound its; its user's for none. */
+  maker?: string;
   image?: string;
 }
 
-/** A service registered with the gateway. */
-export interface ServiceInfo {
-  name: string;
-  /** The protobuf services it serves, by their full names. */
-  services: readonly string[];
+/**
+ * The class of caps of a harness's runs, `run/<id>`, each its submitter's,
+ * which it and its line reach.
+ */
+export const RUN_CAP = 'run';
+
+/** The cap of run `id` of the harness `service`'s. */
+export function runCap(service: string, id: string): string {
+  return `${service}:${RUN_CAP}/${id}`;
 }
 
-/** What the runs use of fleet's gateway: its boxes. */
+/** Who holds a cap of the gateway's: a user, or a box. */
+export type CapHolder = {readonly user: string} | {readonly box: string};
+
+/** What the runs use of fleet's gateway: its boxes, and their runs' caps. */
 export interface FleetPort {
   /** Make a box, stopped, and give its id. */
   create(spec: BoxSpec): Promise<string>;
   /** Every box the gateway keeps, by its id, with its labels. */
   list(): Promise<Array<{id: string; labels: Record<string, string>}>>;
   box(id: string): FleetBoxPort;
-  /** The services registered now, whose plain ones a run's box is made with. */
-  services(): Promise<ServiceInfo[]>;
+  /**
+   * Create the instance `cap`, `<service>:<class>/<param>`, of a service of
+   * this dsh's, granted to `holder`'s line; one there is granted it too.
+   */
+  createCap(cap: string, holder: CapHolder): Promise<void>;
+  /** Destroy the instance `cap` of a service of this dsh's. */
+  destroyCap(cap: string): Promise<void>;
+}
+
+/** Who holds what a caller makes: its box, or, for a client, its user. */
+export function holderOf(caller: CallerId): CapHolder {
+  return caller.kind === 'client' ? {user: caller.user} : {box: caller.box};
 }
 
 /** A box of the gateway's, as the fleet SDK's `FleetBox` is. */
@@ -140,9 +163,10 @@ export interface RunBoxes {
   /**
    * The started box of the run a session is, or is a member of, started if it
    * is not, and set up again from the run's plan if it is gone; or undefined
-   * for another session. While the run's session is archived, it fails.
+   * for another session. While the run's session is archived, it fails; while
+   * fleet's gateway cannot be reached, it waits, until `signal` aborts.
    */
-  boxFor(sessionId: string): Promise<RunBox | undefined>;
+  boxFor(sessionId: string, signal?: AbortSignal): Promise<RunBox | undefined>;
   /**
    * The box of the run a session is, or is a member of, as {@link boxFor}
    * gives it, occupied by `occupant` from before it is asked for until the
@@ -160,6 +184,11 @@ export interface RunBoxes {
 
 /** The runs, as the backend starts, watches, finishes and releases them. */
 export interface RunLifecycle {
+  /**
+   * The id of the services whose runs these are, each harness's served with it:
+   * this dsh home's (../service-id.ts).
+   */
+  readonly serviceId: string;
   /** Whether a session is a run's: one the runs have, not forgotten. */
   isRun(sessionId: string): boolean;
   /**
@@ -203,7 +232,8 @@ export interface RunLifecycle {
   prompted(sessionId: string): Promise<void>;
   /**
    * Keep the result of a session's run, which ended as `outcome` says, and give
-   * back how it ended, as the result has it.
+   * back how it ended, as the result has it. Throws, keeping nothing, while
+   * fleet's gateway cannot be reached.
    */
   pack(
     sessionId: string,

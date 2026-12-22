@@ -2,9 +2,10 @@
  * The runs of the harnesses' agents, and their boxes
  * (docs/dsh-tau/runs.md): a run's call is admitted by its harness into the
  * run's plan, which the harness keeps what it needs of in the run's folder; a
- * box is made for it by fleet's gateway, with every plain service registered
- * then, the gateway's `tau` and the harness's own, which the harness lays out
- * from the plan; the run is registered (./registry.ts); and its box is kept
+ * box is made for it by fleet's gateway, for the box its caller calls from,
+ * holding the caps that box's boxes are granted, and the harness's services'
+ * `call`, which the harness lays out from the plan; the run is registered
+ * (./registry.ts), its submitter's line granted its cap; and its box is kept
  * (./session-box.ts), started, stopped, removed and set up again from the plan.
  * Once the run ended, what its agent left is got back from its box, and packed
  * as its result (./result.ts), which is kept, checked. It never learns a
@@ -20,37 +21,39 @@ import {mkdir, open, realpath} from 'node:fs/promises';
 import {join, posix} from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {Reason, reasonOf} from '@sleepymug/fleet';
-import {FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import type {Outcome} from '@sleepymug/tau/api';
-import {FLEET_TAU_SERVICE} from '@sleepymug/tau/fleet';
-import {isTauBackend} from '@sleepymug/tau/rpc';
-import type {
-  Admission,
-  Admit,
-  Caller,
-  FurnishBox,
-  Harness,
-  PlannedRun,
-  RunBox,
-  RunFolder,
-  Start,
+import {
+  type Admission,
+  type Admit,
+  type Caller,
+  type CallerId,
+  type FurnishBox,
+  type Harness,
+  type PlannedRun,
+  type RunBox,
+  type RunFolder,
+  type Start,
+  idOf,
 } from '../harness.ts';
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
-import type {
-  FleetBoxPort,
-  FleetPort,
-  Held,
-  Occupant,
-  RunBoxes,
-  RunLifecycle,
-  Started,
+import {
+  type FleetBoxPort,
+  type FleetPort,
+  type Held,
+  holderOf,
+  type Occupant,
+  runCap,
+  type RunBoxes,
+  type RunLifecycle,
+  type Started,
 } from './ports.ts';
 import type {Registry, RunEntry} from './registry.ts';
 import {packIn} from './result.ts';
 import {LABELS} from './labels.ts';
 import {SessionBox} from './session-box.ts';
 import {removeTree} from '../util/remove.ts';
+import {onceReached} from '../util/unreachable.ts';
 
 /**
  * How long a run's box, started, runs while nothing occupies it, unless the
@@ -67,6 +70,8 @@ export interface RunsDeps {
   /** fleet's gateway, which keeps the boxes. */
   fleet: FleetPort;
   platform: Platform;
+  /** The id of this dsh home's services (../service-id.ts). */
+  serviceId: string;
   /** The folder the runs of boxes that are no run's are in, a dsh workspace. */
   boxesProject: string;
   /**
@@ -89,6 +94,7 @@ interface Run {
 
 /** The runs and their boxes, by their sessions. */
 export class Runs implements RunBoxes, RunLifecycle {
+  readonly serviceId: string;
   /**
    * The sessions with a registry entry, as {@link load} found them and as
    * they were made and removed since.
@@ -110,7 +116,15 @@ export class Runs implements RunBoxes, RunLifecycle {
   private readonly idleStopMs: number;
   private readonly boxesProject: string;
 
-  constructor({registry, fleet, platform, idleStopMs, boxesProject}: RunsDeps) {
+  constructor({
+    registry,
+    fleet,
+    platform,
+    serviceId,
+    idleStopMs,
+    boxesProject,
+  }: RunsDeps) {
+    this.serviceId = serviceId;
     this.registry = registry;
     this.fleet = fleet;
     this.platform = platform;
@@ -205,9 +219,10 @@ export class Runs implements RunBoxes, RunLifecycle {
   /**
    * Set up a box for a run of a harness's agent. First its call is admitted
    * by `admit`, which keeps what the harness needs in the run's folder. Then
-   * the box is made by the gateway, as the plan asks, with every plain service
-   * registered now, the gateway's `tau` and the harness's own, and furnished
-   * by the harness; and the session is registered. The box then stops once it
+   * the box is made by the gateway, as the plan asks, for the box the caller
+   * calls from, and furnished by the harness; the caller's line is granted the
+   * run's cap, `run/<id>` of the harness's service; and the session is
+   * registered. The box then stops once it
    * is idle, unless the run's start uses it first. A failure removes the box
    * and the run's folder.
    * @param caller - who submits it, whose run it is.
@@ -243,7 +258,7 @@ export class Runs implements RunBoxes, RunLifecycle {
       const entry: RunEntry = {
         sessionId,
         service: harness.service.name,
-        caller,
+        caller: idOf(caller),
         user,
         box: '',
         agent: start.agent,
@@ -270,15 +285,24 @@ export class Runs implements RunBoxes, RunLifecycle {
     signal: AbortSignal,
   ): Promise<Started> {
     const {sessionId} = planned;
-    const id = await this.makeBox(harness, planned);
+    const {caller} = planned;
+    const id = await this.makeBox(
+      harness,
+      planned,
+      caller.kind === 'client' ? undefined : caller.box,
+    );
     const entry = {...planned, box: id};
     const box = this.fleet.box(id);
+    const cap = runCap(entry.service, sessionId);
     try {
       await box.start();
       await harness.furnish(this.plannedOf(entry), furnishing(box), signal);
+      // Its submitter's line reaches it from now on.
+      await this.fleet.createCap(cap, holderOf(entry.caller));
       await this.registry.put(entry);
     } catch (error) {
       await box.remove().catch(() => {});
+      await this.fleet.destroyCap(cap).catch(() => {});
       throw error;
     }
     this.runs.set(sessionId, {
@@ -295,27 +319,21 @@ export class Runs implements RunBoxes, RunLifecycle {
   }
 
   /**
-   * Make a run's box with the gateway, its labels naming the run, with every
-   * plain service registered now, the gateway's `tau`, the harness's own, and
-   * those its plan asks for, such as the gateway's `fleet`, which a box has
-   * only when asked, as its plan asks, and give its id. A plan that asks for
-   * an image the gateway has not admitted cannot run here.
+   * Make a run's box with the gateway, for `maker`, the box its submitter
+   * calls from, so that it holds no more than that box, its labels naming the
+   * run, holding what every box made for its maker holds, and the caps the
+   * harness and the plan ask for, such as the gateway's `fleet:call`, and
+   * give its id. A plan that asks for an image the gateway has not admitted
+   * cannot run here.
    */
-  private async makeBox(harness: Harness, entry: RunEntry): Promise<string> {
-    const {image, env, labels, services: asked = []} = entry.boxAsk;
+  private async makeBox(
+    harness: Harness,
+    entry: RunEntry,
+    maker: string | undefined,
+  ): Promise<string> {
+    const {image, env, labels, grant = []} = entry.boxAsk;
     const parent: Record<string, string> =
       entry.caller.kind === 'run' ? {[LABELS.parent]: entry.caller.run} : {};
-    const services = new Set([
-      ...(await this.fleet.services())
-        .filter(
-          ({name, services}) =>
-            !isTauBackend(services) && name !== FLEET_SERVICE,
-        )
-        .map(({name}) => name),
-      FLEET_TAU_SERVICE,
-      ...(harness.boxServices ?? []),
-      ...asked,
-    ]);
     try {
       return await this.fleet.create({
         labels: {
@@ -326,7 +344,8 @@ export class Runs implements RunBoxes, RunLifecycle {
           ...parent,
         },
         env: {...env},
-        services: [...services],
+        grant: [...new Set([...(harness.grant ?? []), ...grant])],
+        ...(maker === undefined ? {} : {maker}),
         ...(image === undefined ? {} : {image}),
       });
     } catch (error) {
@@ -347,8 +366,11 @@ export class Runs implements RunBoxes, RunLifecycle {
   /**
    * Set a session's box up again from the run's plan, in a box made anew, its
    * old one gone, which its harness furnishes as it did when the run began;
-   * what the agent did in the box before is gone. The entry records the new
-   * box, and when, so the agent is told once (../preset/reset.ts).
+   * what the agent did in the box before is gone. It is made for the box its
+   * submitter calls from now, a calling run's box as that is now, and its line
+   * is granted the caps of the runs its run started, and theirs, as its old
+   * box's line held them. The entry records the new box, and when, so the
+   * agent is told once (../preset/reset.ts).
    * @returns the new box's id.
    */
   private async rebuild(sessionId: string): Promise<string> {
@@ -361,7 +383,24 @@ export class Runs implements RunBoxes, RunLifecycle {
           `the harness that serves ${entry.service} is not served here now`,
         );
       }
-      id = await this.makeBox(harness, entry);
+      const {caller} = entry;
+      const calling =
+        caller.kind === 'run' ? this.runs.get(caller.run)?.box.box : undefined;
+      if (caller.kind === 'run' && calling === undefined) {
+        throw new Error(
+          `the run ${caller.run}, which started it, is not here now, whose box it is made for`,
+        );
+      }
+      id = await this.makeBox(
+        harness,
+        entry,
+        caller.kind === 'client' ? undefined : (calling ?? caller.box),
+      );
+      for (const started of await this.startedBy(sessionId)) {
+        await this.fleet.createCap(runCap(started.service, started.sessionId), {
+          box: id,
+        });
+      }
       const box = this.fleet.box(id);
       await box.start();
       await harness.furnish(
@@ -391,6 +430,27 @@ export class Runs implements RunBoxes, RunLifecycle {
     }
   }
 
+  /** The runs not released that `sessionId` started, and theirs, on down. */
+  private async startedBy(sessionId: string): Promise<RunEntry[]> {
+    const entries = await this.registry.entries();
+    const found: RunEntry[] = [];
+    const visit = (parent: string): void => {
+      for (const entry of entries) {
+        if (
+          entry.caller.kind === 'run' &&
+          entry.caller.run === parent &&
+          entry.releasedAt === undefined &&
+          !found.includes(entry)
+        ) {
+          found.push(entry);
+          visit(entry.sessionId);
+        }
+      }
+    };
+    visit(sessionId);
+    return found;
+  }
+
   /**
    * The project a caller's run is in, and whose run it is: a calling run's
    * own; the folder of the runs of boxes that are no run's; or else the folder
@@ -398,7 +458,7 @@ export class Runs implements RunBoxes, RunLifecycle {
    * directory.
    */
   private async callerFor(
-    caller: Caller,
+    caller: CallerId,
     start: Start,
   ): Promise<{project: string; user: string}> {
     if (caller.kind === 'run') {
@@ -450,7 +510,8 @@ export class Runs implements RunBoxes, RunLifecycle {
    * the session's folder: its outputs, which its harness's `collect` gets
    * back from its box, or else what the agent left at the places of its `out`
    * and `replace` files, checked against the run (./result.ts): every one of
-   * a run that succeeded, each that fits of one that failed.
+   * a run that succeeded, each that fits of one that failed. Throws, keeping
+   * nothing, while fleet's gateway cannot be reached.
    * @returns how the run ended, as its result has it.
    */
   async pack(
@@ -555,10 +616,24 @@ export class Runs implements RunBoxes, RunLifecycle {
       : path;
   }
 
-  async boxFor(sessionId: string): Promise<RunBox | undefined> {
+  async boxFor(
+    sessionId: string,
+    signal: AbortSignal = UNCANCELLED,
+  ): Promise<RunBox | undefined> {
     // Released at once: a box nothing occupies afterwards is stopped once it
     // has been idle long enough.
-    const held = await this.hold(sessionId, {kind: 'call', id: 'boxFor'});
+    const held = await onceReached(
+      () => this.hold(sessionId, {kind: 'call', id: 'boxFor'}),
+      {
+        platform: this.platform,
+        signal,
+        waiting: error => {
+          this.platform.log(
+            `${sessionId} goes on once fleet's gateway, which cannot be reached, is back: ${messageOf(error)}`,
+          );
+        },
+      },
+    );
     held?.release();
     return held?.box;
   }

@@ -21,6 +21,8 @@ import {
   testBackend,
 } from '@sleepymug/dsh-tau/testing';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
+import type {MessageInitShape} from '@bufbuild/protobuf';
+import type {CallerSchema} from '@sleepymug/fleet-protocol/gateway';
 import {encodeCaller, HEADERS} from '@sleepymug/fleet-protocol/wire';
 import {createClient, type TauClient} from '@sleepymug/tau';
 import {createTafRpcAdaptor, Registry, Tafs} from '@sleepymug/tau/taf/rpc';
@@ -36,6 +38,8 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
   definition: ReturnType<TestBackend['definition']>;
   client: TauClient;
   clientOf: (user: string) => TauClient;
+  /** A box's programs' client, the box `box` of the user `me`. */
+  boxClient: (box: string) => TauClient;
 }> {
   const work = await realpath(
     await mkdtemp(join(tmpdir(), 'dsh-taf-service-')),
@@ -54,15 +58,19 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
       platform: {...systemPlatform(), log: () => {}},
     }),
   );
-  // As the gateway carries a call from a client of its, its user's.
-  const clientOf = (user: string): TauClient => {
+  // As the gateway carries a call from `from`, holding the caps of taf's the
+  // gateway keeps for it.
+  const clientOver = (
+    from: MessageInitShape<typeof CallerSchema>['from'],
+    caps: () => string[],
+  ): TauClient => {
     const transport = createRouterTransport(definition.routes, {
       transport: {
         interceptors: [
           next => request => {
             request.header.set(
               HEADERS.caller,
-              encodeCaller({from: {case: 'client', value: {user}}}),
+              encodeCaller({from, caps: caps()}),
             );
             return next(request);
           },
@@ -73,8 +81,26 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
       adaptors: {rpc: createTafRpcAdaptor({transport, project: work})},
     });
   };
+  // A client of the gateway's, its user's.
+  const clientOf = (user: string): TauClient =>
+    clientOver({case: 'client', value: {user}}, () =>
+      backend.capsOf({kind: 'client', user}, 'taf'),
+    );
   const client = clientOf('me');
-  return {work, fleet, sessions, backend, definition, client, clientOf};
+  return {
+    work,
+    fleet,
+    sessions,
+    backend,
+    definition,
+    client,
+    clientOf,
+    boxClient: box =>
+      clientOver(
+        {case: 'box', value: {id: box, labels: {}, owner: 'me', parents: []}},
+        () => backend.capsOf({kind: 'box', box, owner: 'me'}, 'taf'),
+      ),
+  };
 }
 
 /** A TAF at `dir` that says `prompt`, and takes no files. */
@@ -109,7 +135,10 @@ test('the TAFs registered with dsh-taf are its agents, described as tau describe
   const {work, client} = await served(t);
   await client.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
   assert.deepEqual(
-    (await client.agents()).map(({name, description}) => [name, description]),
+    (await client.agents()).agents.map(({name, description}) => [
+      name,
+      description,
+    ]),
     [['greet', 'Greets.']],
   );
   await client.register(
@@ -118,7 +147,7 @@ test('the TAFs registered with dsh-taf are its agents, described as tau describe
   );
   assert.equal((await client.describe('greet')).description, 'Says bye.');
   await client.unregister('greet');
-  assert.deepEqual(await client.agents(), []);
+  assert.deepEqual(await client.agents(), {agents: [], missing: []});
   await assert.rejects(
     client.describe('greet'),
     (error: unknown) =>
@@ -127,6 +156,23 @@ test('the TAFs registered with dsh-taf are its agents, described as tau describe
       error.cause.code === Code.NotFound,
   );
   assert.ok(!existsSync(join(work, 'registered', 'me', 'greet')));
+});
+
+test("a TAF a box registers is its registrant's, which the box and its user register again", async t => {
+  const {work, client, boxClient} = await served(t);
+  const box = boxClient('box-0000000000000001');
+  await box.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
+  await box.register(
+    await tafAt(join(work, 'again'), 'Say hi again.\n', 'Greets again.'),
+    {name: 'greet'},
+  );
+  await client.register(
+    await tafAt(join(work, 'other'), 'Say bye.\n', 'Says bye.'),
+    {name: 'greet'},
+  );
+  assert.equal((await client.describe('greet')).description, 'Says bye.');
+  await client.unregister('greet');
+  assert.deepEqual(await box.agents(), {agents: [], missing: []});
 });
 
 test("each user's TAFs registered are its own agents: two users register one name, each its own TAF", async t => {
@@ -177,9 +223,9 @@ test("a run of a TAF a call brings goes through taf.v1.Tafs to the same runs, as
   const [sessionId] = run.id.split(':').slice(-1) as [string];
   assert.ok(sessions.calls.includes(`create ${sessionId} ${work} taf brought`));
   assert.deepEqual(
-    (await client.runs()).map(({agent, status}) => [agent, status.state]),
+    (await client.runs()).runs.map(({agent, status}) => [agent, status.state]),
     [['brought', 'running']],
   );
   await run.release();
-  assert.deepEqual(await client.runs(), []);
+  assert.deepEqual(await client.runs(), {runs: [], missing: []});
 });
