@@ -88,7 +88,7 @@ on them.
   is the harness's package's (`data-plugin`), with it. Its dictionaries are in
   a namespace of the row's, `tau.start-model.<row>`, so two harnesses' pages
   do not share one.
-- **The catalog is the chat box's**: `remote.session.modelCatalog()`, the
+- **The catalog is the chat box's**: `remote.models.catalog()`, the
   host's providers, each with its models and their efforts, and dsh's
   default, the one `ui-model-selection`'s picker and dsh's Subagent page
   read. The picker itself is not reused: it is a session's, and choosing

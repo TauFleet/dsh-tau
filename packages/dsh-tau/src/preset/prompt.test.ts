@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Context} from '@deepseek-ai/cordis';
+import {MemorySessionDataService} from '@deepseek-ai/dsh-agent-loop-testkit';
+import {SessionProjectionRegistry} from '@deepseek-ai/dsh-session-projection';
 import {bindScopeParent, createScope} from '@deepseek-ai/dsh-scope';
 import {SkillRegistry, isModelInvocable} from '@deepseek-ai/dsh-skill';
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt';
 import type {AssembleContext} from '@deepseek-ai/dsh-system-prompt';
 import {ToolRuntime, defineTool} from '@deepseek-ai/dsh-tools';
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tools/pipeline';
 import * as boxPrompt from './prompt.ts';
 import type {RunEntry} from '../runs/registry.ts';
 
@@ -22,6 +25,8 @@ async function prompted(
   config: boxPrompt.Config = {},
 ): Promise<Context> {
   const ctx = new Context();
+  await ctx.plugin(MemorySessionDataService);
+  await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt, {});
   const entry: Run = {cwd: '/run/work', files: {}, ...run};
   ctx.provide('tauRuns', {
@@ -185,8 +190,12 @@ test("a run's prompt lists its files, each with what to do with it, its kind, it
 
 test("the preset hides the host's tools, such as another bundle's, from each of its agents, and from no other, as each is registered", async () => {
   const ctx = new Context();
+  await ctx.plugin(MemorySessionDataService);
+  await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(ToolRuntime, {});
+  // As dsh's base bundle has it.
+  ctx.tools.setRoot(new NativeToolRegistry());
   ctx.provide('tauRuns', {
     runOf: (sessionId: string) => sessionId,
     entry: async () => ({cwd: '/run/work', files: {}}),
@@ -209,26 +218,36 @@ test("the preset hides the host's tools, such as another bundle's, from each of 
     inject: ['tools'],
     apply: (inner: Context) => {
       inner.tools.register(tool('bash'));
+      inner.tools.register(tool('read'));
     },
   });
+  // One of the host's by a name the preset has a tool of its own by too.
+  const hostRead = tool('read');
+  ctx.tools.register(hostRead);
   ctx.tools.register(tool('host_tool'));
   const agent = {agent: "a run's"};
   bindScopeParent(agent, preset);
   assert.deepEqual(
-    ctx.tools.schemas(agent).map(({name}) => name),
-    ['bash'],
-  );
-  assert.deepEqual(
     ctx.tools
-      .schemas({agent: 'another'})
+      .getAll(agent)
       .map(({name}) => name)
       .sort(),
-    ['host_tool', 'web_fetch'],
+    ['bash', 'read'],
+  );
+  assert.notEqual(ctx.tools.get('read', agent), hostRead);
+  assert.deepEqual(
+    ctx.tools
+      .getAll({agent: 'another'})
+      .map(({name}) => name)
+      .sort(),
+    ['host_tool', 'read', 'web_fetch'],
   );
 });
 
 test("the preset hides the host's skills from each of its agents, and from no other, and its own skills win", async () => {
   const ctx = new Context();
+  await ctx.plugin(MemorySessionDataService);
+  await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
   ctx.provide('tauRuns', {
@@ -270,8 +289,8 @@ test("the preset hides the host's skills from each of its agents, and from no ot
 test("a member of a run, a session its session started, is told where it works, as a subagent in the run's box, and its working directory", () => {
   const assembly = {
     sections: [
-      {name: boxPrompt.WHERE_SECTION, text: boxPrompt.WHERE},
-      {name: 'tool:bash', text: 'Check the exit code.'},
+      {name: boxPrompt.WHERE_SECTION, order: 1, text: boxPrompt.WHERE},
+      {name: 'tool:bash', order: 2, text: 'Check the exit code.'},
     ],
     contexts: [],
     variables: {},
@@ -289,7 +308,9 @@ test("a member of a run, a session its session started, is told where it works, 
     true,
   );
   assert.deepEqual(
-    sections.map(({name, text}) => [name, text]),
+    sections
+      .sort((a, b) => a.order - b.order)
+      .map(({name, text}) => [name, text]),
     [
       [boxPrompt.WHERE_SECTION, boxPrompt.MEMBER_WHERE],
       [boxPrompt.RUN_SECTION, 'Your working directory is /run/work.'],

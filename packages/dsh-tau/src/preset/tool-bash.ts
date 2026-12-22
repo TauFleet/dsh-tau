@@ -71,15 +71,11 @@ export function apply(ctx: Context, config: toolBash.Config): void {
     tools: {
       value: Object.create(tools, {
         register: {
-          value: (
-            definition: ToolDefinition,
-            options?: Parameters<typeof tools.register>[1],
-          ) =>
+          value: (definition: ToolDefinition) =>
             tools.register(
               definition.name === 'bash'
                 ? boxed(definition, promote)
                 : definition,
-              options,
             ),
         },
       }),

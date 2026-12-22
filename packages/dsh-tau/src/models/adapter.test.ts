@@ -381,7 +381,17 @@ test("a call is pi-ai's conversation, sent with pi-ai's pi-messages client to th
     adapter,
     request(
       'anthropic/claude',
-      [createSystemMessage('You are terse.'), user('Read a.txt.')],
+      [
+        // dsh's system message has a block for each section of the prompt.
+        {
+          ...createSystemMessage(''),
+          content: [
+            {type: 'text', text: 'You are terse.\n'},
+            {type: 'text', text: 'You work in a box.'},
+          ],
+        },
+        user('Read a.txt.'),
+      ],
       {
         tools: TOOLS,
         maxTokens: 4000,
@@ -406,7 +416,7 @@ test("a call is pi-ai's conversation, sent with pi-ai's pi-messages client to th
   assert.deepEqual(call?.body.context.messages, [
     {
       role: 'system',
-      content: 'You are terse.',
+      content: 'You are terse.\n\nYou work in a box.',
       toolsAdded: [
         {
           name: 'read',

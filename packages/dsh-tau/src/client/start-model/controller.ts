@@ -10,10 +10,10 @@
  */
 
 import type {
-  ModelCatalog,
   RemoteResult,
   SettingsPathOpView,
 } from '@deepseek-ai/dsh-api-remotes/client';
+import type {ModelCatalog} from '@deepseek-ai/dsh-api-settings-controller/types';
 import type {ConfigFormSnapshot} from '@deepseek-ai/dsh-client-ui-settings/client';
 import {choicesOf, effortsOf, routeKey, routeOf, sameRoute} from './catalog.ts';
 import type {Choices, Efforts, Route, StartModelValue} from './catalog.ts';
@@ -29,9 +29,9 @@ export interface StartModelForm {
   ): Promise<boolean>;
 }
 
-/** Where the catalog comes from, `ctx.remote.session`. */
+/** Where the catalog comes from, `ctx.remote.models`. */
 export interface CatalogSource {
-  modelCatalog(): Promise<RemoteResult<ModelCatalog>>;
+  catalog(): Promise<RemoteResult<ModelCatalog>>;
 }
 
 /** What the page shows. */
@@ -239,7 +239,7 @@ export class StartModelController {
     this.publish();
     let response: RemoteResult<ModelCatalog> | undefined;
     try {
-      response = await this.source.modelCatalog();
+      response = await this.source.catalog();
     } catch {
       response = undefined;
     }

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {
-  ModelCatalog,
   RemoteResult,
   SettingsPathOpView,
 } from '@deepseek-ai/dsh-api-remotes/client';
+import type {ModelCatalog} from '@deepseek-ai/dsh-api-settings-controller/types';
 import type {ConfigFormSnapshot} from '@deepseek-ai/dsh-client-ui-settings/client';
 import {choicesOf, effortsOf, routeKey} from './catalog.ts';
 import type {StartModelValue} from './catalog.ts';
@@ -147,12 +147,12 @@ class FakeForm implements StartModelForm {
 }
 
 function catalogSource(): {
-  modelCatalog(): Promise<RemoteResult<ModelCatalog>>;
+  catalog(): Promise<RemoteResult<ModelCatalog>>;
   calls: number;
 } {
   const source = {
     calls: 0,
-    async modelCatalog(): Promise<RemoteResult<ModelCatalog>> {
+    async catalog(): Promise<RemoteResult<ModelCatalog>> {
       source.calls++;
       const result: RemoteResult<ModelCatalog> = {ok: true, value: CATALOG};
       return result;

@@ -13,7 +13,7 @@ dsh-taf's, last.
 ## The profile
 
 A dsh profile, at the dsh version dsh-tau names as its peers,
-`0.2.2-rc.5`, which dsh does not check, whose bundles are dsh's base and
+`0.3.0-rc.4`, which dsh does not check, whose bundles are dsh's base and
 web bundles, then dsh-tau's, then each harness's, in that order
 (docs/dsh-tau/index.md#how-it-runs). In the profile's `package.json`,
 `$DSH_HOME/profiles/<name>/package.json`:
@@ -113,15 +113,16 @@ tau's command, `tau`:
 - tau's command, `tau`, whose fleet adaptor calls agents through the
   gateway's `tau`, and runs TAFs on dsh-taf's `taf`.
 
-On linux, with Docker and pnpm on the PATH:
+On linux, with Docker, pnpm and the Node dsh asks for, 26.13.1 or later, or
+24.22.3 or later of 24, on the PATH:
 
 1. dsh, at the profile's version (above):
 
    ```
-   npm install --global @deepseek-ai/dsh@0.2.2-rc.5
+   npm install --global @deepseek-ai/dsh@0.3.0-rc.4
    ```
 
-   With pnpm, `pnpm add --global @deepseek-ai/dsh@0.2.2-rc.5`, its build
+   With pnpm, `pnpm add --global @deepseek-ai/dsh@0.3.0-rc.4`, its build
    scripts unapproved: on linux, dsh's native dependencies run from what
    their packages bring.
 

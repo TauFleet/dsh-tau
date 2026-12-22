@@ -76,20 +76,18 @@ What the service is (`harness.ts`), as the gateway lists it:
 | `client` | That its client is tau's, `@sleepymug/tau`, the `tau` command and `defaultClient()`, which the gateway's own `tau` brings into every run's box, with `$TAU_ADAPTOR` `fleet`, so that the box's `tau` calls agents by name, and every run's life, through the gateway's `tau`, and TAFs a call brings, and the registry, through `taf`; for the box's README, which points to `/fleet/services/tau/TAF.md`, in tau's package, for what a call is. It has no package of its own. |
 | `public` | Unset: private, the service of the user dsh reaches the gateway as, reached by that user's clients and the boxes that user made, every run's box among them. |
 
-The patch also declares `taf`, the agent preset a TAF's run's session has,
-last in the web UI's list: a persona; dsh-tau's `base`, its run's section
-after `taf:where`, the box ready before each step, the start model, the tools
-as they are, whatever the host presents, and compaction; dsh-taf's section
-(`preset/prompt.ts`, below); in its `box` group, dsh-tau's box world, its file system and
-subprocess runtime
-(docs/dsh-tau/world.md), and over
-them dsh's local bash, bash in the foreground only, whose commands run until
-they end, unless the model gives one a timeout, since a program that runs TAFs
-waits for each, described as it is in a box, through dsh-tau's `tool-bash`,
-read/write/edit and read_image, the TAF's skills, and the `skill` tool for a
-TAF with skills (`preset/tool-skill.ts`). What its rows register reaches only the
-sessions of that preset
-(docs/dsh-tau/preset.md).
+The patch also declares `taf`, the agent preset a TAF's run's session has, last
+in the web UI's list: a persona; dsh-tau's `base`, its run's section after
+`taf:where`, the preset's tools alone, the box ready before each step, the start
+model, and compaction; dsh-taf's section (`preset/prompt.ts`, below); in its
+`box` group, dsh-tau's box world, its file system and subprocess runtime
+(docs/dsh-tau/world.md), and over them dsh's local bash, bash in the foreground
+only, whose commands run until they end, unless the model gives one a timeout,
+since a program that runs TAFs waits for each, described as it is in a box,
+through dsh-tau's `tool-bash`, read, write, edit, apply_patch and read_image,
+the TAF's skills, and the `skill` tool for a TAF with skills
+(`preset/tool-skill.ts`). What its rows register reaches only the sessions of
+that preset (docs/dsh-tau/preset.md).
 
 ## Design
 
@@ -181,8 +179,8 @@ sessions of that preset
   (docs/dsh-taf/primers/index.md).
 - **The `skill` tool** is offered only to a session whose TAF has skills:
   the preset mounts dsh's `tool-skill` through `preset/tool-skill.ts`, which
-  registers its `skill` with a condition dsh checks each step, the session's
-  run's TAF having skills.
+  registers its `skill` in dsh's registry of tools added for each agent, and
+  adds it, as an agent is made, for one whose session's run's TAF has skills.
 - **What the model is told of its box set up again** is the runner's
   `resetNotice`: that `/taf/self`, `/taf/in`, `/taf/workspace` and `/taf/out`
   hold again what they held as the run began, before any init, and whatever

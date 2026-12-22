@@ -1,6 +1,6 @@
 /**
  * What a start model page offers, from dsh's model catalog, the one the chat
- * box's model picker offers (`remote.session.modelCatalog()`): the models by
+ * box's model picker offers (`remote.models.catalog()`): the models by
  * provider, and the reasoning efforts of the chosen one. A route the row's
  * config names that the catalog no longer has stays offered, as unavailable,
  * so the page shows what is saved.
@@ -10,7 +10,7 @@
 import type {
   ModelCatalog,
   ModelReasoningEffort,
-} from '@deepseek-ai/dsh-api-remotes/client';
+} from '@deepseek-ai/dsh-api-settings-controller/types';
 
 /** A provider and its model, as a start model row's config names them. */
 export interface Route {
