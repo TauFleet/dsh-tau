@@ -164,6 +164,8 @@ export class FakeFleet implements FleetPort {
   readonly calls: string[] = [];
   readonly made: Map<string, FakeBox> = new Map();
   failing: string | undefined;
+  /** The code the verb {@link failing} names fails with. */
+  code: Code = Code.Internal;
   left: Left;
   /**
    * How a process a box spawns, such as a run's init, ends, after writing what
@@ -498,7 +500,7 @@ export class FakeFleet implements FleetPort {
   private record(verb: string, call: string): void {
     this.calls.push(call);
     if (verb === this.failing) {
-      throw new ConnectError(`${verb} failed`, Code.Internal);
+      throw new ConnectError(`${verb} failed`, this.code);
     }
   }
 }

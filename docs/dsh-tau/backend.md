@@ -148,6 +148,13 @@ another harness, is `not_found`, as one that is not there.
   agents' turns (`dsh/turns.ts`) through dsh's `agent/status` and
   `agent/disposed`.
 
+- **A run done while fleet's gateway cannot be reached** ends once it is back:
+  its box, which the gateway has, holds what it gives back, so the backend asks
+  again, after a tenth of a second at first, each pause twice the last, up to
+  two seconds. Until then the run is running, and may be released; a dsh that
+  stops meanwhile packs it as it next loads, but for a run its init did, which
+  it fails, as one whose init was cut short.
+
 ## Not yet
 
 - A run has one result, the one its box packed when the run ended; what a

@@ -128,6 +128,9 @@ fleet-trace does, finds each run.
   failed gives back, as tau's `fittingOutputs` finds them, the outputs got
   from its box that fit, and nothing when the box cannot give them; its
   failure is its own, not one of getting them back.
+  A gateway that cannot be reached, as while it restarts, says nothing of
+  what the agent left, so it fails no run: nothing is kept, and the backend
+  packs the result once the gateway is back (docs/dsh-tau/backend.md).
 - **dsh-tau stops an idle box**, since fleet's gateway starts and stops
   none of its own accord. A run's box runs while anything occupies it: its
   agent while it runs (the backend follows `agent/status` and

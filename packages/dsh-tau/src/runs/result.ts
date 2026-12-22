@@ -26,6 +26,7 @@ import {fetchOutputs} from '../files.ts';
 import type {CollectBox, Outputs} from '../harness.ts';
 import type {FleetBoxPort} from './ports.ts';
 import {removeTree} from '../util/remove.ts';
+import {unreachable} from '../util/unreachable.ts';
 
 /**
  * Keep the result of a run, which ended as `outcome` says, in `file`: its
@@ -34,6 +35,8 @@ import {removeTree} from '../util/remove.ts';
  * helpers check them: for a run that succeeded, every one, failing the run
  * when they do not fit the run's files, or the box cannot give them; for a run
  * that failed, each that fits, or nothing when the box cannot give them.
+ * A gateway that cannot be reached says nothing of either: it throws, keeping
+ * nothing, for the result to be packed once the gateway is back.
  * @param box - gives the run's box.
  * @param files - each file of the run, with where its box has it.
  * @param gather - gets the outputs back from the box into a folder here,
@@ -72,6 +75,7 @@ export async function packIn(
         ? {ok: json.ok, text: json.text}
         : {ok: json.ok, text: json.text, failure: json.failure};
     } catch (error) {
+      if (unreachable(error)) throw error;
       // A run that failed keeps why it did, and gives back nothing.
       if (ended.ok) {
         ended = {

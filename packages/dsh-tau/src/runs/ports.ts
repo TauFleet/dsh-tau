@@ -231,7 +231,8 @@ export interface RunLifecycle {
   prompted(sessionId: string): Promise<void>;
   /**
    * Keep the result of a session's run, which ended as `outcome` says, and give
-   * back how it ended, as the result has it.
+   * back how it ended, as the result has it. Throws, keeping nothing, while
+   * fleet's gateway cannot be reached.
    */
   pack(
     sessionId: string,

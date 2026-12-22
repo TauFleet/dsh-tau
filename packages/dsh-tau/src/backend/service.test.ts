@@ -468,6 +468,29 @@ test('a run ends with why it failed, and is ended, not finished, until a finish 
   assert.equal(status?.state, 'finished');
 });
 
+test("a run done while fleet's gateway cannot be reached is running until it is back, and then gives back what its agent left", async t => {
+  const {work, call} = await fixture(t);
+  const sessions = new FakeSessions();
+  const boxes = new FakeFleet(work, LEFT);
+  const service = await make(work, () => {}, sessions, boxes);
+  const {sessionId} = await startIn(service, HOST, call, work);
+  boxes.failing = 'get';
+  boxes.code = Code.Unavailable;
+  const gets = (): number =>
+    boxes.calls.filter(call => call.startsWith('get')).length;
+  sessions.end(sessionId, completed('Done.'));
+  while (gets() < 3) {
+    await delay(10);
+  }
+  assert.deepEqual(await service.status(HOST, sessionId), {state: 'running'});
+  boxes.failing = undefined;
+  assert.deepEqual(await finish(service, HOST, sessionId), completed('Done.'));
+  assert.equal(
+    await readFile(join(work, 'out', 'report.md'), 'utf8'),
+    'Added milk.\n',
+  );
+});
+
 test('a running run has no result yet, and giving up waiting for it leaves it running', async t => {
   const {work, call} = await fixture(t);
   const sessions = new FakeSessions();
