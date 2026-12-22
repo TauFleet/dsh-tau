@@ -135,7 +135,10 @@ test('the TAFs registered with dsh-taf are its agents, described as tau describe
   const {work, client} = await served(t);
   await client.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
   assert.deepEqual(
-    (await client.agents()).map(({name, description}) => [name, description]),
+    (await client.agents()).agents.map(({name, description}) => [
+      name,
+      description,
+    ]),
     [['greet', 'Greets.']],
   );
   await client.register(
@@ -144,7 +147,7 @@ test('the TAFs registered with dsh-taf are its agents, described as tau describe
   );
   assert.equal((await client.describe('greet')).description, 'Says bye.');
   await client.unregister('greet');
-  assert.deepEqual(await client.agents(), []);
+  assert.deepEqual(await client.agents(), {agents: [], missing: []});
   await assert.rejects(
     client.describe('greet'),
     (error: unknown) =>
@@ -169,7 +172,7 @@ test("a TAF a box registers is its registrant's, which the box and its user regi
   );
   assert.equal((await client.describe('greet')).description, 'Says bye.');
   await client.unregister('greet');
-  assert.deepEqual(await box.agents(), []);
+  assert.deepEqual(await box.agents(), {agents: [], missing: []});
 });
 
 test("each user's TAFs registered are its own agents: two users register one name, each its own TAF", async t => {
@@ -220,9 +223,9 @@ test("a run of a TAF a call brings goes through taf.v1.Tafs to the same runs, as
   const [sessionId] = run.id.split(':').slice(-1) as [string];
   assert.ok(sessions.calls.includes(`create ${sessionId} ${work} taf brought`));
   assert.deepEqual(
-    (await client.runs()).map(({agent, status}) => [agent, status.state]),
+    (await client.runs()).runs.map(({agent, status}) => [agent, status.state]),
     [['brought', 'running']],
   );
   await run.release();
-  assert.deepEqual(await client.runs(), []);
+  assert.deepEqual(await client.runs(), {runs: [], missing: []});
 });

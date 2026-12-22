@@ -1292,7 +1292,7 @@ test("a box that is no run's reaches the runs it submits, as its user does, whic
     [fromBox],
   );
   assert.deepEqual(
-    (await other(HOST).runs(SIGNAL)).map(({id}) => id),
+    (await other(HOST).runs(SIGNAL)).runs.map(({id}) => id),
     [elsewhere],
   );
   await assert.rejects(service.status(HOST, elsewhere), /no run/u);

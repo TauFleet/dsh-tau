@@ -49,7 +49,7 @@ export function backendFor<H>(
   return {
     caller,
     caps,
-    agents: signal => harness.agents(caller, signal),
+    agents: async signal => ({agents: await harness.agents(caller, signal)}),
     describe: (agent, signal) => harness.describe(agent, caller, signal),
     submit: (call, begun, signal) =>
       start(
@@ -63,11 +63,12 @@ export function backendFor<H>(
     result: id => service.result(caller, id),
     trace: (id, signal) => service.trace(caller, id, signal),
     release: id => service.release(caller, id),
-    runs: async () =>
-      (await service.list(caller)).map(run => ({
+    runs: async () => ({
+      runs: (await service.list(caller)).map(run => ({
         id: run.sessionId,
         agent: run.agent,
         status: statusOf(run.result),
       })),
+    }),
   };
 }
