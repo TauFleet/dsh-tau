@@ -36,16 +36,8 @@ import type {RunEntry} from '../runs/registry.ts';
 import {abortable} from '../util/abort.ts';
 import {messageOf} from '../util/error.ts';
 import {KeyedQueue} from '../util/queue.ts';
-import {unreachable} from '../util/unreachable.ts';
+import {onceReached} from '../util/unreachable.ts';
 import {CallerBoxes} from './callers.ts';
-
-/**
- * The first pause between asking fleet's gateway for what a run gives back,
- * while it cannot be reached, which doubles each time, up to
- * {@link MOST_PAUSE_MS}.
- */
-const FIRST_PAUSE_MS = 100;
-const MOST_PAUSE_MS = 2_000;
 
 /**
  * Where a run is: `running` until its agent is done, `ended` once it is,
@@ -620,7 +612,7 @@ export class RunService {
         };
       }
     }
-    await this.reaching(sessionId, async () => {
+    const end = async (): Promise<void> => {
       // Released meanwhile, or ended already, as by a watch before a restart.
       if (
         !this.runs.isRun(sessionId) ||
@@ -635,6 +627,17 @@ export class RunService {
       );
       // At once, unless something still uses the box: then once nothing does.
       await this.runs.runEnded(sessionId);
+    };
+    // Its box, which holds what it gives back, is the gateway's: while that
+    // cannot be reached, the run is running, and free to be released.
+    await onceReached(() => this.serial(sessionId, end), {
+      platform: this.platform,
+      signal: this.closing.signal,
+      waiting: error => {
+        this.log(
+          `${sessionId} is done, and ends once fleet's gateway, which cannot be reached, is back: ${messageOf(error)}`,
+        );
+      },
     });
     // What it started and did not take the result of cannot give back anything
     // now: its box is its caller's.
@@ -642,41 +645,6 @@ export class RunService {
       sessionId,
       entry => entry.finishedAt === undefined,
     );
-  }
-
-  /**
-   * Record a run's end, in one of its operations, as `end` does, which throws
-   * while fleet's gateway, which has the run's box, cannot be reached: then
-   * again, pausing between, longer each time, until it is back, the run
-   * running meanwhile, and free to be released.
-   */
-  private async reaching(
-    sessionId: string,
-    end: () => Promise<void>,
-  ): Promise<void> {
-    for (
-      let pause = FIRST_PAUSE_MS;
-      ;
-      pause = Math.min(pause * 2, MOST_PAUSE_MS)
-    ) {
-      try {
-        await this.serial(sessionId, end);
-        return;
-      } catch (error) {
-        if (this.closing.signal.aborted || !unreachable(error)) throw error;
-        if (pause === FIRST_PAUSE_MS) {
-          this.log(
-            `${sessionId} is done, and ends once fleet's gateway, which cannot be reached, is back: ${messageOf(error)}`,
-          );
-        }
-      }
-      await abortable(
-        new Promise<void>(resolve => {
-          this.platform.after(pause, resolve);
-        }),
-        this.closing.signal,
-      );
-    }
   }
 
   /**

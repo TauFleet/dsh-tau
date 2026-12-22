@@ -31,10 +31,11 @@ alike:
 - `boxPath(session, path)`, at once, where a path of the session's work is
   in the run's box: its project, and what is in it, in the agent's working
   directory;
-- `boxFor(session)`, the started box of the run, a `RunBox`, its id
+- `boxFor(session, signal)`, the started box of the run, a `RunBox`, its id
   and `api`, the box API of the started box, which a call does not start, the
   world's own holds keeping it started; started if it is not, and set up again
-  from the run's plan if it is gone; it fails while the session is archived;
+  from the run's plan if it is gone; it fails while the session is archived,
+  and waits, until `signal` aborts, while fleet's gateway cannot be reached;
 - `hold(session, occupant)`, the same, occupied by `occupant`, a turn, a
   shell (docs/dsh-tau/shell.md), a process, a call or a file call, until its
   release, so the box is not stopped for being idle while it is in use;

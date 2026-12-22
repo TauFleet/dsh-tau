@@ -90,7 +90,7 @@ export async function apply(ctx: Context): Promise<void> {
       }
       const sessionId = agent.session.header.id;
       if (runs.runOf(sessionId) === undefined) throw new Error(NOT_A_RUN);
-      await runs.boxFor(sessionId);
+      await runs.boxFor(sessionId, signal);
       const {resetAt} = await runs.entry(sessionId);
       if (
         resetAt === undefined ||

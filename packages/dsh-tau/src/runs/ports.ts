@@ -163,9 +163,10 @@ export interface RunBoxes {
   /**
    * The started box of the run a session is, or is a member of, started if it
    * is not, and set up again from the run's plan if it is gone; or undefined
-   * for another session. While the run's session is archived, it fails.
+   * for another session. While the run's session is archived, it fails; while
+   * fleet's gateway cannot be reached, it waits, until `signal` aborts.
    */
-  boxFor(sessionId: string): Promise<RunBox | undefined>;
+  boxFor(sessionId: string, signal?: AbortSignal): Promise<RunBox | undefined>;
   /**
    * The box of the run a session is, or is a member of, as {@link boxFor}
    * gives it, occupied by `occupant` from before it is asked for until the

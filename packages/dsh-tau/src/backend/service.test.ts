@@ -491,6 +491,33 @@ test("a run done while fleet's gateway cannot be reached is running until it is 
   );
 });
 
+test("a step waits for its run's box while fleet's gateway cannot be reached, and goes on with it once it is back", async t => {
+  const {work, call} = await fixture(t);
+  const boxes = new FakeFleet(work, LEFT);
+  const said: string[] = [];
+  const service = await make(
+    work,
+    message => said.push(message),
+    new FakeSessions(),
+    boxes,
+  );
+  const {sessionId, box} = await create(service, call, work);
+  await boxes.box(box).stop();
+  boxes.failing = 'start';
+  boxes.code = Code.Unavailable;
+  const calls = boxes.calls.length;
+  const ready = service.runs.boxFor(sessionId, SIGNAL);
+  while (boxes.calls.length < calls + 3) {
+    await delay(10);
+  }
+  boxes.failing = undefined;
+  assert.equal((await ready)?.id, box);
+  assert.equal(
+    said.filter(message => message.includes('cannot be reached')).length,
+    1,
+  );
+});
+
 test('a running run has no result yet, and giving up waiting for it leaves it running', async t => {
   const {work, call} = await fixture(t);
   const sessions = new FakeSessions();

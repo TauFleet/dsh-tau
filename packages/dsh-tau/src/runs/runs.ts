@@ -53,6 +53,7 @@ import {packIn} from './result.ts';
 import {LABELS} from './labels.ts';
 import {SessionBox} from './session-box.ts';
 import {removeTree} from '../util/remove.ts';
+import {onceReached} from '../util/unreachable.ts';
 
 /**
  * How long a run's box, started, runs while nothing occupies it, unless the
@@ -615,10 +616,24 @@ export class Runs implements RunBoxes, RunLifecycle {
       : path;
   }
 
-  async boxFor(sessionId: string): Promise<RunBox | undefined> {
+  async boxFor(
+    sessionId: string,
+    signal: AbortSignal = UNCANCELLED,
+  ): Promise<RunBox | undefined> {
     // Released at once: a box nothing occupies afterwards is stopped once it
     // has been idle long enough.
-    const held = await this.hold(sessionId, {kind: 'call', id: 'boxFor'});
+    const held = await onceReached(
+      () => this.hold(sessionId, {kind: 'call', id: 'boxFor'}),
+      {
+        platform: this.platform,
+        signal,
+        waiting: error => {
+          this.platform.log(
+            `${sessionId} goes on once fleet's gateway, which cannot be reached, is back: ${messageOf(error)}`,
+          );
+        },
+      },
+    );
     held?.release();
     return held?.box;
   }
