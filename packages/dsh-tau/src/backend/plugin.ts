@@ -111,7 +111,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       let registration;
       try {
         registration = await ctx.fleet.serve(
-          serviceOf(harness, forCaller, box => runs.runOfBox(box)),
+          serviceOf(harness, runs.serviceId, forCaller, box =>
+            runs.runOfBox(box),
+          ),
         );
       } catch (error) {
         detach();

@@ -183,6 +183,11 @@ export interface RunBoxes {
 
 /** The runs, as the backend starts, watches, finishes and releases them. */
 export interface RunLifecycle {
+  /**
+   * The id of the services whose runs these are, each harness's served with it:
+   * this dsh home's (../service-id.ts).
+   */
+  readonly serviceId: string;
   /** Whether a session is a run's: one the runs have, not forgotten. */
   isRun(sessionId: string): boolean;
   /**

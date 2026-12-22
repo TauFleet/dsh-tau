@@ -14,6 +14,8 @@ export interface TauPaths {
   tau: string;
   /** The registry of the runs, with a folder for each. */
   runs: string;
+  /** The id its harnesses' services are served with (./service-id.ts). */
+  serviceId: string;
   /**
    * The folder the runs of boxes that are no run's here are in, the dsh
    * workspace the web UI lists them under.
@@ -37,6 +39,7 @@ export function tauPaths(dshHome: unknown, plugin: string): TauPaths {
     home,
     tau,
     runs: join(tau, 'runs'),
+    serviceId: join(tau, 'service-id'),
     boxes: join(tau, 'boxes'),
   };
 }

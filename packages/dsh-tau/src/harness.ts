@@ -228,7 +228,7 @@ export interface HarnessBackend<H = unknown> extends Backend {
  */
 export interface HarnessService<H = unknown> extends Omit<
   ServiceDefinition,
-  'routes' | 'schema' | 'services'
+  'id' | 'routes' | 'schema' | 'services'
 > {
   readonly schema?: ServiceDefinition['schema'];
   readonly services?: ServiceDefinition['services'];

@@ -69,6 +69,8 @@ export interface RunsDeps {
   /** fleet's gateway, which keeps the boxes. */
   fleet: FleetPort;
   platform: Platform;
+  /** The id of this dsh home's services (../service-id.ts). */
+  serviceId: string;
   /** The folder the runs of boxes that are no run's are in, a dsh workspace. */
   boxesProject: string;
   /**
@@ -91,6 +93,7 @@ interface Run {
 
 /** The runs and their boxes, by their sessions. */
 export class Runs implements RunBoxes, RunLifecycle {
+  readonly serviceId: string;
   /**
    * The sessions with a registry entry, as {@link load} found them and as
    * they were made and removed since.
@@ -112,7 +115,15 @@ export class Runs implements RunBoxes, RunLifecycle {
   private readonly idleStopMs: number;
   private readonly boxesProject: string;
 
-  constructor({registry, fleet, platform, idleStopMs, boxesProject}: RunsDeps) {
+  constructor({
+    registry,
+    fleet,
+    platform,
+    serviceId,
+    idleStopMs,
+    boxesProject,
+  }: RunsDeps) {
+    this.serviceId = serviceId;
     this.registry = registry;
     this.fleet = fleet;
     this.platform = platform;

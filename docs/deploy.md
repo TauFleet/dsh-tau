@@ -72,6 +72,9 @@ deployment keeps it, as a volume in a container:
   its result, so that a dsh started later goes on with the runs: a run cut
   short by a restart ends, `interrupted`, its result saying so for its
   caller (docs/dsh-tau/backend.md);
+- `tau/service-id`, the id its harnesses' services are served with, whose
+  caps, a run's and a registered TAF's among them, are held of it: a home
+  without it is another service to the gateway;
 - what a harness keeps of its own, as dsh-taf the TAFs each user registered
   with it, `taf/tafs/<user>/`.
 

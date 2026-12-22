@@ -137,8 +137,15 @@ A harness's preset's plugins reach a run's harness through
 
 - **One dsh home.** A plugin's config names the dsh home, and `paths.ts`
   gives every place in it: dsh-tau's own folder, `tau/`; the registry of the
-  runs, with each run's folder, `tau/runs/`; and the folder of the runs of
+  runs, with each run's folder, `tau/runs/`; the id every harness's service
+  is served with, `tau/service-id`; and the folder of the runs of
   boxes that are no run's, `tau/boxes/`.
+- **A home's services are its own.** Each harness's service is served with the
+  home's id (`service-id.ts`), made as the runs first load and kept beside
+  them, so the caps of its runs, and of what its harnesses keep, are that
+  home's: a dsh of another home serving the same harness by the same name has
+  none of them
+  (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md).
 - **Shared helpers** are in `util/`: `Queue` and `KeyedQueue`, which run
   operations one after another, for each key, such as a session; `abortable`,
   which stops waiting for a promise when a signal aborts; `messageOf`, what a

@@ -21,9 +21,12 @@ import {callerFrom} from './callers.ts';
 /**
  * The service of `harness`, each call served by `backendFor` its caller, a
  * box's as `runOfBox` says whose run it is, and whose.
+ * @param id - which service by its name it is, its dsh home's
+ *     (../service-id.ts), whose caps are its runs' and its harness's things'.
  */
 export function serviceOf<H>(
   harness: Harness<H>,
+  id: string,
   backendFor: (caller: Caller) => HarnessBackend<H>,
   runOfBox: (box: string) => {run: string; user: string} | undefined,
 ): ServiceDefinition {
@@ -35,6 +38,7 @@ export function serviceOf<H>(
   } = harness.service;
   return {
     ...spec,
+    id,
     schema,
     services,
     caps: {

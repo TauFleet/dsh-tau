@@ -17,6 +17,7 @@ import type {Context} from '@deepseek-ai/cordis';
 import {Fleet} from '@sleepymug/fleet';
 import {tauPaths} from '../paths.ts';
 import {systemPlatform} from '../platform.ts';
+import {serviceId} from '../service-id.ts';
 import type {} from '../services.ts';
 import {fleetOf} from './fleet.ts';
 import {Registry} from './registry.ts';
@@ -55,6 +56,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     registry: new Registry(paths.runs),
     fleet: fleetOf(client),
     platform,
+    serviceId: await serviceId(paths.serviceId, platform),
     boxesProject: paths.boxes,
     ...(idleStopMs === undefined ? {} : {idleStopMs}),
   });

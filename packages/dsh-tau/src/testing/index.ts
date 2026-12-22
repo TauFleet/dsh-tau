@@ -24,6 +24,7 @@ import {
   userOf,
 } from '../harness.ts';
 import {type Platform, systemPlatform} from '../platform.ts';
+import {serviceId} from '../service-id.ts';
 import type {FleetPort} from '../runs/ports.ts';
 import {Registry} from '../runs/registry.ts';
 import {Runs} from '../runs/runs.ts';
@@ -112,6 +113,7 @@ export async function testBackend({
     registry: new Registry(join(work, 'runs')),
     fleet,
     platform,
+    serviceId: await serviceId(join(work, 'service-id'), platform),
     boxesProject: join(work, 'boxes'),
   });
   await runs.load();
@@ -150,6 +152,7 @@ export async function testBackend({
       runs.attach(harness as Harness);
       return serviceOf(
         harness,
+        runs.serviceId,
         caller => backendFor(service, fleet, harness, caller),
         box => runs.runOfBox(box),
       );
