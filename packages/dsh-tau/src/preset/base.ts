@@ -2,10 +2,10 @@
  * The rows every harness's agent preset has beside its persona, its own
  * prompt and its box, as one row of the preset's: the system prompt in a box
  * (./prompt.ts), its run's section after the section its config's `after`
- * names; the box ready before each step (./reset.ts); the session's start on
- * its harness's model (./model.ts); the tools as they are, whatever the host
- * presents (dsh's DSH_TOOLS_MODE), so a program the model writes runs in the
- * box, with bash's `node`, not on the host, as PTC's run_code would; and
+ * names, and the preset's tools alone, as they are, whatever the host presents,
+ * so a program the model writes runs in the box, with bash's `node`, not on
+ * the host, as PTC's run_code would; the box ready before each step
+ * (./reset.ts); the session's start on its harness's model (./model.ts); and
  * compaction, automatic, `/compact` and old tool-result pruning. It is a group
  * of dsh's loader, as ./box.ts is, which mounts these rows beside it, in the
  * preset's tree, so a preset has them in a row:
@@ -31,11 +31,6 @@ export function rowsOf(config: Config = {}): EntryOptions[] {
     {id: 'box-prompt', name: '@sleepymug/dsh-tau/preset/prompt', config},
     {id: 'box-reset', name: '@sleepymug/dsh-tau/preset/reset'},
     {id: 'start-model', name: '@sleepymug/dsh-tau/preset/model'},
-    {
-      id: 'tool-presentation',
-      name: '@deepseek-ai/dsh-agent-tool-presentation',
-      config: {mode: 'native'},
-    },
     {
       id: 'compaction',
       name: 'cordis:group',

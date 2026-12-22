@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {Context} from '@deepseek-ai/cordis';
+import {MemorySessionDataService} from '@deepseek-ai/dsh-agent-loop-testkit';
+import {SessionProjectionRegistry} from '@deepseek-ai/dsh-session-projection';
 import {SkillRegistry} from '@deepseek-ai/dsh-skill';
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt';
 import type {AssembleContext} from '@deepseek-ai/dsh-system-prompt';
@@ -14,6 +16,8 @@ const RUN_SESSION = 'session-00000000-0000-4000-8000-000000000000';
 /** A context with the plugin, and the one run's session `RUN_SESSION`. */
 async function primed(): Promise<Context> {
   const ctx = new Context();
+  await ctx.plugin(MemorySessionDataService);
+  await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
   ctx.provide('tauRuns', {

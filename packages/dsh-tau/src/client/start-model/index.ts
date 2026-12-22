@@ -3,7 +3,7 @@
  * bundle's that configures the model its runs' sessions start on
  * (../../start-model.ts), while dsh's settings serve the row. The page edits
  * the row's config through dsh's settings (`ctx.configForms`) and offers the
- * models of the chat box's picker, `remote.session.modelCatalog()`, loaded
+ * models of the chat box's picker, `remote.models.catalog()`, loaded
  * again as the host's models or settings change, or the connection is reset.
  * A harness's browser half registers it with its own plugin's context, which
  * injects `START_MODEL_INJECT`, so the page is the harness's plugin's, and
@@ -39,7 +39,7 @@ export const START_MODEL_INJECT: string[] = [
   'slots',
   'locale',
   'remote',
-  'remote.session',
+  'remote.models',
   'configForms',
 ];
 
@@ -73,7 +73,7 @@ export function startModelPage(
   );
   const controller = new StartModelController(
     ctx.configForms.get<StartModelValue>(row),
-    ctx.remote.session,
+    ctx.remote.models,
   );
   ctx.effect(
     () => () => {

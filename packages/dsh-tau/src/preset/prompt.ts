@@ -21,7 +21,8 @@
 import type {Context} from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-agent';
 import type {SkillCandidate, SkillSummary} from '@deepseek-ai/dsh-skill';
-import {RUN_CODE_NAME} from '@deepseek-ai/dsh-tools';
+import {createScope, scopeOf} from '@deepseek-ai/dsh-scope';
+import {NativeToolRegistry} from '@deepseek-ai/dsh-tools/pipeline';
 import type {
   AssembledSection,
   PromptPresentation,
@@ -172,7 +173,8 @@ export function hiding(host: readonly SkillSummary[]): SkillCandidate[] {
 
 /**
  * The prompt of a session, as dsh assembled it, as it is in a box; for a run's
- * session, as its entry has the run, its own section after `after`; for a
+ * session, as its entry has the run, its own section, whose order, by which dsh
+ * sorts them, is next after `after`'s; for a
  * member of a run, where it works in place of {@link WHERE}, and its working
  * directory alone after `after`, the run's files being its run's session's.
  */
@@ -182,6 +184,7 @@ export function boxed(
   after: string = WHERE_SECTION,
   member = false,
 ): PromptPresentation {
+  const place = assembly.sections.find(section => section.name === after);
   const added: AssembledSection[] =
     entry === undefined
       ? []
@@ -189,6 +192,8 @@ export function boxed(
           // The descriptions are the agent's author's, not prompt variables.
           {
             name: RUN_SECTION,
+            // Between `after`'s and the next, each a whole number.
+            order: (place?.order ?? 0) + 0.5,
             text: member
               ? `Your working directory is ${entry.cwd}.`
               : runText(entry),
@@ -211,11 +216,49 @@ export function boxed(
           ? {...section, text: MEMBER_WHERE}
           : section,
     );
-  const at = sections.findIndex(section => section.name === after) + 1;
-  return {
-    ...assembly,
-    sections: [...sections.slice(0, at), ...added, ...sections.slice(at)],
+  return {...assembly, sections: [...sections, ...added]};
+}
+
+/**
+ * Give the preset's agents the preset's tools alone, as they are, whatever the
+ * host presents, as with PTC's `run_code`, whose programs run on the host:
+ * each tool registered for every agent, such as another bundle's, is hidden
+ * from them as it is registered, since dsh mounts the preset as it starts,
+ * maybe before another bundle registers its tool.
+ */
+function hideHostTools(ctx: Context): void {
+  const preset = scopeOf(ctx);
+  ctx.tools.setRoot(new NativeToolRegistry());
+  // What every agent has, as one of no preset sees it, natively presented, so
+  // each tool by its name, whatever the host presents.
+  const host = {};
+  createScope(ctx, host).ctx.tools.setRoot(new NativeToolRegistry());
+  let hidden: readonly string[] = [];
+  let lift: (() => void) | undefined;
+  const hide = (): void => {
+    // Not one the preset has of its own by the name, which a restriction would
+    // take from its agents too, and which they have in the host's place.
+    const names = ctx.tools
+      .getAll(host)
+      .filter(tool => {
+        const its = ctx.tools.get(tool.name, preset);
+        return its === undefined || its === tool;
+      })
+      .map(({name}) => name);
+    if (
+      names.length === hidden.length &&
+      names.every(name => hidden.includes(name))
+    ) {
+      return;
+    }
+    // First, as a restriction changes the tools, and so calls this again.
+    hidden = names;
+    const lifted = lift;
+    lift = names.length === 0 ? undefined : ctx.tools.restrict({deny: names});
+    lifted?.();
   };
+  ctx.on('tools/change', hide);
+  hide();
 }
 
 export function apply(ctx: Context, config: Config): void {
@@ -247,25 +290,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     {prepend: true},
   );
-  // Hidden from every agent of the preset, so from each run's session, as each
-  // is registered: dsh mounts the preset as it starts, maybe before another
-  // bundle registers its tool.
-  ctx.inject(['tools'], inner => {
-    const hidden = new Set<string>();
-    const hide = (): void => {
-      const names = inner.tools
-        .schemas()
-        .map(({name}) => name)
-        .filter(name => name !== RUN_CODE_NAME && !hidden.has(name));
-      if (names.length === 0) return;
-      for (const name of names) {
-        hidden.add(name);
-      }
-      inner.tools.restrict({deny: names});
-    };
-    inner.on('tools/change', hide);
-    hide();
-  });
+  ctx.inject(['tools'], hideHostTools);
   // The host's skills, the global layer's, hidden from the preset's agents by
   // skills of the preset's layer of the same name, which the nearest layer's
   // win: their files are the host's.

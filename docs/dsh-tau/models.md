@@ -52,14 +52,15 @@ such as `anthropic/claude-sonnet-4-5`, the route being `fleet`:
   without one. dsh takes no cost of a model. The route
   keeps the list the gateway gave last, so that resolving a model the list has
   asks the gateway nothing, and asks again for one it has not.
-- **A call** (`models/context.ts`) is dsh's request as pi-ai's conversation,
-  its `Context`: the leading system messages, and a one-shot call's `system`,
-  its system prompt; a later system message, and a developer message's text
-  and the tools it adds and removes, pi-ai's system message in place; each
-  user's and tool's message, pi-ai's, a tool's result named by its call's
-  tool; each assistant's, as its replay state has it (below); and the tools
-  declared now, but those dsh loads later. It is made with pi-ai's own
-  pi-messages client, `streamSimple` of `@earendil-works/pi-ai/api/pi-messages`,
+- **A call** (`models/context.ts`) is dsh's request as pi-ai's conversation, its
+  `Context`: the leading system messages, a section a block, parted by a blank
+  line, and a one-shot call's `system`, its system prompt; a later system
+  message, and a developer message's text and the tools it adds and removes,
+  pi-ai's system message in place; each user's and tool's message, pi-ai's, a
+  tool's result named by its call's tool; each assistant's, as its replay state
+  has it (below); and the tools declared now, but those dsh loads later. It is
+  made with pi-ai's own pi-messages client, `streamSimple` of
+  `@earendil-works/pi-ai/api/pi-messages`,
   the model a pi-ai `Model` of the API `pi-messages` at the gateway's endpoint,
   the fleet SDK's `fleet.models.endpoint`, its `baseUrl`, the client's token
   as its key, and its `fetch`, which reaches the gateway at its address. Its

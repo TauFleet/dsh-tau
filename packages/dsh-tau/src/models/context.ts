@@ -80,7 +80,7 @@ export async function contextOf(
   let lead = 0;
   for (const message of options.messages) {
     if (message.role !== 'system') break;
-    prompt.push(textOf(message.content));
+    prompt.push(systemTextOf(message.content));
     lead++;
   }
   let history: readonly RequestMessage[] = options.messages.slice(lead);
@@ -104,7 +104,7 @@ export async function contextOf(
   for (const message of history) {
     switch (message.role) {
       case 'system': {
-        const text = textOf(message.content);
+        const text = systemTextOf(message.content);
         if (text !== '') {
           messages.push({role: 'system', content: text, timestamp: 0});
         }
@@ -283,11 +283,15 @@ function toolOf({name, description, parameters}: ToolSchema): Tool {
   return {name, description, parameters};
 }
 
-/** The text of a message's blocks. */
-function textOf(content: Message['content']): string {
+/**
+ * The text of a system message, whose blocks are its sections, each one's
+ * text, which dsh leaves the adapter to part.
+ */
+function systemTextOf(content: Message['content']): string {
   return content
-    .map(block => (block.type === 'text' ? block.text : ''))
-    .join('');
+    .flatMap(block => (block.type === 'text' ? block.text.trim() : []))
+    .filter(text => text !== '')
+    .join('\n\n');
 }
 
 function unsupported(what: string): LlmError {

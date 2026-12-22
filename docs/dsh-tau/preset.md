@@ -26,10 +26,7 @@ each is a row of the harness's own preset.
 A preset's base is one row, `@sleepymug/dsh-tau/preset/base`, a group of
 dsh's loader, which mounts its rows itself, in the preset's tree, as the rows a
 preset declares are, so each of its rows' ids is taken there: `box-prompt`,
-with the base's config, `after`, as its own; `box-reset`; `start-model`; dsh's
-tool presentation, `tool-presentation`, the tools as they are, whatever the
-host presents (dsh's DSH_TOOLS_MODE), so a program the model writes runs in
-the box, with bash's `node`, not on the host, as PTC's run_code would; and
+with the base's config, `after`, as its own; `box-reset`; `start-model`; and
 `compaction`, a group that isolates `compaction` and `toolResultPruner`, of
 dsh's automatic compaction, `/compact` and old tool-result pruning. A
 harness's preset lists its persona, the base, its own prompt and its box:
@@ -152,7 +149,8 @@ that starts.
   when the model stops, and, for a directory one, that a directory replaces
   the caller's whole. The descriptions are not interpolated, as dsh's prompt
   variables would be. The harness's own sections go between them, as its
-  preset orders them.
+  preset orders them: dsh sorts the sections by their order, so the run's has
+  one just after that of the section `after` names.
 - **What is the host's is left out.** The assembly (the
   `system-prompt/assemble` waterfall) leaves out by name dsh's sections about
   the host, which are false in a box: the harness's identity
@@ -179,13 +177,18 @@ that starts.
   or, with tool-bash's background jobs on, run as a job with
   `run_in_background`, whose output `job_output` gives. tool-bash's config is
   its own: `enableRunInBackground` and `promoteOnTimeout`, as dsh has them.
-- **Its tools are its preset's.** Each tool registered at the top, for every
-  session, as by another bundle, works on the host, so `box-prompt` hides each
-  from the preset's agents (`ctx.tools.restrict`, in the preset's scope), as
-  each is registered, since dsh mounts the preset as it starts, maybe before
-  another plugin registers its tool, and has no way for a preset to have only
-  its own; the base presents the tools as they are, so a program the model
-  writes runs in the box, not on the host.
+- **Its tools are its preset's**, as they are. Each tool registered at the
+  top, for every session, as by another bundle, works on the host, so
+  `box-prompt` hides each from the preset's agents (`ctx.tools.restrict`, in
+  the preset's scope), as each is registered, since dsh mounts the preset as it
+  starts, maybe before another plugin registers its tool, and has no way for a
+  preset to have only its own. One by the name of a tool of the preset's own is
+  not restricted, as a restriction would take the preset's from its agents too,
+  which have it in the host's place already. `box-prompt` selects dsh's native
+  tool registry as the preset's root, whatever the host's is, so a program the
+  model writes runs in the box, with bash's `node`, not on the host, as PTC's
+  `run_code` would; and it reads the host's tools through a scope of its own
+  with a native root, as the host's root may list `run_code` alone.
 - **Its skills are its preset's.** Each skill of the global layer of dsh's
   skill registry, as dsh's bundled office skills, a bundle's, or the host
   project's, is the host's, its files on the host. dsh's registry has no way

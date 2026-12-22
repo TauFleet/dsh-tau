@@ -29,7 +29,7 @@ beside fleet's gateway (https://github.com/TauFleet/fleet/blob/dev/docs/deploy.m
 With dsh-taf, on linux:
 
 ```
-npm install --global @deepseek-ai/dsh@0.2.2-rc.5 @sleepymug/tau
+npm install --global @deepseek-ai/dsh@0.3.0-rc.4 @sleepymug/tau
 dsh plugin --profile web add @sleepymug/dsh-tau @sleepymug/dsh-taf
 tau config adaptor fleet
 dsh web

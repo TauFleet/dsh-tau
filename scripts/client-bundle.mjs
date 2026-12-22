@@ -4,8 +4,8 @@
 // plugin's `./client` (dsh-client-modules): one script that registers a
 // factory with the page's module loader, which runs it with the loader's
 // `require` the first time the plugin is used. What it requires is the
-// shell's own module table, React and dsh's static UI libraries, which the
-// bundle leaves to it; another package's browser half its package.json names
+// shell's own module table, React and dsh's UI libraries, which the page has
+// before it loads another plugin, and which the bundle leaves to it; another package's browser half its package.json names
 // among its externals, `dsh.client.external`, as a harness's names dsh-tau's,
 // `@sleepymug/dsh-tau/client`, which the loader gives it, from that package's
 // bundle, loaded first; the libraries its arguments name, which keep nothing a
