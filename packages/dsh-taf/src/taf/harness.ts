@@ -57,7 +57,9 @@ export const DESCRIPTION =
 export const CLIENT: string =
   "Its client is tau's, `@sleepymug/tau`, the `tau` command and `defaultClient()`, of a box made with the gateway's " +
   `\`${FLEET_TAU_SERVICE}\` too, as every run's box is: \`tau run ./<dir> name=value …\` runs a TAF a call brings, by its ` +
-  'directory, here, and `tau register <dir>` keeps one as an agent of this service, by its name. What a call is, and ' +
+  'directory, here, and `tau register <dir>` keeps one as an agent of this service, by its name, ' +
+  `for a box granted \`${FLEET_TAF_SERVICE}:register\`. ` +
+  'What a call is, and ' +
   `what a run promises: ${BOX_LAYOUT.services}/${FLEET_TAU_SERVICE}/TAF.md.`;
 
 /** What the model is told of its box set up again. */
@@ -105,10 +107,10 @@ export function tafHarness({
       services: [Agents, Runs, Tafs, Registry],
       client: CLIENT,
       caps: {
-        [AGENT_CAP]: {
+        [REGISTER_CAP]: {
           description:
-            'A TAF registered, by its user and name: registering it again, and unregistering it.',
-          parameterized: true,
+            "Registering TAFs as its user's agents, by any name, and unregistering them.",
+          defaults: {admin: true, user: true},
         },
       },
       routes: backendOf =>
@@ -136,11 +138,12 @@ export function tafHarness({
 }
 
 /**
- * The class of caps of the TAFs registered, `agent/<user>/<name>`, each its
- * registrant's, which it and its line register again and unregister; by its
- * user too, since each user's TAFs are its own, by any name.
+ * The cap of registering TAFs in its holder's user's registry, and
+ * unregistering them, whoever registered them: a user's from the start, and a
+ * box's only as it is granted it, since an agent replaced is what its user
+ * and the user's other boxes run by its name from then on.
  */
-export const AGENT_CAP = 'agent';
+export const REGISTER_CAP = 'register';
 
 /** Operations one after another, by a key, each after the last settled. */
 type Serial = <T>(key: string, operation: () => Promise<T>) => Promise<T>;
@@ -164,9 +167,9 @@ function serial(): Serial {
 
 /**
  * A caller's runs, as tau's routes serve them: dsh-tau's, and a run of a TAF
- * a call brings through the same run's life, and the TAFs its user
- * registered, each registered again and unregistered by its registrant's
- * line alone, one after another.
+ * a call brings through the same run's life, and its user's registry, which a
+ * holder of {@link REGISTER_CAP} changes, each name's changes one after
+ * another.
  */
 function tafBackend(
   runs: HarnessBackend<TafPlan>,
@@ -180,16 +183,14 @@ function tafBackend(
 ): TafBackend {
   const user = userOf(runs.caller);
   const store = tafs(user);
-  /** The cap of the agent `name`, which a caller that has it must hold. */
-  const registrant = (name: string): string => {
-    const cap = `${AGENT_CAP}/${user}/${name}`;
-    if (store.has(name) && !runs.caps.holds(cap)) {
+  /** Refuse a caller that may not change its user's registry. */
+  const checkRegisters = (): void => {
+    if (!runs.caps.holds(REGISTER_CAP)) {
       throw new ConnectError(
-        `dsh-taf: the agent ${name} is another caller's, which registered it`,
+        `dsh-taf: registering and unregistering TAFs takes the cap ${FLEET_TAF_SERVICE}:${REGISTER_CAP}`,
         Code.PermissionDenied,
       );
     }
-    return cap;
   };
   return {
     agents: signal => runs.agents(signal),
@@ -202,24 +203,13 @@ function tafBackend(
     runs: signal => runs.runs(signal),
     submitTaf: (taf, call, start, signal) =>
       runs.start(start, admitting(taf, call, start), signal),
-    register: (name, taf) =>
-      serially(`${user}/${name}`, async () => {
-        const known = store.has(name);
-        const cap = registrant(name);
-        // Its registrant's before it is kept, so that none is kept without.
-        if (!known) await runs.caps.create(cap);
-        try {
-          await store.register(name, taf);
-        } catch (error) {
-          if (!known) await runs.caps.destroy(cap).catch(() => {});
-          throw error;
-        }
-      }),
-    unregister: name =>
-      serially(`${user}/${name}`, async () => {
-        const cap = registrant(name);
-        await store.unregister(name);
-        await runs.caps.destroy(cap);
-      }),
+    register: async (name, taf) => {
+      checkRegisters();
+      await serially(`${user}/${name}`, () => store.register(name, taf));
+    },
+    unregister: async name => {
+      checkRegisters();
+      await serially(`${user}/${name}`, () => store.unregister(name));
+    },
   };
 }

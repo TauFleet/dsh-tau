@@ -5,8 +5,8 @@
  * archive as tau reads one, checked as it comes, and replacing a TAF
  * registered by that name whole. Each user has its own: a caller that reaches
  * dsh-taf's service runs its user's, a client its own, a box, or a run, its
- * owner's, or the run's user's; and registers and drops those whose cap it
- * holds (./harness.ts).
+ * owner's, or the run's user's; and registers and drops them, holding the cap
+ * to (./harness.ts).
  * @module @sleepymug/dsh-taf/taf/tafs
  */
 
@@ -65,11 +65,6 @@ export class TafStore {
     } finally {
       await rm(staging, {recursive: true, force: true});
     }
-  }
-
-  /** Whether a TAF is kept as `name`. */
-  has(name: string): boolean {
-    return AGENT_NAME.test(name) && existsSync(join(this.dir, name));
   }
 
   /** Drop the TAF kept as `name`; one not kept is `not_found`. */
