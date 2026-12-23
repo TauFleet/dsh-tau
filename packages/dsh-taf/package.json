@@ -1,7 +1,7 @@
 {
   "name": "@sleepymug/dsh-taf",
   "description": "The TAF runner on dsh-tau: fleet's service taf, tau's API and taf.v1's, running each run of a TAF as a dsh session in a box of fleet's gateway, laid out from the run's TAF and call with tau's runner helpers, and keeping the TAFs registered with it as its agents; with tau's primers, the taf preset and the TAF model, and whose package, tau, puts the tau command in every run's box",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "type": "module",
   "exports": {
     ".": {
@@ -80,8 +80,8 @@
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
     "@sleepymug/dsh-tau": "workspace:*",
-    "@sleepymug/fleet-protocol": "0.0.4",
-    "@sleepymug/tau": "0.2.0"
+    "@sleepymug/fleet-protocol": "0.0.5",
+    "@sleepymug/tau": "0.3.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.2.1",
@@ -101,8 +101,8 @@
     "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.4",
     "@deepseek-ai/dsh-tool-skill": "0.3.0-rc.4",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
-    "@sleepymug/fleet": "0.0.5",
-    "@sleepymug/fleet-gateway": "0.0.6",
+    "@sleepymug/fleet": "0.0.6",
+    "@sleepymug/fleet-gateway": "0.0.7",
     "esbuild": "0.28.2"
   }
 }
