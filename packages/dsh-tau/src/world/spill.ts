@@ -47,7 +47,8 @@ export class WorldSpillStore extends SpillStore {
         `${session} is a run's session, whose files are its box's, so it has no spill files`,
       );
     }
-    return (await this.local).saveText(input);
+    const local = await this.local;
+    return local.saveText(input);
   }
 }
 

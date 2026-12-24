@@ -198,7 +198,7 @@ function route(
     );
   };
   const adapter = new FleetAdapter({
-    ...(idleMs === undefined ? {} : {idleMs}),
+    idleMs,
     models: {
       list: list ?? (async () => models),
       endpoint: {
@@ -268,15 +268,13 @@ async function streamed(
     chunks.push(chunk);
     assembler.push(chunk);
   }
-  const replayState = assembler.replayState;
-  return {
-    chunks,
-    message: assembler.message({
-      provider: ROUTE,
-      model: options.model,
-      ...(replayState === undefined ? {} : {replayState}),
-    }),
+  const source: Parameters<BlockAssembler['message']>[0] = {
+    provider: ROUTE,
+    model: options.model,
   };
+  const {replayState} = assembler;
+  if (replayState !== undefined) source.replayState = replayState;
+  return {chunks, message: assembler.message(source)};
 }
 
 /** A response with thinking, text and a tool call, each signed. */

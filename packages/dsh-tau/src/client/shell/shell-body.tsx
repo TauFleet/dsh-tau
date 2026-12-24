@@ -9,7 +9,7 @@ import {Button} from '@deepseek-ai/dsh-client-ui-primitives';
 import type {UseSidebarRightTabInfo} from '@deepseek-ai/dsh-client-ui-sidebar-right/client';
 import type {Translate} from '@deepseek-ai/dsh-client-ui-slots';
 import {FitAddon} from '@xterm/addon-fit';
-import {Terminal} from '@xterm/xterm';
+import {type ITheme, Terminal} from '@xterm/xterm';
 import type {Store} from '../store.ts';
 import type {ShellTab, ShellTabState} from './controller.ts';
 import {shellClasses} from '../styles.ts';
@@ -58,32 +58,9 @@ export function ShellBody(props: ShellBodyProps): ReactNode {
     xterm.loadAddon(fit);
     xterm.open(node);
     terminal.current = xterm;
-    const fitScreen = (): void => {
-      if (node.clientWidth === 0 || node.clientHeight === 0) return;
-      const size = fit.proposeDimensions();
-      if (size === undefined || size.cols < 2 || size.rows < 1) return;
-      xterm.resize(size.cols, size.rows);
-      shell.resize(size.cols, size.rows);
-    };
-    fitScreen();
-    const typed = xterm.onData(data => {
-      shell.type(data);
-    });
-    const observer = new ResizeObserver(fitScreen);
-    observer.observe(node);
-    const hide = shell.show({
-      write: data => {
-        xterm.write(data);
-      },
-      reset: () => {
-        xterm.reset();
-      },
-      size: () => ({cols: xterm.cols, rows: xterm.rows}),
-    });
+    const detach = attach(shell, node, xterm, fit);
     return () => {
-      hide();
-      observer.disconnect();
-      typed.dispose();
+      detach();
       xterm.dispose();
       terminal.current = undefined;
     };
@@ -93,53 +70,113 @@ export function ShellBody(props: ShellBodyProps): ReactNode {
     const node = element.current;
     const xterm = terminal.current;
     if (node === null || xterm === undefined) return;
-    const style = getComputedStyle(node);
-    xterm.options.theme = {
-      background: style.backgroundColor,
-      foreground: style.color,
-      cursor: style.color,
-      cursorAccent: style.backgroundColor,
-      selectionBackground: style.color,
-      selectionForeground: style.backgroundColor,
-    };
+    xterm.options.theme = themeOf(node);
   }, [themeRevision, shell]);
 
   useEffect(() => {
     if (tab.visible && state.phase === 'open') terminal.current?.focus();
   }, [tab.visible, state.phase]);
 
-  const status = statusOf(state, t);
   return (
     <section className={shellClasses.root}>
-      {status === undefined ? null : (
-        <div className={shellClasses.status} role="status">
-          <span>{status}</span>
-          {state.phase === 'disconnected' ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                shell.reconnect();
-              }}
-            >
-              {t('reconnect')}
-            </Button>
-          ) : null}
-          {state.phase === 'exited' || state.phase === 'failed' ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                shell.restart();
-              }}
-            >
-              {t('restart')}
-            </Button>
-          ) : null}
-        </div>
-      )}
+      <ShellStatus t={t} state={state} shell={shell} />
       <div className={shellClasses.screen} ref={element} />
     </section>
+  );
+}
+
+/**
+ * Show `shell` on `xterm`, which is open in `node`, typed into and sized to
+ * it, until the returned detach.
+ */
+function attach(
+  shell: ShellTab,
+  node: HTMLElement,
+  xterm: Terminal,
+  fit: FitAddon,
+): () => void {
+  const fitScreen = (): void => {
+    if (node.clientWidth === 0 || node.clientHeight === 0) return;
+    const size = fit.proposeDimensions();
+    if (size === undefined || size.cols < 2 || size.rows < 1) return;
+    xterm.resize(size.cols, size.rows);
+    shell.resize(size.cols, size.rows);
+  };
+  fitScreen();
+  const typed = xterm.onData(data => {
+    shell.type(data);
+  });
+  const observer = new ResizeObserver(fitScreen);
+  observer.observe(node);
+  const hide = shell.show({
+    write: data => {
+      xterm.write(data);
+    },
+    reset: () => {
+      xterm.reset();
+    },
+    size: () => ({cols: xterm.cols, rows: xterm.rows}),
+  });
+  return () => {
+    hide();
+    observer.disconnect();
+    typed.dispose();
+  };
+}
+
+/** A terminal's colors, those dsh gives `node`. */
+function themeOf(node: HTMLElement): ITheme {
+  const style = getComputedStyle(node);
+  return {
+    background: style.backgroundColor,
+    foreground: style.color,
+    cursor: style.color,
+    cursorAccent: style.backgroundColor,
+    selectionBackground: style.color,
+    selectionForeground: style.backgroundColor,
+  };
+}
+
+/**
+ * Where the shell is, while it is not open, and what gets it back, if
+ * anything does.
+ */
+function ShellStatus({
+  t,
+  state,
+  shell,
+}: Pick<ShellBodyProps, 't'> & {
+  readonly state: ShellTabState;
+  readonly shell: ShellTab;
+}): ReactNode {
+  const status = statusOf(state, t);
+  if (status === undefined) return null;
+  return (
+    <div className={shellClasses.status} role="status">
+      <span>{status}</span>
+      {state.phase === 'disconnected' ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            shell.reconnect();
+          }}
+        >
+          {t('reconnect')}
+        </Button>
+      ) : null}
+      {state.phase === 'exited' || state.phase === 'failed' ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            shell.restart();
+          }}
+        >
+          {t('restart')}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

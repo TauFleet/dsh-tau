@@ -1,6 +1,6 @@
 /**
  * Where a run of a TAF has its things in its box, which dsh-taf lays out
- * (./placement.ts): each `in` file in /taf/in, each `replace` file in
+ * (./admission.ts): each `in` file in /taf/in, each `replace` file in
  * /taf/workspace, the working directory, and each `out` file in /taf/out, under
  * the base name its place keeps, as tau's backend helpers ask, and the TAF's
  * own directory at /taf/self. A file whose base name is taken in its folder is

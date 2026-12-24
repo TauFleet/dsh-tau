@@ -37,6 +37,9 @@ export interface ShellScreen {
   size(): {cols: number; rows: number};
 }
 
+/** What a tab sends its shell: what is typed, or the screen's size. */
+type Sent = {input: string} | {resize: {cols: number; rows: number}};
+
 /** One tab's shell. */
 export class ShellTab {
   readonly store: Store<ShellTabState>;
@@ -50,9 +53,7 @@ export class ShellTab {
    * What is typed and the sizes set, sent one after another, in order; what is
    * typed while a send is under way goes together in the next.
    */
-  private readonly queue: Array<
-    {input: string} | {resize: {cols: number; rows: number}}
-  > = [];
+  private readonly queue: Sent[] = [];
   private sending = false;
   private size: {cols: number; rows: number} | undefined;
 
@@ -129,11 +130,7 @@ export class ShellTab {
   async close(): Promise<void> {
     this.shown?.stop.abort();
     this.shown = undefined;
-    const id =
-      this.id ??
-      (await this.api.list(this.sessionId)).find(
-        shell => shell.tab === this.tab,
-      )?.id;
+    const id = this.id ?? (await this.find());
     this.id = undefined;
     if (id !== undefined) await this.api.close(id);
   }
@@ -143,39 +140,17 @@ export class ShellTab {
     const {screen, stop} = shown;
     this.publish({phase: 'starting'});
     try {
-      this.id ??= (await this.api.list(this.sessionId)).find(
-        shell => shell.tab === this.tab,
-      )?.id;
-      if (this.id === undefined) {
-        const size = this.size ?? screen.size();
-        this.id = await this.api.open(this.sessionId, this.tab, size);
-        if (this.id === undefined) {
-          this.publish({phase: 'noBox'});
-          return;
-        }
-      } else if (this.size !== undefined) {
-        // Found again: its size may be another screen's.
-        await this.api.resize(this.id, this.size.cols, this.size.rows);
+      const id = await this.findOrOpen(screen);
+      if (id === undefined) {
+        this.publish({phase: 'noBox'});
+        return;
       }
       if (stop.signal.aborted) return;
       this.publish({phase: 'open'});
-      let exit: ShellEnd | undefined;
-      const open = await this.api.follow(this.id, stop.signal, frame => {
-        if ('output' in frame) {
-          screen.write(bytesOf(frame.output));
-        } else {
-          exit = frame.exit;
-        }
-      });
+      const ended = await this.follow(id, shown);
       if (stop.signal.aborted) return;
-      if (exit !== undefined || !open) {
-        this.id = undefined;
-        this.publish(
-          exit === undefined ? {phase: 'exited'} : {phase: 'exited', exit},
-        );
-      } else {
-        this.publish({phase: 'disconnected'});
-      }
+      if (ended !== undefined) this.id = undefined;
+      this.publish(ended ?? {phase: 'disconnected'});
     } catch (error) {
       if (stop.signal.aborted) return;
       this.publish(
@@ -186,26 +161,74 @@ export class ShellTab {
     }
   }
 
+  /** The id of the shell the host has open for the tab, if any. */
+  private async find(): Promise<string | undefined> {
+    const shells = await this.api.list(this.sessionId);
+    return shells.find(shell => shell.tab === this.tab)?.id;
+  }
+
+  /**
+   * Find the tab's shell again, or open one the size of `screen`.
+   * @returns its id; undefined for a session that is not a run's.
+   */
+  private async findOrOpen(screen: ShellScreen): Promise<string | undefined> {
+    this.id ??= await this.find();
+    const found = this.id;
+    if (found === undefined) {
+      const size = this.size ?? screen.size();
+      this.id = await this.api.open(this.sessionId, this.tab, size);
+      return this.id;
+    }
+    if (this.size !== undefined) {
+      // Found again: its size may be another screen's.
+      await this.api.resize(found, this.size.cols, this.size.rows);
+    }
+    return found;
+  }
+
+  /**
+   * Write what the shell writes to the screen shown, until its output ends.
+   * @returns the tab's state for a shell that ended; undefined for one whose
+   *     output was cut off.
+   */
+  private async follow(
+    id: string,
+    {screen, stop}: NonNullable<ShellTab['shown']>,
+  ): Promise<ShellTabState | undefined> {
+    let exit: ShellEnd | undefined;
+    const open = await this.api.follow(id, stop.signal, frame => {
+      if ('output' in frame) {
+        screen.write(bytesOf(frame.output));
+      } else {
+        exit = frame.exit;
+      }
+    });
+    if (exit !== undefined) return {phase: 'exited', exit};
+    return open ? undefined : {phase: 'exited'};
+  }
+
   /** Send what is queued, one after another, unless a send is under way. */
   private async send(): Promise<void> {
     if (this.sending) return;
     this.sending = true;
     try {
       for (let item = this.queue.shift(); item; item = this.queue.shift()) {
-        const id = this.id;
-        if (id === undefined) continue;
-        try {
-          if ('input' in item) {
-            await this.api.input(id, item.input);
-          } else {
-            await this.api.resize(id, item.resize.cols, item.resize.rows);
-          }
-        } catch {
-          // A shell gone meanwhile: its output's end says so.
-        }
+        if (this.id !== undefined) await this.deliver(this.id, item);
       }
     } finally {
       this.sending = false;
+    }
+  }
+
+  private async deliver(id: string, item: Sent): Promise<void> {
+    try {
+      if ('input' in item) {
+        await this.api.input(id, item.input);
+      } else {
+        await this.api.resize(id, item.resize.cols, item.resize.rows);
+      }
+    } catch {
+      // A shell gone meanwhile: its output's end says so.
     }
   }
 

@@ -101,34 +101,41 @@ export function choicesOf(
         return {key: routeKey(route), route, name: model.name};
       }),
     }));
-  const offered =
-    saved !== null &&
-    groups.some(group =>
-      group.models.some(model => sameRoute(model.route, saved)),
-    );
-  const fallback = catalog?.default;
-  const defaultName =
-    fallback === undefined ? undefined : find(catalog, fallback)?.name;
   return {
     groups,
-    ...(saved !== null && !offered
-      ? {
-          unavailable: {
-            key: routeKey(saved),
-            route: saved,
-            name: `${saved.provider}/${saved.model}`,
-          },
-        }
-      : {}),
-    ...(fallback === undefined
-      ? {}
-      : {
-          defaultModel: {
-            route: {provider: fallback.provider, model: fallback.model},
-            name: defaultName ?? `${fallback.provider}/${fallback.model}`,
-          },
-        }),
+    unavailable: unavailableOf(groups, saved),
+    defaultModel: defaultModelOf(catalog),
   };
+}
+
+/** The saved route as a choice, if `groups` does not offer it. */
+function unavailableOf(
+  groups: readonly ProviderChoices[],
+  saved: Route | null,
+): ModelChoice | undefined {
+  if (saved === null) return undefined;
+  const offered = groups.some(group =>
+    group.models.some(model => sameRoute(model.route, saved)),
+  );
+  if (offered) return undefined;
+  return {key: routeKey(saved), route: saved, name: nameOf(saved)};
+}
+
+/** The catalog's default model, by its name there, or its route. */
+function defaultModelOf(
+  catalog: ModelCatalog | undefined,
+): Choices['defaultModel'] {
+  const fallback = catalog?.default;
+  if (fallback === undefined) return undefined;
+  return {
+    route: {provider: fallback.provider, model: fallback.model},
+    name: find(catalog, fallback)?.name ?? nameOf(fallback),
+  };
+}
+
+/** What a route is called without the catalog. */
+function nameOf(route: Route): string {
+  return `${route.provider}/${route.model}`;
 }
 
 /**

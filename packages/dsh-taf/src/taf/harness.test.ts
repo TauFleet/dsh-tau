@@ -164,15 +164,11 @@ async function make(
     tafs: tafStores(join(work, 'registered')),
     model: {current: () => ({})},
     platform,
-    ...(image === undefined ? {} : {image}),
+    image,
   });
   const served = servedHarness(backend, harness);
   const admitting: Service['admitting'] = (about, taf, call) => folder =>
-    admit(taf, call, {
-      agent: about.agent,
-      folder,
-      ...(image === undefined ? {} : {image}),
-    });
+    admit(taf, call, {agent: about.agent, folder, image});
   return {
     ...served,
     admitting,

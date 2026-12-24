@@ -33,33 +33,49 @@ export interface ModelIdentity {
   readonly id: string;
 }
 
+/** What names a response, as pi-ai has it, each where its provider said it. */
+interface ResponseNames {
+  responseId?: string;
+  responseModel?: string;
+  providerThinkingLevel?: string;
+}
+
 /** What the route keeps of a response. */
-interface ReplayResponse {
+interface ReplayResponse extends Readonly<ResponseNames> {
   readonly kind: 'fleet';
   readonly version: 1;
   /** The route's id of the model, `<provider>/<model>`, as dsh names it. */
   readonly model: string;
   /** The gateway's model that answered. */
   readonly answered: ModelIdentity;
-  readonly responseId?: string;
-  readonly responseModel?: string;
-  readonly providerThinkingLevel?: string;
   readonly stopReason: StopReason;
 }
 
+interface ReplayText {
+  type: 'text';
+  textSignature?: string;
+}
+
+interface ReplayReasoning {
+  type: 'reasoning';
+  thinkingSignature?: string;
+  redacted?: boolean;
+}
+
+interface ReplayToolCall {
+  type: 'tool-call';
+  thoughtSignature?: string;
+  namespace?: string;
+}
+
 /** What the route keeps of a block, by its kind. */
-type ReplayBlock =
-  | {readonly type: 'text'; readonly textSignature?: string}
-  | {
-      readonly type: 'reasoning';
-      readonly thinkingSignature?: string;
-      readonly redacted?: boolean;
-    }
-  | {
-      readonly type: 'tool-call';
-      readonly thoughtSignature?: string;
-      readonly namespace?: string;
-    };
+type ReplayBlock = ReplayText | ReplayReasoning | ReplayToolCall;
+
+/** What the route keeps, checked. */
+interface Replay {
+  readonly response: ReplayResponse;
+  readonly blocks: readonly ReplayBlock[];
+}
 
 /**
  * The replay state of a response that ended well: the response's, and a block's
@@ -80,53 +96,56 @@ export function replayOf(
       provider: answered.provider,
       id: answered.id,
     },
-    ...(message.responseId === undefined
-      ? {}
-      : {responseId: message.responseId}),
-    ...(message.responseModel === undefined
-      ? {}
-      : {responseModel: message.responseModel}),
-    ...(message.providerThinkingLevel === undefined
-      ? {}
-      : {providerThinkingLevel: message.providerThinkingLevel}),
+    ...namesOf(message),
     stopReason: message.stopReason,
   };
-  return {
-    response,
-    blocks: message.content.map((block): ReplayBlock => {
-      switch (block.type) {
-        case 'text':
-          return {
-            type: 'text',
-            ...(block.textSignature === undefined
-              ? {}
-              : {textSignature: block.textSignature}),
-          };
-        case 'thinking':
-          return {
-            type: 'reasoning',
-            ...(block.thinkingSignature === undefined
-              ? {}
-              : {thinkingSignature: block.thinkingSignature}),
-            ...(block.redacted === undefined ? {} : {redacted: block.redacted}),
-          };
-        case 'toolCall':
-          return {
-            type: 'tool-call',
-            ...(block.thoughtSignature === undefined
-              ? {}
-              : {thoughtSignature: block.thoughtSignature}),
-            ...(block.namespace === undefined
-              ? {}
-              : {namespace: block.namespace}),
-          };
-        default:
-          throw new TypeError(
-            `no pi-ai block ${JSON.stringify(block satisfies never)}`,
-          );
+  return {response, blocks: message.content.map(replayBlockOf)};
+}
+
+/** The names a response has, and no key for one it has not. */
+function namesOf(response: Readonly<ResponseNames>): ResponseNames {
+  const {responseId, responseModel, providerThinkingLevel} = response;
+  const names: ResponseNames = {};
+  if (responseId !== undefined) names.responseId = responseId;
+  if (responseModel !== undefined) names.responseModel = responseModel;
+  if (providerThinkingLevel !== undefined) {
+    names.providerThinkingLevel = providerThinkingLevel;
+  }
+  return names;
+}
+
+/** What the route keeps of a block of a response. */
+function replayBlockOf(block: PiAssistant['content'][number]): ReplayBlock {
+  switch (block.type) {
+    case 'text': {
+      const {textSignature} = block;
+      const kept: ReplayText = {type: 'text'};
+      if (textSignature !== undefined) kept.textSignature = textSignature;
+      return kept;
+    }
+    case 'thinking': {
+      const {thinkingSignature, redacted} = block;
+      const kept: ReplayReasoning = {type: 'reasoning'};
+      if (thinkingSignature !== undefined) {
+        kept.thinkingSignature = thinkingSignature;
       }
-    }),
-  };
+      if (redacted !== undefined) kept.redacted = redacted;
+      return kept;
+    }
+    case 'toolCall': {
+      const {thoughtSignature, namespace} = block;
+      const kept: ReplayToolCall = {type: 'tool-call'};
+      if (thoughtSignature !== undefined) {
+        kept.thoughtSignature = thoughtSignature;
+      }
+      if (namespace !== undefined) kept.namespace = namespace;
+      return kept;
+    }
+    default:
+      throw new TypeError(
+        `no pi-ai block ${JSON.stringify(block satisfies never)}`,
+      );
+  }
 }
 
 /**
@@ -161,80 +180,82 @@ const STOP_REASONS: ReadonlySet<string> = new Set([
   'aborted',
 ]);
 
+const REPLAY_TYPES: ReadonlySet<string> = new Set([
+  'text',
+  'reasoning',
+  'tool-call',
+] satisfies Array<ReplayBlock['type']>);
+
 /** The route's replay state, checked, or a {@link ReplayError}. */
-function readReplay(value: unknown): {
-  response: ReplayResponse;
-  blocks: readonly ReplayBlock[];
-} {
-  const fail = (why: string): never => {
-    throw new ReplayError(`its replay state ${why}`);
-  };
-  const envelope = isRecord(value) ? value : fail('is no envelope');
-  const response = isRecord(envelope['response'])
-    ? envelope['response']
-    : fail('has no response');
-  if (response['kind'] !== 'fleet') fail("is not the route fleet's");
-  if (response['version'] !== 1) {
-    fail(`is of version ${String(response['version'])}`);
+function readReplay(value: unknown): Replay {
+  if (!isRecord(value)) unusable('is no envelope');
+  const response = readResponse(value['response']);
+  const blocks: unknown = value['blocks'];
+  if (!Array.isArray(blocks)) unusable('has no blocks');
+  for (const [index, block] of blocks.entries()) {
+    checkBlock(block, index);
   }
-  if (typeof response['model'] !== 'string') fail('names no model');
-  const answered = isRecord(response['answered'])
-    ? response['answered']
-    : fail('names no model that answered');
+  return {response, blocks: blocks as ReplayBlock[]};
+}
+
+function readResponse(response: unknown): ReplayResponse {
+  if (!isRecord(response)) unusable('has no response');
+  if (response['kind'] !== 'fleet') unusable("is not the route fleet's");
+  if (response['version'] !== 1) {
+    unusable(`is of version ${String(response['version'])}`);
+  }
+  if (typeof response['model'] !== 'string') unusable('names no model');
+  const answered = response['answered'];
+  if (!isRecord(answered)) unusable('names no model that answered');
   for (const key of ['api', 'provider', 'id']) {
     if (typeof answered[key] !== 'string' || answered[key] === '') {
-      fail(`names no ${key} of the model that answered`);
+      unusable(`names no ${key} of the model that answered`);
     }
   }
   for (const key of ['responseId', 'responseModel', 'providerThinkingLevel']) {
-    if (response[key] !== undefined && typeof response[key] !== 'string') {
-      fail(`has a ${key} that is no string`);
+    if (!isStringOrNone(response[key])) {
+      unusable(`has a ${key} that is no string`);
     }
   }
   if (!STOP_REASONS.has(String(response['stopReason']))) {
-    fail('has no stop reason');
+    unusable('has no stop reason');
   }
-  const blocks = Array.isArray(envelope['blocks'])
-    ? (envelope['blocks'] as unknown[])
-    : fail('has no blocks');
-  for (const [index, block] of blocks.entries()) {
-    if (
-      !isRecord(block) ||
-      !['text', 'reasoning', 'tool-call'].includes(String(block['type']))
-    ) {
-      fail(`has block ${index} of no kind`);
-    }
-    const fields = block as Record<string, unknown>;
-    for (const key of [
-      'textSignature',
-      'thinkingSignature',
-      'thoughtSignature',
-      'namespace',
-    ]) {
-      if (fields[key] !== undefined && typeof fields[key] !== 'string') {
-        fail(`has block ${index} whose ${key} is no string`);
-      }
-    }
-    if (
-      fields['redacted'] !== undefined &&
-      typeof fields['redacted'] !== 'boolean'
-    ) {
-      fail(`has block ${index} whose redacted is no boolean`);
+  return response as unknown as ReplayResponse;
+}
+
+function checkBlock(block: unknown, index: number): void {
+  if (!isRecord(block) || !REPLAY_TYPES.has(String(block['type']))) {
+    unusable(`has block ${index} of no kind`);
+  }
+  for (const key of [
+    'textSignature',
+    'thinkingSignature',
+    'thoughtSignature',
+    'namespace',
+  ]) {
+    if (!isStringOrNone(block[key])) {
+      unusable(`has block ${index} whose ${key} is no string`);
     }
   }
-  return {
-    response: response as unknown as ReplayResponse,
-    blocks: blocks as ReplayBlock[],
-  };
+  const redacted = block['redacted'];
+  if (redacted !== undefined && typeof redacted !== 'boolean') {
+    unusable(`has block ${index} whose redacted is no boolean`);
+  }
+}
+
+function isStringOrNone(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
+
+/** Fail, a message's replay state being of no use, as `why` says. */
+function unusable(why: string): never {
+  throw new ReplayError(`its replay state ${why}`);
 }
 
 /** A message with the replay state it was given, which must fit it. */
 function replayed(
   message: AssistantMessage,
-  {
-    response,
-    blocks,
-  }: {response: ReplayResponse; blocks: readonly ReplayBlock[]},
+  {response, blocks}: Replay,
 ): PiAssistant {
   if (response.model !== message.source.model) {
     throw new ReplayError(
@@ -255,62 +276,61 @@ function replayed(
       if (kept.type !== block.type) {
         throw new ReplayError(`has block ${index} of another kind`);
       }
-      switch (block.type) {
-        case 'text':
-          return {
-            type: 'text',
-            text: block.text,
-            ...(kept.type === 'text' && kept.textSignature !== undefined
-              ? {textSignature: kept.textSignature}
-              : {}),
-          } satisfies TextContent;
-        case 'reasoning':
-          return {
-            type: 'thinking',
-            thinking: block.text,
-            ...(kept.type === 'reasoning' &&
-            kept.thinkingSignature !== undefined
-              ? {thinkingSignature: kept.thinkingSignature}
-              : {}),
-            ...(kept.type === 'reasoning' && kept.redacted !== undefined
-              ? {redacted: kept.redacted}
-              : {}),
-          } satisfies ThinkingContent;
-        case 'tool-call':
-          return {
-            type: 'toolCall',
-            id: block.id,
-            name: block.name,
-            arguments: argumentsOf(block.arguments),
-            ...(kept.type === 'tool-call' && kept.thoughtSignature !== undefined
-              ? {thoughtSignature: kept.thoughtSignature}
-              : {}),
-            ...(kept.type === 'tool-call' && kept.namespace !== undefined
-              ? {namespace: kept.namespace}
-              : {}),
-          } satisfies ToolCall;
-        default:
-          throw new TypeError(
-            `no replayed block ${JSON.stringify(block satisfies never)}`,
-          );
-      }
+      return piBlockOf(block, kept);
     }),
     api: response.answered.api,
     provider: response.answered.provider,
     model: response.answered.id,
-    ...(response.responseId === undefined
-      ? {}
-      : {responseId: response.responseId}),
-    ...(response.responseModel === undefined
-      ? {}
-      : {responseModel: response.responseModel}),
-    ...(response.providerThinkingLevel === undefined
-      ? {}
-      : {providerThinkingLevel: response.providerThinkingLevel}),
+    ...namesOf(response),
     usage: noUsage(),
     stopReason: response.stopReason,
     timestamp: 0,
   };
+}
+
+/** A block, with what was kept of it, `kept`, which is of its kind. */
+function piBlockOf(
+  block: ReplayedBlock,
+  kept: ReplayBlock,
+): PiAssistant['content'][number] {
+  switch (block.type) {
+    case 'text': {
+      const {textSignature} = kept as ReplayText;
+      const text: TextContent = {type: 'text', text: block.text};
+      if (textSignature !== undefined) text.textSignature = textSignature;
+      return text;
+    }
+    case 'reasoning': {
+      const {thinkingSignature, redacted} = kept as ReplayReasoning;
+      const thinking: ThinkingContent = {
+        type: 'thinking',
+        thinking: block.text,
+      };
+      if (thinkingSignature !== undefined) {
+        thinking.thinkingSignature = thinkingSignature;
+      }
+      if (redacted !== undefined) thinking.redacted = redacted;
+      return thinking;
+    }
+    case 'tool-call': {
+      const {thoughtSignature, namespace} = kept as ReplayToolCall;
+      const call: ToolCall = {
+        type: 'toolCall',
+        id: block.id,
+        name: block.name,
+        arguments: argumentsOf(block.arguments),
+      };
+      if (thoughtSignature !== undefined) {
+        call.thoughtSignature = thoughtSignature;
+      }
+      if (namespace !== undefined) call.namespace = namespace;
+      return call;
+    }
+    default:
+      throw new TypeError(
+        `no replayed block ${JSON.stringify(block satisfies never)}`,
+      );
+  }
 }
 
 /**
@@ -354,15 +374,11 @@ function foreign(message: AssistantMessage): PiAssistant {
   };
 }
 
-/** Whether a block is one a replay state keeps. */
-function isReplayed(
-  block: ContentBlock,
-): block is Extract<ContentBlock, {type: 'text' | 'reasoning' | 'tool-call'}> {
-  return (
-    block.type === 'text' ||
-    block.type === 'reasoning' ||
-    block.type === 'tool-call'
-  );
+/** A block a replay state keeps. */
+type ReplayedBlock = Extract<ContentBlock, {type: ReplayBlock['type']}>;
+
+function isReplayed(block: ContentBlock): block is ReplayedBlock {
+  return REPLAY_TYPES.has(block.type);
 }
 
 /** A tool call's arguments, as pi-ai has them; `{}` for what is no object. */

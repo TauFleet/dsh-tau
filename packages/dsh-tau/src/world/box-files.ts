@@ -34,8 +34,10 @@ import type {
 import {applyHunks} from '@deepseek-ai/dsh-fs-patch';
 import type {PatchHunk} from '@deepseek-ai/dsh-fs-patch';
 import {
+  type DirEntry,
   type FileInfo,
   FileType,
+  type WriteFileRequest,
   WriteFileRequestSchema,
 } from '@sleepymug/fleet-protocol/box';
 import type {BoxApi} from '../harness.ts';
@@ -49,6 +51,13 @@ const BINARY_SAMPLE_BYTES = 8192;
 
 /** The largest file whose text before a write is kept, for a diff of it. */
 const DIFF_BASIS_MAX_BYTES = 10 * 1024 * 1024;
+
+/** What the box checks as it puts a file in place, and the mode it gives it. */
+interface WriteGuard {
+  exclusive?: boolean;
+  ifVersion?: string;
+  mode?: number;
+}
 
 /**
  * Where a path leads in the box, relative to `cwd`: its key, and the path as
@@ -158,41 +167,38 @@ export async function listDirIn(
   api: BoxApi,
   target: FsTarget,
 ): Promise<FsDirEntry[]> {
-  const folder = String(target.targetKey);
   const {entries} = await ask(`list "${target.displayPath}"`, () =>
-    api.listDir({path: folder}),
+    api.listDir({path: String(target.targetKey)}),
   );
+  const byName = [...entries].sort((a, b) => a.name.localeCompare(b.name));
   const listed: FsDirEntry[] = [];
-  for (const entry of [...entries].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  )) {
-    const {name} = entry;
-    const displayPath = posix.join(target.displayPath, name);
-    // A child of a folder whose path is where it leads leads where it is,
-    // unless it is a symlink.
-    const linked = entry.info?.type === FileType.SYMLINK;
-    const child = linked
-      ? await resolveIn(api, posix.join(folder, name), '/')
-      : {targetKey: FsTargetKey(posix.join(folder, name))};
-    const info = linked
-      ? await infoOf(
-          api,
-          String(child.targetKey),
-          true,
-          `list "${displayPath}"`,
-        )
-      : entry.info;
-    listed.push({
-      name,
-      type: info === undefined ? 'other' : kindOf(info),
-      target: {targetKey: child.targetKey, displayPath},
-      ...(info === undefined ? {} : {version: FsVersion(info.version)}),
-      ...(info !== undefined && kindOf(info) === 'file'
-        ? {size: Number(info.size)}
-        : {}),
-    });
+  for (const entry of byName) {
+    listed.push(await listedIn(api, target, entry));
   }
   return listed;
+}
+
+/** An entry of the folder `folder`, as dsh lists it. */
+async function listedIn(
+  api: BoxApi,
+  folder: FsTarget,
+  entry: DirEntry,
+): Promise<FsDirEntry> {
+  const {name} = entry;
+  const displayPath = posix.join(folder.displayPath, name);
+  const path = posix.join(String(folder.targetKey), name);
+  // A child of a folder whose path is where it leads leads where it is,
+  // unless it is a symlink.
+  let targetKey = FsTargetKey(path);
+  let info = entry.info;
+  if (info?.type === FileType.SYMLINK) {
+    ({targetKey} = await resolveIn(api, path, '/'));
+    info = await infoOf(api, String(targetKey), true, `list "${displayPath}"`);
+  }
+  const target = {targetKey, displayPath};
+  if (info === undefined) return {name, type: 'other', target};
+  const version = FsVersion(info.version);
+  return {name, type: kindOf(info), target, version, ...sizeOf(info)};
 }
 
 /**
@@ -220,46 +226,60 @@ export async function writeTextIn(
       'FS_NOT_REGULAR_FILE',
     );
   }
-  if (expected?.kind === 'replaceIfVersion') {
-    if (existing === undefined) {
-      throw new FsError(
-        `cannot write "${displayPath}": file no longer exists`,
-        'FS_STALE_VERSION',
-      );
-    }
-    if (existing.version !== expected.version) {
-      throw new FsError(
-        `cannot write "${displayPath}": file changed since it was read`,
-        'FS_STALE_VERSION',
-      );
-    }
-  } else if (expected?.kind === 'createIfAbsent' && existing !== undefined) {
-    throw new FsError(
-      `cannot overwrite existing "${displayPath}" without reading it first`,
-      'FS_NOT_OBSERVED',
-    );
-  }
+  checkIntent(existing, expected, displayPath);
   const before =
     existing !== undefined &&
     Buffer.byteLength(content, 'utf8') < DIFF_BASIS_MAX_BYTES
       ? await diffBasis(api, target, existing)
       : null;
-  const guard =
-    expected?.kind === 'createIfAbsent'
-      ? {exclusive: true}
-      : expected?.kind === 'replaceIfVersion'
-        ? {ifVersion: expected.version}
-        : {};
-  const version = await write(api, target, content, {
-    ...guard,
-    ...(mode === undefined ? {} : {mode}),
-  });
+  const guard = guardOf(expected);
+  if (mode !== undefined) guard.mode = mode;
+  const version = await write(api, target, content, guard);
   return {
     operation: existing === undefined ? 'create' : 'update',
     version,
     before,
     after: normalize(content),
   };
+}
+
+/** Refuse to write over `existing`, what is there, but as `expected` allows. */
+function checkIntent(
+  existing: FileInfo | undefined,
+  expected: FsWriteIntent | undefined,
+  displayPath: string,
+): void {
+  if (expected?.kind === 'createIfAbsent' && existing !== undefined) {
+    throw new FsError(
+      `cannot overwrite existing "${displayPath}" without reading it first`,
+      'FS_NOT_OBSERVED',
+    );
+  }
+  if (expected?.kind !== 'replaceIfVersion') return;
+  if (existing === undefined) {
+    throw new FsError(
+      `cannot write "${displayPath}": file no longer exists`,
+      'FS_STALE_VERSION',
+    );
+  }
+  if (existing.version !== expected.version) {
+    throw new FsError(
+      `cannot write "${displayPath}": file changed since it was read`,
+      'FS_STALE_VERSION',
+    );
+  }
+}
+
+/** What the box checks for `expected` as it writes. */
+function guardOf(expected: FsWriteIntent | undefined): WriteGuard {
+  switch (expected?.kind) {
+    case 'createIfAbsent':
+      return {exclusive: true};
+    case 'replaceIfVersion':
+      return {ifVersion: expected.version};
+    default:
+      return {};
+  }
 }
 
 /**
@@ -496,15 +516,13 @@ async function infoOf(
   follow: boolean,
   what: string,
 ): Promise<FileInfo | undefined> {
-  return (await ask(what, () => api.stat({path, follow}))).info;
+  const {info} = await ask(what, () => api.stat({path, follow}));
+  return info;
 }
 
 function kindOf(info: FileInfo): 'file' | 'directory' | 'other' {
-  return info.type === FileType.FILE
-    ? 'file'
-    : info.type === FileType.DIRECTORY
-      ? 'directory'
-      : 'other';
+  if (info.type === FileType.FILE) return 'file';
+  return info.type === FileType.DIRECTORY ? 'directory' : 'other';
 }
 
 function sizeOf(info: FileInfo): {size?: number} {
@@ -555,12 +573,13 @@ async function read(
   verb = 'read',
 ): Promise<Buffer> {
   return await ask(`${verb} "${target.displayPath}"`, async () => {
-    const chunks: Uint8Array[] = [];
-    for await (const {chunk} of api.readFile({
+    const request: {path: string; offset: bigint; length?: bigint} = {
       path: String(target.targetKey),
       offset: BigInt(offset),
-      ...(length === undefined ? {} : {length: BigInt(length)}),
-    })) {
+    };
+    if (length !== undefined) request.length = BigInt(length);
+    const chunks: Uint8Array[] = [];
+    for await (const {chunk} of api.readFile(request)) {
       chunks.push(chunk);
     }
     return Buffer.concat(chunks);
@@ -574,23 +593,12 @@ async function write(
   api: BoxApi,
   target: FsTarget,
   content: string,
-  guard: {exclusive?: boolean; ifVersion?: string; mode?: number},
+  guard: WriteGuard,
 ): Promise<FsVersion> {
   const {displayPath} = target;
   try {
-    const {version} = await api.writeFile(
-      streamOf(
-        create(WriteFileRequestSchema, {
-          request: {
-            case: 'start',
-            value: {path: String(target.targetKey), parents: true, ...guard},
-          },
-        }),
-        create(WriteFileRequestSchema, {
-          request: {case: 'chunk', value: Buffer.from(content, 'utf8')},
-        }),
-      ),
-    );
+    const requests = writeRequests(String(target.targetKey), content, guard);
+    const {version} = await api.writeFile(streamOf(...requests));
     return FsVersion(version);
   } catch (error) {
     const code = ConnectError.from(error).code;
@@ -610,6 +618,21 @@ async function write(
     }
     throw fsError(`write "${displayPath}"`, error);
   }
+}
+
+/** What the box is sent to write a file whole: its start, then its bytes. */
+function writeRequests(
+  path: string,
+  content: string,
+  guard: WriteGuard,
+): WriteFileRequest[] {
+  const bytes = Buffer.from(content, 'utf8');
+  return [
+    create(WriteFileRequestSchema, {
+      request: {case: 'start', value: {path, parents: true, ...guard}},
+    }),
+    create(WriteFileRequestSchema, {request: {case: 'chunk', value: bytes}}),
+  ];
 }
 
 /**

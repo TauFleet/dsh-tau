@@ -145,10 +145,8 @@ export class Registry {
   ): Promise<RunEntry> {
     return await this.writes.run(sessionId, async () => {
       const current = await this.get(sessionId);
-      const entry = {
-        ...current,
-        ...(typeof change === 'function' ? change(current) : change),
-      };
+      const changed = typeof change === 'function' ? change(current) : change;
+      const entry = {...current, ...changed};
       await this.write(entry);
       return entry;
     });
@@ -181,21 +179,14 @@ export class Registry {
 
   /** The ids of the sessions with an entry. */
   async list(): Promise<string[]> {
-    const names = await readdir(this.dir).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw error;
-    });
-    return names
-      .filter(name => name.endsWith('.json'))
-      .map(name => name.slice(0, -'.json'.length))
-      .filter(id => SESSION_ID.test(id));
+    const names = await this.names();
+    return entryIds(names).filter(id => SESSION_ID.test(id));
   }
 
   /** Every session's entry, oldest first. */
   async entries(): Promise<RunEntry[]> {
-    const entries = await Promise.all(
-      (await this.list()).map(sessionId => this.find(sessionId)),
-    );
+    const ids = await this.list();
+    const entries = await Promise.all(ids.map(id => this.find(id)));
     return entries
       .filter(entry => entry !== undefined)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -206,16 +197,17 @@ export class Registry {
    * while it set them up, or forgot them, left.
    */
   async orphans(): Promise<string[]> {
-    const names = await readdir(this.dir).catch((error: unknown) => {
+    const names = await this.names();
+    const entries = new Set(entryIds(names));
+    return names.filter(name => SESSION_ID.test(name) && !entries.has(name));
+  }
+
+  /** What the entries' folder holds, by name; nothing before it is made. */
+  private async names(): Promise<string[]> {
+    return await readdir(this.dir).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
     });
-    const entries = new Set(
-      names
-        .filter(name => name.endsWith('.json'))
-        .map(name => name.slice(0, -'.json'.length)),
-    );
-    return names.filter(name => SESSION_ID.test(name) && !entries.has(name));
   }
 
   /**
@@ -248,4 +240,11 @@ export class Registry {
     }
     return join(this.dir, `${sessionId}.json`);
   }
+}
+
+/** What the entries' files among `names` are named for. */
+function entryIds(names: string[]): string[] {
+  return names
+    .filter(name => name.endsWith('.json'))
+    .map(name => name.slice(0, -'.json'.length));
 }

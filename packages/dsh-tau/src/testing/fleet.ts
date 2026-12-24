@@ -1,46 +1,20 @@
 /**
  * fleet's gateway, for tests: a fake of the runs' {@link FleetPort}, whose
- * boxes are folders, each serving the box's API, `fleet.box.v1.Box`, in the
- * test's own process, as far as the runs, the box world and a harness use it:
- * trees put and got, what is at a path, programs spawned, as the test says
- * each ends, and terminals.
+ * boxes are folders, each serving the box's API in the test's own process
+ * (./box-api.ts).
  * @module @sleepymug/dsh-tau/testing/fleet
  */
 
-import {
-  lstat,
-  mkdir,
-  readlink,
-  rm,
-  stat,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
-import {basename, dirname, join} from 'node:path';
-import {create} from '@bufbuild/protobuf';
-import {timestampFromDate} from '@bufbuild/protobuf/wkt';
+import {mkdir, rm, symlink, writeFile} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
 import {
   Code,
   ConnectError,
   createClient,
   createRouterTransport,
-  type ConnectRouter,
 } from '@connectrpc/connect';
-import {
-  Box,
-  FileInfoSchema,
-  FileType,
-  GetResponseSchema,
-  SpawnResponseSchema,
-  TerminalResponseSchema,
-} from '@sleepymug/fleet-protocol/box';
+import {Box} from '@sleepymug/fleet-protocol/box';
 import {FailureSchema, Reason} from '@sleepymug/fleet-protocol/gateway';
-import {
-  packTree,
-  pathEntry,
-  unpackTree,
-  writeTar,
-} from '@sleepymug/fleet-protocol/pack';
 import type {BoxApi, CallerId} from '../harness.ts';
 import {
   type BoxSpec,
@@ -50,6 +24,7 @@ import {
   type FleetPort,
   holderOf,
 } from '../runs/ports.ts';
+import {FakeBoxApi, type Spawn} from './box-api.ts';
 
 /**
  * What the agent leaves in the box, by path: a file's text, null for a
@@ -86,17 +61,7 @@ export class KeptCaps {
   }
 
   create(cap: string, holder: CapHolder): void {
-    const line: string[] = [];
-    for (
-      let box = (('box' in holder) ? holder.box : undefined) as
-        string | undefined;
-      box !== undefined;
-      box = this.makers.get(box)
-    ) {
-      line.push(`box:${box}`);
-    }
-    line.push(`user:${'user' in holder ? holder.user : this.user}`);
-    for (const key of line) {
+    for (const key of this.lineOf(holder)) {
       const held = this.held.get(key) ?? new Set<string>();
       this.held.set(key, held);
       held.add(cap);
@@ -111,12 +76,28 @@ export class KeptCaps {
 
   /** The caps `caller` holds of `service`, each without its name. */
   of(caller: CallerId, service: string): string[] {
-    const holder = holderOf(caller);
-    const key = 'box' in holder ? `box:${holder.box}` : `user:${holder.user}`;
-    return [...(this.held.get(key) ?? [])]
+    const held = [...(this.held.get(keyOf(holderOf(caller))) ?? [])];
+    return held
       .filter(cap => cap.startsWith(`${service}:`))
       .map(cap => cap.slice(service.length + 1));
   }
+
+  /** Whom a cap made for `holder` is granted, each by its key. */
+  private lineOf(holder: CapHolder): string[] {
+    if ('user' in holder) return [keyOf(holder)];
+    const line: string[] = [];
+    let box: string | undefined = holder.box;
+    while (box !== undefined) {
+      line.push(keyOf({box}));
+      box = this.makers.get(box);
+    }
+    return [...line, keyOf({user: this.user})];
+  }
+}
+
+/** What the caps of `holder` are kept by. */
+function keyOf(holder: CapHolder): string {
+  return 'box' in holder ? `box:${holder.box}` : `user:${holder.user}`;
 }
 
 /**
@@ -149,8 +130,11 @@ interface FakeBox {
   state: BoxState;
   /** Whether what the agent left is in it yet. */
   left: boolean;
-  watchers: Set<(state: BoxState | 'removed') => void>;
+  watchers: Set<Watcher>;
 }
+
+/** What is told each state of a box. */
+type Watcher = (state: BoxState | 'removed') => void;
 
 /**
  * The gateway, as a record of what is done with its boxes, failing the
@@ -171,14 +155,7 @@ export class FakeFleet implements FleetPort {
    * How a process a box spawns, such as a run's init, ends, after writing what
    * it writes: by default at once, with 0, writing nothing.
    */
-  spawn: (
-    program: {argv: string[]; cwd: string},
-    write: (stream: 'stdout' | 'stderr', text: string) => void,
-    signal: AbortSignal,
-  ) => Promise<{code: number | null; signal: string | null}> = async () => ({
-    code: 0,
-    signal: null,
-  });
+  spawn: Spawn = async () => ({code: 0, signal: null});
   private boxCount = 0;
 
   constructor(
@@ -231,77 +208,36 @@ export class FakeFleet implements FleetPort {
   }
 
   box(id: string): FleetBoxPort {
-    const known = (reason = Reason.NO_BOX): FakeBox => {
-      const box = this.made.get(id);
-      if (box === undefined) throw failed(`no box ${id}`, reason);
-      return box;
-    };
-    const set = (box: FakeBox, state: BoxState): void => {
-      box.state = state;
-      for (const watcher of box.watchers) {
-        watcher(state);
-      }
-    };
-    const start = (box: FakeBox): void => {
-      if (box.state === 'started') return;
-      this.record('start', 'start');
-      set(box, 'started');
-    };
-    const stop = (box: FakeBox): void => {
-      this.record('stop', 'stop');
-      set(box, 'stopped');
-    };
-    const api: BoxApi = createClient(
-      Box,
-      createRouterTransport(
-        this.routes(id, () => {
-          const box = known(Reason.BOX_GONE);
-          if (box.state !== 'started') {
-            throw new ConnectError(
-              `${id} is not started`,
-              Code.FailedPrecondition,
-              undefined,
-              [{desc: FailureSchema, value: {reason: Reason.NOT_STARTED}}],
-            );
-          }
-          return box;
-        }),
-      ),
-    );
+    const served = new FakeBoxApi({
+      at: path => join(this.root(id), path),
+      reached: () => {
+        this.needStarted(id);
+      },
+      leave: () => this.leave(id),
+      record: (verb, call) => {
+        this.record(verb, call);
+      },
+      spawn: (...args) => this.spawn(...args),
+    });
+    const transport = createRouterTransport(router => {
+      served.routes(router);
+    });
+    const api: BoxApi = createClient(Box, transport);
     return {
       id,
       api,
-      watch: listener => {
-        const box = this.made.get(id);
-        listener(box?.state ?? 'removed');
-        box?.watchers.add(listener);
-        return () => {
-          box?.watchers.delete(listener);
-        };
+      watch: listener => this.watch(id, listener),
+      start: async () => {
+        this.start(id);
       },
-      async start() {
-        start(known(Reason.BOX_GONE));
+      stop: async () => {
+        const box = this.known(id);
+        this.record('stop', 'stop');
+        tell(box, 'stopped');
       },
-      async stop() {
-        stop(known());
-      },
-      remove: async () => {
-        const box = known();
-        this.record('remove', 'remove');
-        this.made.delete(id);
-        for (const watcher of box.watchers) {
-          watcher('removed');
-        }
-        await rm(this.root(id), {recursive: true, force: true});
-      },
-      async put(archive, to) {
-        async function* requests() {
-          yield {request: {case: 'path' as const, value: to}};
-          for await (const chunk of archive) {
-            yield {request: {case: 'chunk' as const, value: chunk}};
-          }
-        }
-        await api.put(requests());
+      remove: () => this.remove(id),
+      put: async (archive, to) => {
+        await api.put(putRequests(archive, to));
       },
       async *get(from) {
         for await (const {chunk} of api.get({path: from})) {
@@ -311,179 +247,59 @@ export class FakeFleet implements FleetPort {
     };
   }
 
-  /** The box `id`'s API, each call taking the box as `reached` gives it. */
-  private routes(
-    id: string,
-    reached: () => FakeBox,
-  ): (router: ConnectRouter) => void {
-    const record = (verb: string, call: string): void => {
-      this.record(verb, call);
-    };
-    const leave = (): Promise<void> => this.leave(id);
-    const spawn: FakeFleet['spawn'] = (...args) => this.spawn(...args);
-    const at = (path: string): string => join(this.root(id), path);
-    return router =>
-      router.service(Box, {
-        put: async requests => {
-          reached();
-          const iterator = requests[Symbol.asyncIterator]();
-          const first = await iterator.next();
-          const to =
-            first.done === true || first.value.request.case !== 'path'
-              ? ''
-              : first.value.request.value;
-          this.record('put', `put ${to}`);
-          async function* chunks() {
-            for (
-              let next = await iterator.next();
-              next.done !== true;
-              next = await iterator.next()
-            ) {
-              if (next.value.request.case === 'chunk') {
-                yield next.value.request.value;
-              }
-            }
-          }
-          await unpackTree(chunks(), at(to));
-          return {};
-        },
-        get: async function* ({path}) {
-          const box = reached();
-          record('get', `get ${path}`);
-          if (!box.left) {
-            box.left = true;
-            await leave();
-          }
-          const info = await lstat(at(path)).catch(() => undefined);
-          if (info === undefined) {
-            throw new ConnectError(`nothing at ${path}`, Code.NotFound);
-          }
-          const archive = info.isDirectory()
-            ? packTree(at(path))
-            : writeTar([(await pathEntry(at(path), basename(path))) as never]);
-          for await (const chunk of archive) {
-            yield create(GetResponseSchema, {chunk});
-          }
-        },
-        stat: async ({path, follow}) => {
-          const box = reached();
-          if (!box.left) {
-            box.left = true;
-            await this.leave(id);
-          }
-          const info = await (follow ? stat(at(path)) : lstat(at(path))).catch(
-            () => undefined,
-          );
-          if (info === undefined) return {};
-          const type = info.isFile()
-            ? FileType.FILE
-            : info.isDirectory()
-              ? FileType.DIRECTORY
-              : info.isSymbolicLink()
-                ? FileType.SYMLINK
-                : FileType.OTHER;
-          return {
-            info: create(FileInfoSchema, {
-              type,
-              size: BigInt(info.size),
-              mode: info.mode & 0o7777,
-              modified: timestampFromDate(info.mtime),
-              target: type === FileType.SYMLINK ? await readlink(at(path)) : '',
-              version: `${info.ino}:${info.size}:${info.mtimeMs}`,
-            }),
-          };
-        },
-        spawn: async function* (requests, context) {
-          reached();
-          const iterator = requests[Symbol.asyncIterator]();
-          const first = await iterator.next();
-          const start =
-            first.done === true || first.value.request.case !== 'start'
-              ? undefined
-              : first.value.request.value;
-          const program = {
-            argv: start?.program?.argv ?? [],
-            cwd: start?.program?.cwd ?? '/',
-          };
-          record('spawn', `spawn ${JSON.stringify(program)}`);
-          yield create(SpawnResponseSchema, {
-            response: {case: 'started', value: {pid: 1}},
-          });
-          const written: Array<{stream: 'stdout' | 'stderr'; text: string}> =
-            [];
-          const {code, signal} = await spawn(
-            program,
-            (stream, text) => {
-              written.push({stream, text});
-            },
-            context.signal,
-          );
-          for (const {stream, text} of written) {
-            yield create(SpawnResponseSchema, {
-              response: {case: stream, value: Buffer.from(text)},
-            });
-          }
-          yield create(SpawnResponseSchema, {
-            response: {
-              case: 'exit',
-              value: {...(code === null ? {} : {code}), signal: signal ?? ''},
-            },
-          });
-        },
-        // A terminal that writes back what is typed, and whose program exits,
-        // with 0, as `exit` is typed.
-        terminal: async function* (requests) {
-          reached();
-          const iterator = requests[Symbol.asyncIterator]();
-          const first = await iterator.next();
-          const start =
-            first.done === true || first.value.request.case !== 'start'
-              ? undefined
-              : first.value.request.value;
-          record(
-            'terminal',
-            `terminal ${JSON.stringify({
-              argv: start?.program?.argv ?? [],
-              cwd: start?.program?.cwd ?? '/',
-              cols: start?.size?.cols,
-              rows: start?.size?.rows,
-            })}`,
-          );
-          yield create(TerminalResponseSchema, {
-            response: {case: 'started', value: {pid: 1}},
-          });
-          for (
-            let next = await iterator.next();
-            next.done !== true;
-            next = await iterator.next()
-          ) {
-            const {request} = next.value;
-            if (request.case === 'resize') {
-              record(
-                'resize',
-                `resize ${request.value.cols}x${request.value.rows}`,
-              );
-            } else if (request.case === 'input') {
-              if (Buffer.from(request.value).toString() === 'exit\n') {
-                yield create(TerminalResponseSchema, {
-                  response: {case: 'exit', value: {code: 0, signal: ''}},
-                });
-                return;
-              }
-              yield create(TerminalResponseSchema, {
-                response: {case: 'output', value: request.value},
-              });
-            }
-          }
-        },
-      });
+  /** The box `id`; none fails, as the gateway does, for `reason`. */
+  private known(id: string, reason: Reason = Reason.NO_BOX): FakeBox {
+    const box = this.made.get(id);
+    if (box === undefined) throw failed(`no box ${id}`, reason);
+    return box;
   }
 
-  /** Put what the agent left in the box `id`, as `left` says. */
+  /** Refuse a call of the box `id`'s API, unless it is started. */
+  private needStarted(id: string): void {
+    const {state} = this.known(id, Reason.BOX_GONE);
+    if (state === 'started') return;
+    throw new ConnectError(
+      `${id} is not started`,
+      Code.FailedPrecondition,
+      undefined,
+      [{desc: FailureSchema, value: {reason: Reason.NOT_STARTED}}],
+    );
+  }
+
+  private watch(id: string, listener: Watcher): () => void {
+    const box = this.made.get(id);
+    listener(box?.state ?? 'removed');
+    box?.watchers.add(listener);
+    return () => {
+      box?.watchers.delete(listener);
+    };
+  }
+
+  private start(id: string): void {
+    const box = this.known(id, Reason.BOX_GONE);
+    if (box.state === 'started') return;
+    this.record('start', 'start');
+    tell(box, 'started');
+  }
+
+  private async remove(id: string): Promise<void> {
+    const box = this.known(id);
+    this.record('remove', 'remove');
+    this.made.delete(id);
+    for (const watcher of box.watchers) {
+      watcher('removed');
+    }
+    await rm(this.root(id), {recursive: true, force: true});
+  }
+
+  /** Put what the agent left in the box `id`, as `left` says, once. */
   private async leave(id: string): Promise<void> {
-    for (const [path, what] of Object.entries(this.left).sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
+    const box = this.known(id);
+    if (box.left) return;
+    box.left = true;
+    const left = Object.entries(this.left);
+    left.sort(([a], [b]) => a.localeCompare(b));
+    for (const [path, what] of left) {
       const at = join(this.root(id), path);
       await mkdir(dirname(at), {recursive: true});
       if (what === null) {
@@ -502,5 +318,21 @@ export class FakeFleet implements FleetPort {
     if (verb === this.failing) {
       throw new ConnectError(`${verb} failed`, this.code);
     }
+  }
+}
+
+/** Put a box in `state`, and tell who watches it. */
+function tell(box: FakeBox, state: BoxState): void {
+  box.state = state;
+  for (const watcher of box.watchers) {
+    watcher(state);
+  }
+}
+
+/** What a put of `archive` into the folder `to` asks: where, then its bytes. */
+async function* putRequests(archive: AsyncIterable<Uint8Array>, to: string) {
+  yield {request: {case: 'path' as const, value: to}};
+  for await (const chunk of archive) {
+    yield {request: {case: 'chunk' as const, value: chunk}};
   }
 }

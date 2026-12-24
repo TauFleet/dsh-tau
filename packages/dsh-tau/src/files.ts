@@ -195,7 +195,7 @@ async function fetch(
   place: string,
   into: string,
 ): Promise<boolean> {
-  const info = (await box.api.stat({path: place})).info;
+  const {info} = await box.api.stat({path: place});
   if (info === undefined) return false;
   const to =
     info.type === FileType.DIRECTORY
@@ -221,7 +221,8 @@ async function leaveOut(
   path: string,
   leave: (path: string) => boolean,
 ): Promise<void> {
-  if (!(await lstat(dir)).isDirectory()) return;
+  const info = await lstat(dir);
+  if (!info.isDirectory()) return;
   for (const name of await readdir(dir)) {
     const inner = path === '' ? name : `${path}/${name}`;
     const at = join(dir, name);
@@ -279,5 +280,6 @@ function depth(place: string): number {
 
 /** Whether anything is at `path`, a symlink itself included. */
 async function exists(path: string): Promise<boolean> {
-  return (await lstat(path).catch(() => undefined)) !== undefined;
+  const info = await lstat(path).catch(() => undefined);
+  return info !== undefined;
 }

@@ -4,7 +4,7 @@
  * together from the runs and their boxes, `ctx.tauRuns` (../runs/plugin.ts),
  * and dsh's sessions (../dsh/sessions.ts), each made with its harness's agent
  * preset; serves each harness's service through fleet's gateway
- * (./serve.ts), from as long as the harness is served until it is closed, or
+ * (./serving.ts), from as long as the harness is served until it is closed, or
  * this plugin unloads; has it follow which sessions dsh archives, whose runs
  * have no box (../dsh/archive.ts), each session a run's session starts, as
  * a subagent, join its run (../dsh/members.ts), and the agent of a run's
@@ -20,21 +20,13 @@ import {followArchived} from '../dsh/archive.ts';
 import {followMembers} from '../dsh/members.ts';
 import {dshSessions} from '../dsh/sessions.ts';
 import {followTurns} from '../dsh/turns.ts';
-import type {
-  TauBackend,
-  Caller,
-  Harness,
-  HarnessBackend,
-  Served,
-} from '../harness.ts';
 import {systemPlatform} from '../platform.ts';
 import {fleetOf} from '../runs/fleet.ts';
 import type {} from '../services.ts';
 import {messageOf} from '../util/error.ts';
-import {backendFor} from './backend.ts';
 import {Reaper} from './reaper.ts';
-import {serviceOf} from './serve.ts';
 import {RunService} from './service.ts';
+import {ServingBackend} from './serving.ts';
 
 export const name = 'tau-backend';
 export const inject: string[] = [
@@ -54,7 +46,8 @@ export interface Config {
   archiveGraceMs?: number;
 }
 
-export async function apply(ctx: Context, config: Config): Promise<void> {
+/** The archive grace the config gives, checked; undefined for none. */
+function graceOf(config: Config): number | undefined {
   const archiveGraceMs = config?.archiveGraceMs;
   if (
     archiveGraceMs !== undefined &&
@@ -66,22 +59,32 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       `${name}: archiveGraceMs, if given, is a number of milliseconds, 0 or more`,
     );
   }
+  return archiveGraceMs;
+}
+
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  const archiveGraceMs = graceOf(config);
   const platform = systemPlatform();
+  const {log} = platform;
   const runs = ctx.tauRuns;
   const fleet = fleetOf(ctx.fleet);
   const service = new RunService({
     runs,
-    sessions: dshSessions(ctx, {log: platform.log}),
+    sessions: dshSessions(ctx, {log}),
     fleet,
     platform,
-    ...(archiveGraceMs === undefined ? {} : {archiveGraceMs}),
+    archiveGraceMs,
   });
   const reaper = new Reaper({reap: now => service.reap(now), platform});
-  const served = new Set<Served>();
+  const backend = new ServingBackend({
+    register: definition => ctx.fleet.serve(definition),
+    runs,
+    service,
+    fleet,
+    log,
+  });
   const close = async (): Promise<void> => {
-    for (const harness of served) {
-      harness.close();
-    }
+    backend.close();
     await reaper.stop();
     await service.close();
   };
@@ -90,9 +93,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     ctx.effect(() => close, 'tau-backend runs');
     followArchived(ctx, archived => {
       service.followArchive(archived).catch((error: unknown) => {
-        platform.log(
-          `could not follow the archived sessions: ${messageOf(error)}`,
-        );
+        log(`could not follow the archived sessions: ${messageOf(error)}`);
       });
     });
     followMembers(ctx, runs);
@@ -103,36 +104,5 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     await close();
     throw error;
   }
-  const backend: TauBackend = {
-    async serve<H>(harness: Harness<H>): Promise<Served<H>> {
-      const detach = runs.attach(harness as Harness);
-      const forCaller = (caller: Caller): HarnessBackend<H> =>
-        backendFor(service, fleet, harness, caller);
-      let registration;
-      try {
-        registration = await ctx.fleet.serve(
-          serviceOf(harness, runs.serviceId, forCaller, box =>
-            runs.runOfBox(box),
-          ),
-        );
-      } catch (error) {
-        detach();
-        throw error;
-      }
-      const {spec} = registration;
-      const one: Served<H> = {
-        spec,
-        backendFor: forCaller,
-        close: () => {
-          served.delete(one as Served);
-          registration.close();
-          detach();
-        },
-      };
-      served.add(one as Served);
-      platform.log(`serving ${harness.service.name}`);
-      return one;
-    },
-  };
   ctx.provide('tauBackend', backend);
 }

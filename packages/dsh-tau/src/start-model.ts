@@ -76,12 +76,12 @@ export function startModelOf(
       `${row}: provider and model are given together, or neither, for dsh's default model`,
     );
   }
-  return {
-    ...(provider !== undefined && model !== undefined
-      ? {route: {provider, model}}
-      : {}),
-    ...(reasoningEffort !== undefined ? {reasoningEffort} : {}),
-  };
+  const start: {-readonly [K in keyof StartModel]: StartModel[K]} = {};
+  if (provider !== undefined && model !== undefined) {
+    start.route = {provider, model};
+  }
+  if (reasoningEffort !== undefined) start.reasoningEffort = reasoningEffort;
+  return start;
 }
 
 /**

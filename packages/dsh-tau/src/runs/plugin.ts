@@ -58,7 +58,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     platform,
     serviceId: await serviceId(paths.serviceId, platform),
     boxesProject: paths.boxes,
-    ...(idleStopMs === undefined ? {} : {idleStopMs}),
+    idleStopMs,
   });
   await runs.load();
   ctx.provide('tauRuns', runs);

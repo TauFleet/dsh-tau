@@ -97,106 +97,16 @@ export async function* chunksOf(
     switch (event.type) {
       case 'start':
         break;
-      case 'text_start':
-        yield {
-          type: 'block-start',
-          index: event.contentIndex,
-          blockType: 'text',
-        };
-        break;
-      case 'text_delta':
-        yield {
-          type: 'text-delta',
-          index: event.contentIndex,
-          text: event.delta,
-        };
-        break;
-      case 'text_end':
-        yield {
-          type: 'block-end',
-          index: event.contentIndex,
-          block: {type: 'text', text: event.content},
-        };
-        break;
-      case 'thinking_start':
-        yield {
-          type: 'block-start',
-          index: event.contentIndex,
-          blockType: 'reasoning',
-        };
-        break;
-      case 'thinking_delta':
-        yield {
-          type: 'reasoning-delta',
-          index: event.contentIndex,
-          text: event.delta,
-        };
-        break;
-      case 'thinking_end':
-        yield {
-          type: 'block-end',
-          index: event.contentIndex,
-          block: {type: 'reasoning', text: event.content},
-        };
-        break;
-      case 'toolcall_start':
-        yield {
-          type: 'block-start',
-          index: event.contentIndex,
-          blockType: 'tool-call',
-        };
-        break;
-      case 'toolcall_delta': {
-        const call = event.partial.content[event.contentIndex];
-        yield {
-          type: 'tool-call-delta',
-          index: event.contentIndex,
-          id: ToolCallId(call?.type === 'toolCall' ? call.id : ''),
-          ...(call?.type === 'toolCall' && call.name !== ''
-            ? {name: call.name}
-            : {}),
-          argumentsDelta: event.delta,
-        };
-        break;
-      }
-      case 'toolcall_end':
-        yield {
-          type: 'block-end',
-          index: event.contentIndex,
-          block: {
-            type: 'tool-call',
-            id: ToolCallId(event.toolCall.id),
-            name: event.toolCall.name,
-            arguments: JSON.stringify(event.toolCall.arguments),
-          },
-        };
-        break;
-      case 'done': {
+      case 'done':
         yield {type: 'usage', usage: usageOf(event.message.usage)};
-        const reason = endedWith(event.message, model.contextWindow);
-        yield {
-          type: 'finish',
-          reason,
-          ...(reason.kind === 'error'
-            ? {}
-            : {
-                replayState: replayOf(
-                  event.message,
-                  model.model,
-                  model.answered,
-                ),
-              }),
-        };
+        yield finishOf(event.message, model);
         return;
-      }
       case 'error':
         yield {type: 'usage', usage: usageOf(event.error.usage)};
         yield {type: 'finish', reason: failedWith(event.error, exchanged())};
         return;
       default:
-        throw new TypeError(
-          `no pi-ai event ${JSON.stringify(event satisfies never)}`,
-        );
+        yield blockChunkOf(event);
     }
   }
   throw new LlmError(
@@ -205,22 +115,100 @@ export async function* chunksOf(
   );
 }
 
+/** An event of a block's: its start, a piece of it, or its end. */
+type BlockEvent = Exclude<
+  AssistantMessageEvent,
+  {type: 'start' | 'done' | 'error'}
+>;
+
+/** An event of a block's, as dsh's chunk. */
+function blockChunkOf(event: BlockEvent): StreamChunk {
+  const index = event.contentIndex;
+  switch (event.type) {
+    case 'text_start':
+      return {type: 'block-start', index, blockType: 'text'};
+    case 'text_delta':
+      return {type: 'text-delta', index, text: event.delta};
+    case 'text_end':
+      return {
+        type: 'block-end',
+        index,
+        block: {type: 'text', text: event.content},
+      };
+    case 'thinking_start':
+      return {type: 'block-start', index, blockType: 'reasoning'};
+    case 'thinking_delta':
+      return {type: 'reasoning-delta', index, text: event.delta};
+    case 'thinking_end':
+      return {
+        type: 'block-end',
+        index,
+        block: {type: 'reasoning', text: event.content},
+      };
+    case 'toolcall_start':
+      return {type: 'block-start', index, blockType: 'tool-call'};
+    case 'toolcall_delta':
+      return toolCallDeltaOf(event);
+    case 'toolcall_end':
+      return {
+        type: 'block-end',
+        index,
+        block: {
+          type: 'tool-call',
+          id: ToolCallId(event.toolCall.id),
+          name: event.toolCall.name,
+          arguments: JSON.stringify(event.toolCall.arguments),
+        },
+      };
+    default:
+      throw new TypeError(
+        `no pi-ai event ${JSON.stringify(event satisfies never)}`,
+      );
+  }
+}
+
+/** A piece of a tool call's arguments, with its name once it is known. */
+function toolCallDeltaOf(
+  event: Extract<BlockEvent, {type: 'toolcall_delta'}>,
+): StreamChunk {
+  const block = event.partial.content[event.contentIndex];
+  const call = block?.type === 'toolCall' ? block : undefined;
+  const chunk: Extract<StreamChunk, {type: 'tool-call-delta'}> = {
+    type: 'tool-call-delta',
+    index: event.contentIndex,
+    id: ToolCallId(call === undefined ? '' : call.id),
+    argumentsDelta: event.delta,
+  };
+  if (call !== undefined && call.name !== '') chunk.name = call.name;
+  return chunk;
+}
+
+/** The end of a response that did not fail, or that dsh calls a failure. */
+function finishOf(message: PiAssistant, model: Answering): StreamChunk {
+  const reason = endedWith(message, model.contextWindow);
+  if (reason.kind === 'error') return {type: 'finish', reason};
+  const replayState = replayOf(message, model.model, model.answered);
+  return {type: 'finish', reason, replayState};
+}
+
 /**
  * pi-ai's usage, as dsh counts it: its input, which pi-ai counts without what
  * was read from or written to a cache, those, and its output, the reasoning in
  * it.
  */
 export function usageOf(usage: Usage): TokenUsage {
-  return {
+  const {cacheRead, cacheWrite, reasoning} = usage;
+  const counted: TokenUsage = {
     inputTokens: usage.input,
     outputTokens: usage.output,
     totalTokens: usage.totalTokens,
-    ...(usage.cacheRead > 0 ? {cacheReadTokens: usage.cacheRead} : {}),
-    ...(usage.cacheWrite > 0 ? {cacheWriteTokens: usage.cacheWrite} : {}),
-    ...(usage.reasoning === undefined || usage.reasoning === 0
-      ? {}
-      : {reasoningTokens: usage.reasoning}),
   };
+  if (cacheRead > 0) counted.cacheReadTokens = cacheRead;
+  if (cacheWrite > 0) counted.cacheWriteTokens = cacheWrite;
+  if (reasoning !== undefined && reasoning !== 0) {
+    counted.reasoningTokens = reasoning;
+  }
+  return counted;
 }
 
 /**
@@ -278,19 +266,7 @@ function failedWith(message: PiAssistant, exchanged: Exchanged): FinishReason {
     });
   }
   const {failure, refused} = exchanged;
-  if (failure !== undefined) {
-    return failed({
-      message: text,
-      code: codeOfFailure(failure),
-      ...(failure.status === undefined ? {} : {status: failure.status}),
-      ...(failure.retryAfterMs === undefined
-        ? {}
-        : {providerRetryAfterMs: failure.retryAfterMs}),
-      ...(failure.requestId === undefined
-        ? {}
-        : {requestId: ProviderRequestId(failure.requestId)}),
-    });
-  }
+  if (failure !== undefined) return failed(saidFailure(text, failure));
   if (refused !== undefined) {
     return failed({message: text, code: codeOfRefusal(refused)});
   }
@@ -299,6 +275,19 @@ function failedWith(message: PiAssistant, exchanged: Exchanged): FinishReason {
     message: text,
     code: exchanged.ended ? 'STREAM_CLOSED' : 'MALFORMED_RESPONSE',
   });
+}
+
+/** A failure the gateway said, with what its provider said of it. */
+function saidFailure(message: string, failure: ModelFailure): LlmFailure {
+  const {status, retryAfterMs, requestId} = failure;
+  const said: {-readonly [K in keyof LlmFailure]: LlmFailure[K]} = {
+    message,
+    code: codeOfFailure(failure),
+  };
+  if (status !== undefined) said.status = status;
+  if (retryAfterMs !== undefined) said.providerRetryAfterMs = retryAfterMs;
+  if (requestId !== undefined) said.requestId = ProviderRequestId(requestId);
+  return said;
 }
 
 /** A response that failed so. */

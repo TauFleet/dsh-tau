@@ -27,8 +27,10 @@ import {
   type Admit,
   type Caller,
   type CallerId,
+  type CollectBox,
   type FurnishBox,
   type Harness,
+  type Outputs,
   type PlannedRun,
   type RunBox,
   type RunFolder,
@@ -38,6 +40,7 @@ import {
 import type {Platform} from '../platform.ts';
 import {messageOf} from '../util/error.ts';
 import {
+  type BoxSpec,
   type FleetBoxPort,
   type FleetPort,
   type Held,
@@ -239,22 +242,7 @@ export class Runs implements RunBoxes, RunLifecycle {
     const folder = this.folder(sessionId);
     await mkdir(folder.dir, {recursive: true, mode: 0o700});
     try {
-      let admission: Admission<unknown>;
-      try {
-        admission = await admit(folder, signal);
-      } catch (error) {
-        // A call that does not fit its agent, or breaks the spec, is its
-        // caller's to change.
-        if (error instanceof ConnectError) throw error;
-        throw new ConnectError(
-          messageOf(error),
-          Code.InvalidArgument,
-          undefined,
-          undefined,
-          error,
-        );
-      }
-      const {run} = admission;
+      const {run, harness: kept} = await admitted(admit, folder, signal);
       const entry: RunEntry = {
         sessionId,
         service: harness.service.name,
@@ -269,7 +257,7 @@ export class Runs implements RunBoxes, RunLifecycle {
         files: {...run.files},
         cwd: run.cwd,
         boxAsk: run.box,
-        harness: admission.harness,
+        harness: kept,
         createdAt: this.platform.now().toISOString(),
       };
       return await this.setUp(harness, entry, signal);
@@ -284,13 +272,9 @@ export class Runs implements RunBoxes, RunLifecycle {
     planned: RunEntry,
     signal: AbortSignal,
   ): Promise<Started> {
-    const {sessionId} = planned;
-    const {caller} = planned;
-    const id = await this.makeBox(
-      harness,
-      planned,
-      caller.kind === 'client' ? undefined : caller.box,
-    );
+    const {sessionId, caller} = planned;
+    const maker = caller.kind === 'client' ? undefined : caller.box;
+    const id = await this.makeBox(harness, planned, maker);
     const entry = {...planned, box: id};
     const box = this.fleet.box(id);
     const cap = runCap(entry.service, sessionId);
@@ -331,23 +315,17 @@ export class Runs implements RunBoxes, RunLifecycle {
     entry: RunEntry,
     maker: string | undefined,
   ): Promise<string> {
-    const {image, env, labels, grant = []} = entry.boxAsk;
-    const parent: Record<string, string> =
-      entry.caller.kind === 'run' ? {[LABELS.parent]: entry.caller.run} : {};
+    const {image, env, grant = []} = entry.boxAsk;
+    const grants = new Set([...(harness.grant ?? []), ...grant]);
+    const spec: BoxSpec = {
+      labels: labelsOf(entry),
+      env: {...env},
+      grant: [...grants],
+    };
+    if (maker !== undefined) spec.maker = maker;
+    if (image !== undefined) spec.image = image;
     try {
-      return await this.fleet.create({
-        labels: {
-          ...labels,
-          [LABELS.session]: entry.sessionId,
-          [LABELS.service]: entry.service,
-          [LABELS.agent]: entry.agent,
-          ...parent,
-        },
-        env: {...env},
-        grant: [...new Set([...(harness.grant ?? []), ...grant])],
-        ...(maker === undefined ? {} : {maker}),
-        ...(image === undefined ? {} : {image}),
-      });
+      return await this.fleet.create(spec);
     } catch (error) {
       if (image === undefined || reasonOf(error) !== Reason.NO_IMAGE) {
         throw error;
@@ -383,19 +361,7 @@ export class Runs implements RunBoxes, RunLifecycle {
           `the harness that serves ${entry.service} is not served here now`,
         );
       }
-      const {caller} = entry;
-      const calling =
-        caller.kind === 'run' ? this.runs.get(caller.run)?.box.box : undefined;
-      if (caller.kind === 'run' && calling === undefined) {
-        throw new Error(
-          `the run ${caller.run}, which started it, is not here now, whose box it is made for`,
-        );
-      }
-      id = await this.makeBox(
-        harness,
-        entry,
-        caller.kind === 'client' ? undefined : (calling ?? caller.box),
-      );
+      id = await this.makeBox(harness, entry, this.makerNow(entry.caller));
       for (const started of await this.startedBy(sessionId)) {
         await this.fleet.createCap(runCap(started.service, started.sessionId), {
           box: id,
@@ -428,6 +394,22 @@ export class Runs implements RunBoxes, RunLifecycle {
         {cause: error},
       );
     }
+  }
+
+  /**
+   * The box a run's box is set up again for: the one its submitter calls from
+   * now, a calling run's as that is now; none for a client.
+   */
+  private makerNow(caller: CallerId): string | undefined {
+    if (caller.kind === 'client') return undefined;
+    if (caller.kind === 'box') return caller.box;
+    const calling = this.runs.get(caller.run);
+    if (calling === undefined) {
+      throw new Error(
+        `the run ${caller.run}, which started it, is not here now, whose box it is made for`,
+      );
+    }
+    return calling.box.box;
   }
 
   /** The runs not released that `sessionId` started, and theirs, on down. */
@@ -523,24 +505,26 @@ export class Runs implements RunBoxes, RunLifecycle {
       const entry = await this.registry.get(sessionId);
       const kept = this.registry.files(sessionId);
       await mkdir(kept.folder, {recursive: true, mode: 0o700});
-      const harness = this.harnesses.get(entry.service);
       return await packIn(
         running,
         outcome,
         entry.files,
         kept.result,
         this.folder(sessionId).scratch(),
-        harness?.collect === undefined
-          ? undefined
-          : (box, into) =>
-              (harness.collect as NonNullable<Harness['collect']>)(
-                this.plannedOf(entry),
-                box,
-                into,
-                signal,
-              ),
+        this.gathering(entry, signal),
       );
     });
+  }
+
+  /** How a run's harness gets its outputs back, if it does so itself. */
+  private gathering(
+    entry: RunEntry,
+    signal: AbortSignal,
+  ): ((box: CollectBox, into: string) => Promise<Outputs>) | undefined {
+    const harness = this.harnesses.get(entry.service);
+    const collect = harness?.collect?.bind(harness);
+    if (collect === undefined) return undefined;
+    return (box, into) => collect(this.plannedOf(entry), box, into, signal);
   }
 
   /**
@@ -786,6 +770,42 @@ export class Runs implements RunBoxes, RunLifecycle {
     kept.follow();
     return kept;
   }
+}
+
+/**
+ * What a harness's `admit` gives. A failure that is no refusal of Connect's is
+ * a call that does not fit its agent, or breaks the spec, which is its
+ * caller's to change.
+ */
+async function admitted(
+  admit: Admit<unknown>,
+  folder: RunFolder,
+  signal: AbortSignal,
+): Promise<Admission<unknown>> {
+  try {
+    return await admit(folder, signal);
+  } catch (error) {
+    if (error instanceof ConnectError) throw error;
+    throw new ConnectError(
+      messageOf(error),
+      Code.InvalidArgument,
+      undefined,
+      undefined,
+      error,
+    );
+  }
+}
+
+/** The labels of a run's box: its harness's, under dsh-tau's, which win. */
+function labelsOf(entry: RunEntry): Record<string, string> {
+  const labels: Record<string, string> = {
+    ...entry.boxAsk.labels,
+    [LABELS.session]: entry.sessionId,
+    [LABELS.service]: entry.service,
+    [LABELS.agent]: entry.agent,
+  };
+  if (entry.caller.kind === 'run') labels[LABELS.parent] = entry.caller.run;
+  return labels;
 }
 
 /** A box as a harness furnishes it. */

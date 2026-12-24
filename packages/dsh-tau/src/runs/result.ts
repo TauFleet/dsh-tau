@@ -58,41 +58,56 @@ export async function packIn(
       const running = await box();
       await mkdir(scratch, {recursive: true});
       const at = await gather(collecting(running), scratch);
-      await pipeline(
-        Readable.from(collect(ended, files, at, scratch)),
-        createWriteStream(file, {mode: 0o600}),
-      );
-      // As the caller's adaptor reads it, so a result that would not fit its
-      // run is not kept.
-      const {json, contents} = await decodeResult(createReadStream(file));
-      checkReport(json, files);
-      for await (const content of contents) {
-        for await (const _ of content.entries) {
-          // Read to the end, as the adaptor reads a result.
-        }
-      }
-      return json.failure === undefined
-        ? {ok: json.ok, text: json.text}
-        : {ok: json.ok, text: json.text, failure: json.failure};
+      await keep(collect(ended, files, at, scratch), file);
+      return await readBack(file, files);
     } catch (error) {
       if (unreachable(error)) throw error;
       // A run that failed keeps why it did, and gives back nothing.
       if (ended.ok) {
+        const why = inBox(messageOf(error), scratch);
         ended = {
           ok: false,
           text: outcome.text,
-          failure: `could not get back what the run gave: ${inBox(messageOf(error), scratch)}`,
+          failure: `could not get back what the run gave: ${why}`,
         };
       }
     }
-    await pipeline(
-      Readable.from(packResult({...ended, outputs: {}}, {})),
-      createWriteStream(file, {mode: 0o600}),
-    );
+    await keep(packResult({...ended, outputs: {}}, {}), file);
     return ended;
   } finally {
     await removeTree(scratch);
   }
+}
+
+/** Write the result's archive to `file`, over one there. */
+async function keep(
+  archive: AsyncIterable<Uint8Array>,
+  file: string,
+): Promise<void> {
+  await pipeline(
+    Readable.from(archive),
+    createWriteStream(file, {mode: 0o600}),
+  );
+}
+
+/**
+ * Read the result kept in `file` to its end, as the caller's adaptor reads it,
+ * so that one that would not fit its run, of files `files`, is not kept.
+ * @returns how the run ended, as the result has it.
+ */
+async function readBack(
+  file: string,
+  files: Envelope['files'],
+): Promise<Outcome> {
+  const {json, contents} = await decodeResult(createReadStream(file));
+  checkReport(json, files);
+  for await (const content of contents) {
+    for await (const _ of content.entries) {
+      // Read, and checked as it is.
+    }
+  }
+  const {ok, text, failure} = json;
+  return failure === undefined ? {ok, text} : {ok, text, failure};
 }
 
 /**
@@ -107,32 +122,41 @@ function collect(
   at: Outputs,
   scratch: string,
 ): AsyncIterable<Uint8Array> {
-  let result = outcome;
-  if (result.ok) {
-    try {
-      checkOutputs({files}, at);
-    } catch (error) {
-      result = {
-        ok: false,
-        text: outcome.text,
-        failure: inBox(messageOf(error), scratch),
-      };
-    }
-  }
+  const result = checked(outcome, files, at, scratch);
   // Every output of a run that succeeded, and each that fits of one that
   // failed.
-  const given = result.ok
-    ? Object.entries(files).flatMap(([name, {mode}]) =>
-        mode === 'in' ? [] : [name],
-      )
-    : fittingOutputs({files}, at);
+  const given = result.ok ? outputsOf(files) : fittingOutputs({files}, at);
   const outputs: {[name: string]: Output} = {};
   const sources: {[name: string]: string} = {};
   for (const name of given) {
-    sources[name] = at[name] as string;
-    outputs[name] = {kind: kindAt(sources[name])};
+    const source = at[name] as string;
+    sources[name] = source;
+    outputs[name] = {kind: kindAt(source)};
   }
   return packResult({...result, outputs}, sources);
+}
+
+/** `outcome`, or a failure, for a success whose outputs do not fit. */
+function checked(
+  outcome: Outcome,
+  files: Envelope['files'],
+  at: Outputs,
+  scratch: string,
+): Outcome {
+  if (!outcome.ok) return outcome;
+  try {
+    checkOutputs({files}, at);
+    return outcome;
+  } catch (error) {
+    const failure = inBox(messageOf(error), scratch);
+    return {ok: false, text: outcome.text, failure};
+  }
+}
+
+/** The names of the files a run gives back. */
+function outputsOf(files: Envelope['files']): string[] {
+  const outputs = Object.entries(files).filter(([, {mode}]) => mode !== 'in');
+  return outputs.map(([name]) => name);
 }
 
 /** A run's box, as its outputs are got from it. */

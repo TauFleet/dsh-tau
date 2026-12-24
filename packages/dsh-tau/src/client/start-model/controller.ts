@@ -148,38 +148,15 @@ export class StartModelController {
   }
 
   async save(): Promise<void> {
-    const snapshot = this.form.getSnapshot();
     const draft = this.draft;
-    if (
-      draft === undefined ||
-      this.saving ||
-      this.conflicted ||
-      !snapshot.writable ||
-      this.matches(draft)
-    ) {
-      return;
-    }
+    if (draft === undefined || !this.savable(draft)) return;
     const generation = this.saveGeneration;
     this.saving = true;
     this.failed = false;
     this.publish();
-    const set = (
-      field: keyof StartModelValue,
-      value: string | null,
-    ): SettingsPathOpView =>
-      value === null
-        ? {op: 'unset', path: [field]}
-        : {op: 'set', path: [field], value};
     let accepted = false;
     try {
-      accepted = await this.form.mutate(
-        [
-          set('provider', draft.route?.provider ?? null),
-          set('model', draft.route?.model ?? null),
-          set('reasoningEffort', draft.effort),
-        ],
-        draft.revision,
-      );
+      accepted = await this.form.mutate(opsOf(draft), draft.revision);
     } catch {
       accepted = false;
     }
@@ -278,6 +255,16 @@ export class StartModelController {
     );
   }
 
+  /** Whether a save of `draft` can begin, and would change what is saved. */
+  private savable(draft: Draft): boolean {
+    return (
+      !this.saving &&
+      !this.conflicted &&
+      this.form.getSnapshot().writable &&
+      !this.matches(draft)
+    );
+  }
+
   /** The route and effort saved now. */
   private saved(): Pick<Draft, 'route' | 'effort'> {
     const value = this.form.getSnapshot().value;
@@ -328,4 +315,22 @@ export class StartModelController {
       listener();
     }
   }
+}
+
+/** What writes a draft to the row's config. */
+function opsOf({route, effort}: Draft): SettingsPathOpView[] {
+  return [
+    setOrUnset('provider', route?.provider ?? null),
+    setOrUnset('model', route?.model ?? null),
+    setOrUnset('reasoningEffort', effort),
+  ];
+}
+
+function setOrUnset(
+  field: keyof StartModelValue,
+  value: string | null,
+): SettingsPathOpView {
+  return value === null
+    ? {op: 'unset', path: [field]}
+    : {op: 'set', path: [field], value};
 }

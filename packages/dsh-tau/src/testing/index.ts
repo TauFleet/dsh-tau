@@ -105,24 +105,14 @@ export async function testBackend({
   platform = {...systemPlatform(), log: () => {}},
   archiveGraceMs,
 }: TestBackendOptions): Promise<TestBackend> {
-  // The caps, as the gateway keeps them: a fake's, or a real one's followed.
-  const kept =
-    given instanceof FakeFleet ? given.kept : new KeptCaps(userOf(HOST));
-  const fleet = given instanceof FakeFleet ? given : keeping(given, kept);
-  const runs = new Runs({
-    registry: new Registry(join(work, 'runs')),
-    fleet,
-    platform,
-    serviceId: await serviceId(join(work, 'service-id'), platform),
-    boxesProject: join(work, 'boxes'),
-  });
-  await runs.load();
+  const {fleet, kept} = withCaps(given);
+  const runs = await runsIn(work, fleet, platform);
   const service = new RunService({
     runs,
     sessions,
     fleet,
     platform,
-    ...(archiveGraceMs === undefined ? {} : {archiveGraceMs}),
+    archiveGraceMs,
   });
   await service.load();
   const callerOf = (caller: CallerId, name: string): Caller => ({
@@ -162,4 +152,31 @@ export async function testBackend({
       await runs.close();
     },
   };
+}
+
+/**
+ * The gateway `given`, and the caps it keeps: a fake's own, or a real one's,
+ * followed from now on.
+ */
+function withCaps(given: FleetPort): {fleet: FleetPort; kept: KeptCaps} {
+  if (given instanceof FakeFleet) return {fleet: given, kept: given.kept};
+  const kept = new KeptCaps(userOf(HOST));
+  return {fleet: keeping(given, kept), kept};
+}
+
+/** The runs kept in `work`, loaded, their boxes `fleet`'s. */
+async function runsIn(
+  work: string,
+  fleet: FleetPort,
+  platform: Platform,
+): Promise<Runs> {
+  const runs = new Runs({
+    registry: new Registry(join(work, 'runs')),
+    fleet,
+    platform,
+    serviceId: await serviceId(join(work, 'service-id'), platform),
+    boxesProject: join(work, 'boxes'),
+  });
+  await runs.load();
+  return runs;
 }

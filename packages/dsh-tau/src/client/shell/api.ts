@@ -76,26 +76,21 @@ export function httpShellApi(
       headers: {'content-type': 'application/json'},
       body: JSON.stringify(body),
     });
-  const ok = async (response: Response): Promise<Response> => {
-    if (response.ok) return response;
-    const said = (await response.json().catch(() => undefined)) as
-      {error?: string} | undefined;
-    throw new ShellApiError(
-      response.status,
-      said?.error ?? `${response.status} ${response.statusText}`,
-    );
-  };
   return {
     async list(sessionId) {
+      const session = encodeURIComponent(sessionId);
       const response = await ok(
-        await fetcher(url(`list?sessionId=${encodeURIComponent(sessionId)}`)),
+        await fetcher(url(`list?sessionId=${session}`)),
       );
-      return ((await response.json()) as {shells: ShellInfo[]}).shells;
+      const {shells} = (await response.json()) as {shells: ShellInfo[]};
+      return shells;
     },
     async open(sessionId, tab, size) {
       const response = await post('open', {sessionId, tab, ...size});
       if (response.status === 404) return undefined;
-      return ((await (await ok(response)).json()) as {id: string}).id;
+      await ok(response);
+      const {id} = (await response.json()) as {id: string};
+      return id;
     },
     async follow(id, signal, frame) {
       const response = await fetcher(
@@ -103,25 +98,9 @@ export function httpShellApi(
         {signal},
       );
       if (response.status === 404) return false;
-      const body = (await ok(response)).body;
-      if (body === null) return true;
-      const reader = body.pipeThrough(new TextDecoderStream()).getReader();
-      let rest = '';
-      try {
-        for (;;) {
-          const {done, value} = await reader.read();
-          if (done) return true;
-          rest += value;
-          let end = rest.indexOf('\n');
-          while (end !== -1) {
-            frame(JSON.parse(rest.slice(0, end)) as ShellFrame);
-            rest = rest.slice(end + 1);
-            end = rest.indexOf('\n');
-          }
-        }
-      } finally {
-        reader.releaseLock();
-      }
+      const {body} = await ok(response);
+      if (body !== null) await readFrames(body, frame);
+      return true;
     },
     async input(id, data) {
       await ok(await post('input', {id, data}));
@@ -134,4 +113,38 @@ export function httpShellApi(
       if (response.status !== 404) await ok(response);
     },
   };
+}
+
+/** `response`, unless the host refused the call. */
+async function ok(response: Response): Promise<Response> {
+  if (response.ok) return response;
+  const said = (await response.json().catch(() => undefined)) as
+    {error?: string} | undefined;
+  throw new ShellApiError(
+    response.status,
+    said?.error ?? `${response.status} ${response.statusText}`,
+  );
+}
+
+/** Tell `frame` each frame of `body`, a line of JSON each, until it ends. */
+async function readFrames(
+  body: NonNullable<Response['body']>,
+  frame: (frame: ShellFrame) => void,
+): Promise<void> {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = '';
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) return;
+      const lines = (rest + value).split('\n');
+      // What follows the last line's end is the start of the next line.
+      rest = lines.pop() ?? '';
+      for (const line of lines) {
+        frame(JSON.parse(line) as ShellFrame);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

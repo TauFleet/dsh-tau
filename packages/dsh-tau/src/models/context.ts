@@ -19,12 +19,14 @@ import {
   requestImageHandleText,
 } from '@deepseek-ai/dsh-llm';
 import type {
+  AssistantMessage,
   ContentBlock,
   GenerateOptions,
   ImageAttachmentAccess,
   ImageBlock,
   Message,
   RequestMessage,
+  ToolResultMessage,
   ToolSchema,
 } from '@deepseek-ai/dsh-llm';
 import type {
@@ -62,104 +64,128 @@ export async function contextOf(
   degraded: (why: string) => void,
 ): Promise<PiContext> {
   for (const message of options.messages) {
-    const changesTools = message.content.some(
-      block => block.type === 'tool-addition' || block.type === 'tool-removal',
-    );
-    if (message.role !== 'developer' && changesTools) {
-      throw unsupported(`a ${message.role} message that changes tools`);
-    }
-    if (
-      message.role !== 'user' &&
-      message.role !== 'tool' &&
-      contentHasImage(message.content)
-    ) {
-      throw unsupported(`an image in a ${message.role} message`);
-    }
+    refuseUnsupported(message);
   }
-  const prompt = [options.system ?? ''];
-  let lead = 0;
-  for (const message of options.messages) {
-    if (message.role !== 'system') break;
-    prompt.push(systemTextOf(message.content));
-    lead++;
-  }
+  const later = options.messages.findIndex(({role}) => role !== 'system');
+  const lead = later === -1 ? options.messages.length : later;
   let history: readonly RequestMessage[] = options.messages.slice(lead);
-  const hasImages = history.some(message => contentHasImage(message.content));
-  if (hasImages && images === undefined) {
-    throw unsupported('an image, without dsh’s attachment store');
-  }
-  const versions =
-    images === undefined
-      ? new Map<string, RequestImage>()
-      : await requestImages(history, images, options.signal);
+  let versions = new Map<string, RequestImage>();
   if (images !== undefined) {
+    versions = await requestImages(history, images, options.signal);
     history = projectOffloadedImages(history, ref =>
       offloadedImageText(ref, images.access(ref)),
     );
+  } else if (history.some(message => contentHasImage(message.content))) {
+    throw unsupported('an image, without dsh’s attachment store');
   }
-  const parts = (content: readonly ContentBlock[]) =>
-    partsOf(content, versions, images);
-  const toolNames = new Map<string, string>();
-  const messages: PiMessage[] = [];
-  for (const message of history) {
+  const declared = options.tools ?? [];
+  const conversion = new Conversion(declared, versions, images, degraded);
+  const messages = history
+    .map(message => conversion.piMessageOf(message))
+    .filter(message => message !== undefined);
+  const context: PiContext = {messages};
+  const systemPrompt = promptOf(
+    options.system,
+    options.messages.slice(0, lead),
+  );
+  if (systemPrompt !== '') context.systemPrompt = systemPrompt;
+  const tools = declared.filter(tool => tool.deferLoading !== true).map(toolOf);
+  if (tools.length > 0) context.tools = tools;
+  return context;
+}
+
+/** Whether a message adds or removes tools. */
+export function changesTools({content}: RequestMessage): boolean {
+  return content.some(
+    ({type}) => type === 'tool-addition' || type === 'tool-removal',
+  );
+}
+
+/** Fail on a message with what its role cannot have in pi-ai's. */
+function refuseUnsupported(message: RequestMessage): void {
+  const {role, content} = message;
+  if (role !== 'developer' && changesTools(message)) {
+    throw unsupported(`a ${role} message that changes tools`);
+  }
+  if (role !== 'user' && role !== 'tool' && contentHasImage(content)) {
+    throw unsupported(`an image in a ${role} message`);
+  }
+}
+
+/** The system prompt: a one-shot's, then the leading system messages'. */
+function promptOf(
+  system: string | undefined,
+  lead: readonly RequestMessage[],
+): string {
+  const texts = lead.map(({content}) => systemTextOf(content));
+  return [system ?? '', ...texts].filter(text => text !== '').join('\n\n');
+}
+
+/**
+ * A request's messages after its system prompt, as pi-ai's, converted in their
+ * order: a tool's result has the tool's name, which its call before it says.
+ */
+class Conversion {
+  /** The tools the messages converted so far call, by the call's id. */
+  private readonly toolNames = new Map<string, string>();
+
+  constructor(
+    private readonly tools: readonly ToolSchema[],
+    private readonly versions: ReadonlyMap<string, RequestImage>,
+    private readonly images: Images | undefined,
+    private readonly degraded: (why: string) => void,
+  ) {}
+
+  /** The next message, as pi-ai's; none for one that says nothing. */
+  piMessageOf(message: RequestMessage): PiMessage | undefined {
     switch (message.role) {
       case 'system': {
         const text = systemTextOf(message.content);
-        if (text !== '') {
-          messages.push({role: 'system', content: text, timestamp: 0});
-        }
-        break;
+        if (text === '') return undefined;
+        return {role: 'system', content: text, timestamp: 0};
       }
-      case 'developer': {
-        const change = developerOf(message.content, options.tools ?? []);
-        if (change !== undefined) messages.push(change);
-        break;
-      }
-      case 'assistant': {
-        const assistant = piAssistantOf(message, degraded);
-        for (const block of assistant.content) {
-          if (block.type === 'toolCall') toolNames.set(block.id, block.name);
-        }
-        messages.push(assistant);
-        break;
-      }
-      case 'tool': {
-        const content = parts(message.content);
-        messages.push({
-          role: 'toolResult',
-          toolCallId: message.toolCallId,
-          toolName: toolNames.get(message.toolCallId) ?? 'unknown',
-          content:
-            typeof content === 'string'
-              ? [{type: 'text', text: content === '' ? '(no output)' : content}]
-              : content,
-          isError: message.isError ?? false,
-          timestamp: 0,
-        });
-        break;
-      }
+      case 'developer':
+        return developerOf(message.content, this.tools);
+      case 'assistant':
+        return this.assistantOf(message);
+      case 'tool':
+        return this.toolResultOf(message);
       case 'user':
-        messages.push({
+        return {
           role: 'user',
-          content: parts(message.content),
+          content: partsOf(message.content, this.versions, this.images),
           timestamp: 0,
-        });
-        break;
+        };
       default:
         throw new TypeError(
           `no message role ${JSON.stringify(message satisfies never)}`,
         );
     }
   }
-  const systemPrompt = prompt.filter(text => text !== '').join('\n\n');
-  const tools = (options.tools ?? [])
-    .filter(tool => tool.deferLoading !== true)
-    .map(toolOf);
-  return {
-    ...(systemPrompt === '' ? {} : {systemPrompt}),
-    messages,
-    ...(tools.length === 0 ? {} : {tools}),
-  };
+
+  private assistantOf(message: AssistantMessage): PiMessage {
+    const assistant = piAssistantOf(message, this.degraded);
+    for (const block of assistant.content) {
+      if (block.type === 'toolCall') this.toolNames.set(block.id, block.name);
+    }
+    return assistant;
+  }
+
+  private toolResultOf(message: ToolResultMessage): PiMessage {
+    let content = partsOf(message.content, this.versions, this.images);
+    if (typeof content === 'string') {
+      const text = content === '' ? '(no output)' : content;
+      content = [{type: 'text', text}];
+    }
+    return {
+      role: 'toolResult',
+      toolCallId: message.toolCallId,
+      toolName: this.toolNames.get(message.toolCallId) ?? 'unknown',
+      content,
+      isError: message.isError ?? false,
+      timestamp: 0,
+    };
+  }
 }
 
 /** An image, as dsh's attachment store gives it for a request. */
@@ -269,13 +295,10 @@ function developerOf(
   if (text.length + toolsAdded.length + toolsRemoved.length === 0) {
     return undefined;
   }
-  return {
-    role: 'system',
-    content: text,
-    timestamp: 0,
-    ...(toolsAdded.length === 0 ? {} : {toolsAdded}),
-    ...(toolsRemoved.length === 0 ? {} : {toolsRemoved}),
-  };
+  const change: PiSystem = {role: 'system', content: text, timestamp: 0};
+  if (toolsAdded.length > 0) change.toolsAdded = toolsAdded;
+  if (toolsRemoved.length > 0) change.toolsRemoved = toolsRemoved;
+  return change;
 }
 
 /** A tool as pi-ai declares it. */

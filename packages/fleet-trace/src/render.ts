@@ -9,16 +9,18 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {extname, join} from 'node:path';
 import {text} from './model.ts';
 
-interface Request {
-  messages?: Array<{
-    role: string;
-    content?: unknown;
-    tool_calls?: Array<{
-      id: string;
-      function: {name: string; arguments: string};
-    }>;
-    tool_call_id?: string;
+interface Message {
+  role: string;
+  content?: unknown;
+  tool_calls?: Array<{
+    id: string;
+    function: {name: string; arguments: string};
   }>;
+  tool_call_id?: string;
+}
+
+interface Request {
+  messages?: Message[];
   tools?: Array<{function: {name: string}}>;
 }
 
@@ -28,12 +30,10 @@ interface Request {
  */
 export function render(request: Request, out: string): void {
   const messages = request.messages ?? [];
+  const system = messages.filter(message => message.role === 'system');
   writeFileSync(
     join(out, 'system-prompt.md'),
-    `${messages
-      .filter(message => message.role === 'system')
-      .map(text)
-      .join('\n')}\n`,
+    `${system.map(text).join('\n')}\n`,
   );
   mkdirSync(join(out, 'tools'), {recursive: true});
   for (const tool of request.tools ?? []) {
@@ -42,28 +42,42 @@ export function render(request: Request, out: string): void {
       `${JSON.stringify(tool, null, 2)}\n`,
     );
   }
-  const parts: string[] = [];
-  for (const message of messages) {
-    if (message.role === 'system') continue;
-    if (message.role === 'user') parts.push(`## user\n\n${text(message)}\n`);
-    if (message.role === 'assistant') {
-      if (text(message) !== '') {
-        parts.push(`## assistant\n\n${text(message)}\n`);
-      }
-      for (const call of message.tool_calls ?? []) {
-        parts.push(
-          `## assistant calls ${call.function.name} (${call.id})\n\n${argumentsOf(call.function.arguments)}`,
-        );
-      }
-    }
-    if (message.role === 'tool') {
-      const result = text(message);
-      parts.push(
-        `## tool result (${message.tool_call_id ?? '?'})${result.startsWith('Error: ') ? ', an error' : ''}\n\n${fenced(result)}${indented(result)}`,
-      );
-    }
-  }
+  const parts = messages.flatMap(partsOf);
   writeFileSync(join(out, 'conversation.md'), parts.join('\n'));
+}
+
+/** The conversation's parts a message is; none of a system prompt. */
+function partsOf(message: Message): string[] {
+  switch (message.role) {
+    case 'user':
+      return [`## user\n\n${text(message)}\n`];
+    case 'assistant':
+      return assistantParts(message);
+    case 'tool':
+      return [resultPart(message)];
+    default:
+      return [];
+  }
+}
+
+/** What an assistant's message says, if anything, then each call it makes. */
+function assistantParts(message: Message): string[] {
+  const parts: string[] = [];
+  const said = text(message);
+  if (said !== '') parts.push(`## assistant\n\n${said}\n`);
+  for (const {id, function: called} of message.tool_calls ?? []) {
+    parts.push(
+      `## assistant calls ${called.name} (${id})\n\n${argumentsOf(called.arguments)}`,
+    );
+  }
+  return parts;
+}
+
+/** A tool's result, as sent, and indented if it is JSON. */
+function resultPart(message: Message): string {
+  const result = text(message);
+  const failed = result.startsWith('Error: ') ? ', an error' : '';
+  return `## tool result (${message.tool_call_id ?? '?'})${failed}\n\n${fenced(result)}${indented(result)}`;
 }
 
 /**
@@ -74,13 +88,13 @@ function argumentsOf(json: string): string {
   const args = JSON.parse(json) as Record<string, unknown>;
   if (typeof args.command === 'string') {
     const {command, ...rest} = args;
-    return `${fenced(JSON.stringify(rest, null, 2), 'json')}\n${fenced(command, 'sh')}`;
+    return `${fencedJson(rest)}\n${fenced(command, 'sh')}`;
   }
-  if (typeof args.content !== 'string') {
-    return `${fenced(JSON.stringify(args, null, 2), 'json')}`;
-  }
+  if (typeof args.content !== 'string') return fencedJson(args);
   const {content, ...rest} = args;
-  return `${fenced(JSON.stringify(rest, null, 2), 'json')}\n${fenced(content, typeof rest.file_path === 'string' ? extname(rest.file_path).slice(1) : '')}`;
+  const path = rest.file_path;
+  const language = typeof path === 'string' ? extname(path).slice(1) : '';
+  return `${fencedJson(rest)}\n${fenced(content, language)}`;
 }
 
 /**
@@ -89,18 +103,21 @@ function argumentsOf(json: string): string {
  */
 function indented(result: string): string {
   try {
-    return `\nindented:\n\n${fenced(JSON.stringify(JSON.parse(result.replace(/^Error: /u, '')), null, 2), 'json')}`;
+    const value: unknown = JSON.parse(result.replace(/^Error: /u, ''));
+    return `\nindented:\n\n${fencedJson(value)}`;
   } catch {
     return '';
   }
 }
 
+/** A value as JSON, indented, in a fenced block. */
+function fencedJson(value: unknown): string {
+  return fenced(JSON.stringify(value, null, 2), 'json');
+}
+
 /** A fenced block, its fence longer than any run of backticks in the text. */
 function fenced(body: string, language = ''): string {
-  const longest = Math.max(
-    2,
-    ...[...body.matchAll(/`+/gu)].map(match => match[0].length),
-  );
-  const fence = '`'.repeat(longest + 1);
+  const runs = [...body.matchAll(/`+/gu)].map(match => match[0].length);
+  const fence = '`'.repeat(Math.max(2, ...runs) + 1);
   return `${fence}${language}\n${body.replace(/\n$/u, '')}\n${fence}\n`;
 }

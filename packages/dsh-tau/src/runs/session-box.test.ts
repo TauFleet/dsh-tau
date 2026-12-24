@@ -46,7 +46,7 @@ async function make(
     fleet,
     platform,
     idleStopMs: IDLE,
-    ...(vacated === undefined ? {} : {vacated}),
+    vacated,
     rebuild: async () => {
       rebuilds += 1;
       const made = await fleet.create(SPEC);

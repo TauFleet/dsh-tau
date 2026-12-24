@@ -17,7 +17,8 @@ export async function serviceId(
   platform: Pick<Platform, 'newId'>,
 ): Promise<string> {
   try {
-    return (await readFile(file, 'utf8')).trim();
+    const kept = await readFile(file, 'utf8');
+    return kept.trim();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }

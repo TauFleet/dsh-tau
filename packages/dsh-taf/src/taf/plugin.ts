@@ -44,7 +44,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       tafs: tafStores(paths.tafs),
       model: ctx.tafModel,
       platform: systemPlatform('dsh-taf'),
-      ...(image === undefined ? {} : {image}),
+      image,
     }),
   );
   ctx.effect(

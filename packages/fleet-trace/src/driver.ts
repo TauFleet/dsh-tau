@@ -12,6 +12,7 @@
 import {randomUUID} from 'node:crypto';
 import {rmSync} from 'node:fs';
 import {createServer, type Socket} from 'node:net';
+import {messageOf} from './error.ts';
 
 /** What the driver asks of dsh. */
 export interface Services {
@@ -49,6 +50,11 @@ export interface Settled {
   sessionId: string;
   end: unknown;
   text: string;
+}
+
+/** What an `assistant/message` event of a session carries, as far as read. */
+interface AssistantMessage {
+  message?: {content?: ReadonlyArray<{type: string; text?: string}>};
 }
 
 export const name = 'fleet-trace-driver';
@@ -106,32 +112,33 @@ export async function settle(
   // An accepted prompt has woken the agent already, so idle means it is done
   // with it.
   await services.agents.get(sessionId)?.whenIdle();
+  const {events} = await services.sessionController.inspect(sessionId, signal);
+  return {sessionId, ...lastTurnOf(events)};
+}
+
+/** Why a session's last turn ended, and the last text its agent wrote. */
+function lastTurnOf(
+  events: ReadonlyArray<{type: string; data?: unknown}>,
+): Pick<Settled, 'end' | 'text'> {
   let end: unknown;
   let text = '';
-  for (const {type, data} of (
-    await services.sessionController.inspect(sessionId, signal)
-  ).events) {
+  for (const {type, data} of events) {
     if (type === 'turn/end') {
       end = (data as {reason?: unknown} | undefined)?.reason;
     }
     if (type === 'assistant/message') {
-      const content =
-        (
-          data as
-            | {
-                message?: {
-                  content?: ReadonlyArray<{type: string; text?: string}>;
-                };
-              }
-            | undefined
-        )?.message?.content ?? [];
-      const joined = content
-        .map(block => (block.type === 'text' ? (block.text ?? '') : ''))
-        .join('');
-      if (joined !== '') text = joined;
+      const written = textOf(data as AssistantMessage | undefined);
+      if (written !== '') text = written;
     }
   }
-  return {sessionId, end, text};
+  return {end, text};
+}
+
+function textOf(data: AssistantMessage | undefined): string {
+  const content = data?.message?.content ?? [];
+  return content
+    .map(block => (block.type === 'text' ? (block.text ?? '') : ''))
+    .join('');
 }
 
 function serve(services: Services, socket: Socket): void {
@@ -154,9 +161,7 @@ function serve(services: Services, socket: Socket): void {
         socket.end(`${JSON.stringify({ok: settled})}\n`);
       },
       (error: unknown) => {
-        socket.end(
-          `${JSON.stringify({error: error instanceof Error ? error.message : String(error)})}\n`,
-        );
+        socket.end(`${JSON.stringify({error: messageOf(error)})}\n`);
       },
     );
   });

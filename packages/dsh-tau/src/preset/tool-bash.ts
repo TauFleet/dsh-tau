@@ -45,10 +45,10 @@ export function boxed(tool: ToolDefinition, promote: boolean): ToolDefinition {
     Record<string, unknown>
   >;
   const {timeoutMs} = properties;
-  const background = 'run_in_background' in properties;
+  const added = 'run_in_background' in properties ? BACKGROUND : FOREGROUND;
   return {
     ...tool,
-    description: `${BASH} ${background ? BACKGROUND : FOREGROUND}`,
+    description: `${BASH} ${added}`,
     parameters: {
       ...tool.parameters,
       properties:

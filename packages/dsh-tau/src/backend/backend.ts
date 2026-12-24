@@ -9,7 +9,13 @@
  * @module @sleepymug/dsh-tau/backend/backend
  */
 
-import type {Caller, CallerCaps, Harness, HarnessBackend} from '../harness.ts';
+import type {
+  Admit,
+  Caller,
+  CallerCaps,
+  Harness,
+  HarnessBackend,
+} from '../harness.ts';
 import {type FleetPort, holderOf} from '../runs/ports.ts';
 import type {RunService} from './service.ts';
 import {statusOf} from './service.ts';
@@ -36,16 +42,16 @@ export function backendFor<H>(
     create: cap => fleet.createCap(`${name}:${cap}`, holderOf(caller)),
     destroy: cap => fleet.destroyCap(`${name}:${cap}`),
   };
-  const start: HarnessBackend<H>['start'] = async (begun, admit, signal) =>
-    (
-      await service.submit(
-        harness as Harness,
-        caller,
-        begun,
-        admit as Parameters<Operations['submit']>[3],
-        signal,
-      )
-    ).sessionId;
+  const start: HarnessBackend<H>['start'] = async (begun, admit, signal) => {
+    const {sessionId} = await service.submit(
+      harness as Harness,
+      caller,
+      begun,
+      admit as Admit<unknown>,
+      signal,
+    );
+    return sessionId;
+  };
   return {
     caller,
     caps,
@@ -63,12 +69,14 @@ export function backendFor<H>(
     result: id => service.result(caller, id),
     trace: (id, signal) => service.trace(caller, id, signal),
     release: id => service.release(caller, id),
-    runs: async () => ({
-      runs: (await service.list(caller)).map(run => ({
-        id: run.sessionId,
-        agent: run.agent,
-        status: statusOf(run.result),
-      })),
-    }),
+    runs: async () => {
+      const listed = await service.list(caller);
+      const runs = listed.map(({sessionId, agent, result}) => ({
+        id: sessionId,
+        agent,
+        status: statusOf(result),
+      }));
+      return {runs};
+    },
   };
 }

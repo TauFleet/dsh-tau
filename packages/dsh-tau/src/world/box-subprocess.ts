@@ -42,6 +42,7 @@ import type {
 } from '@deepseek-ai/dsh-subprocess';
 import {OutputCollector} from '@deepseek-ai/dsh-subprocess-local/output';
 import {
+  type Exit,
   type ProgramSchema,
   type SpawnRequest,
   SpawnRequestSchema,
@@ -259,76 +260,12 @@ class BoxProcess implements SubprocessHandle {
     const out = new OutputCollector(stdout.maxBytes, 'stdout', undefined);
     const err = new OutputCollector(stderr.maxBytes, 'stderr', undefined);
     this.collected = {stdout: out, stderr: err};
-    const stdin = spec.stdio.stdin;
-    this.requests.push(
-      create(SpawnRequestSchema, {
-        request: {
-          case: 'start',
-          value: {
-            program: programOf(spec.argv, spec.cwd, spec.env),
-            stdin: typeof stdin === 'object',
-            graceMs: spec.graceMs,
-          },
-        },
-      }),
-    );
-    if (typeof stdin === 'object') {
-      this.requests.push(
-        create(SpawnRequestSchema, {
-          request: {case: 'stdin', value: Buffer.from(stdin.data)},
-        }),
-      );
-      this.requests.push(
-        create(SpawnRequestSchema, {
-          request: {case: 'closeStdin', value: true},
-        }),
-      );
-    }
+    this.pushStart();
     // The process occupies its box until it exits.
     const held = holdBox(runs, session, {kind: 'process', id: randomUUID()});
-    this.done = held.then(async ({box, release}) => {
-      try {
-        let outcome: SubprocessOutcome | undefined;
-        for await (const {response} of box.api.spawn(this.requests, {
-          signal: this.cancel.signal,
-        })) {
-          if (response.case === 'stdout') {
-            out.push(Buffer.from(response.value));
-          } else if (response.case === 'stderr') {
-            err.push(Buffer.from(response.value));
-          } else if (response.case === 'exit') {
-            outcome = {
-              exitCode: response.value.code ?? null,
-              signal: (response.value.signal === ''
-                ? null
-                : response.value.signal) as NodeJS.Signals | null,
-            };
-          }
-        }
-        if (outcome === undefined) {
-          throw new Error(
-            'dsh-tau: the box said nothing of how the process ended',
-          );
-        }
-        return outcome;
-      } finally {
-        this.requests.end();
-        release();
-      }
-    });
+    this.done = this.run(held, out, err);
     void this.done.catch(() => {});
-    const signal = spec.signal;
-    if (signal !== undefined) {
-      const abort = (): void => {
-        this.terminate();
-      };
-      signal.addEventListener('abort', abort, {once: true});
-      void this.done
-        .finally(() => {
-          signal.removeEventListener('abort', abort);
-        })
-        .catch(() => {});
-    }
+    if (spec.signal !== undefined) this.terminateOn(spec.signal);
   }
 
   /**
@@ -338,9 +275,7 @@ class BoxProcess implements SubprocessHandle {
   terminate(): void {
     if (this.terminated) return;
     this.terminated = true;
-    this.requests.push(
-      create(SpawnRequestSchema, {request: {case: 'signal', value: 'SIGTERM'}}),
-    );
+    this.requests.push(requestOf({case: 'signal', value: 'SIGTERM'}));
     const timer = setTimeout(() => {
       this.cancel.abort();
     }, this.spec.graceMs);
@@ -375,6 +310,85 @@ class BoxProcess implements SubprocessHandle {
       }),
     ]);
   }
+
+  /** Ask for the program, and give it its stdin, if it has any, whole. */
+  private pushStart(): void {
+    const {argv, cwd, env, graceMs, stdio} = this.spec;
+    const {stdin} = stdio;
+    const start = {
+      program: programOf(argv, cwd, env),
+      stdin: typeof stdin === 'object',
+      graceMs,
+    };
+    this.requests.push(requestOf({case: 'start', value: start}));
+    if (typeof stdin === 'object') {
+      const data = Buffer.from(stdin.data);
+      this.requests.push(requestOf({case: 'stdin', value: data}));
+      this.requests.push(requestOf({case: 'closeStdin', value: true}));
+    }
+  }
+
+  /**
+   * Run the process in its box, once that is held, until it exits, collecting
+   * what it writes.
+   */
+  private async run(
+    held: Promise<Held>,
+    out: OutputCollector,
+    err: OutputCollector,
+  ): Promise<SubprocessOutcome> {
+    const {box, release} = await held;
+    try {
+      const {signal} = this.cancel;
+      let outcome: SubprocessOutcome | undefined;
+      for await (const {response} of box.api.spawn(this.requests, {signal})) {
+        if (response.case === 'stdout') {
+          out.push(Buffer.from(response.value));
+        } else if (response.case === 'stderr') {
+          err.push(Buffer.from(response.value));
+        } else if (response.case === 'exit') {
+          outcome = outcomeOf(response.value);
+        }
+      }
+      if (outcome === undefined) {
+        throw new Error(
+          'dsh-tau: the box said nothing of how the process ended',
+        );
+      }
+      return outcome;
+    } finally {
+      this.requests.end();
+      release();
+    }
+  }
+
+  /** Terminate the process as `signal` aborts, while it runs. */
+  private terminateOn(signal: AbortSignal): void {
+    const abort = (): void => {
+      this.terminate();
+    };
+    signal.addEventListener('abort', abort, {once: true});
+    void this.done
+      .finally(() => {
+        signal.removeEventListener('abort', abort);
+      })
+      .catch(() => {});
+  }
+}
+
+/** A request of a process's call. */
+function requestOf(
+  request: MessageInitShape<typeof SpawnRequestSchema>['request'],
+): SpawnRequest {
+  return create(SpawnRequestSchema, {request});
+}
+
+/** How a process ended, as dsh has it. */
+function outcomeOf({code, signal}: Exit): SubprocessOutcome {
+  return {
+    exitCode: code ?? null,
+    signal: signal === '' ? null : (signal as NodeJS.Signals),
+  };
 }
 
 // cordis's loader takes a class plugin as its module's default export.

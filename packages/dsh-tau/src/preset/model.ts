@@ -40,13 +40,15 @@ export function choiceFor(
   const {route, reasoningEffort} = model;
   const effort =
     reasoningEffort === undefined
-      ? {}
-      : {reasoningEffort: ReasoningEffortId(reasoningEffort)};
+      ? undefined
+      : ReasoningEffortId(reasoningEffort);
   if (route !== undefined) {
-    return {provider: route.provider, model: route.model, ...effort};
+    const choice = {provider: route.provider, model: route.model};
+    if (effort === undefined) return choice;
+    return {...choice, reasoningEffort: effort};
   }
-  if (current === undefined || reasoningEffort === undefined) return undefined;
-  return {...current, ...effort};
+  if (current === undefined || effort === undefined) return undefined;
+  return {...current, reasoningEffort: effort};
 }
 
 export async function apply(ctx: Context): Promise<void> {

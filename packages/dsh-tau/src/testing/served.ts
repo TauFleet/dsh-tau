@@ -140,14 +140,11 @@ export async function finish(
   const {result: number, archive} = await service.result(caller, sessionId);
   assert.equal(number, 1);
   const result = await deliver(sessionId, archive);
-  const {ok, failure} = result;
-  assert.deepEqual(await service.status(HOST, sessionId), {
-    state: 'ended',
-    result: 1,
-    ok,
-    ...(failure === undefined ? {} : {failure}),
-  });
-  assert.deepEqual((await listed(service, sessionId)).result, result);
+  const {text: _, ...ended} = result;
+  const status = await service.status(HOST, sessionId);
+  assert.deepEqual(status, {state: 'ended', result: 1, ...ended});
+  const inList = await listed(service, sessionId);
+  assert.deepEqual(inList.result, result);
   return result;
 }
 
@@ -156,9 +153,8 @@ export async function listed(
   service: Pick<Finishing, 'list'>,
   sessionId: string,
 ): Promise<RunStatus> {
-  const found = (await service.list(HOST)).find(
-    status => status.sessionId === sessionId,
-  );
+  const runs = await service.list(HOST);
+  const found = runs.find(status => status.sessionId === sessionId);
   assert.ok(found !== undefined, `${sessionId} is not listed`);
   return found;
 }

@@ -10,7 +10,11 @@
 
 import {create} from '@bufbuild/protobuf';
 import type {InitStep, PlannedRun, RunBox} from '@sleepymug/dsh-tau/harness';
-import {SpawnRequestSchema} from '@sleepymug/fleet-protocol/box';
+import {
+  type Exit,
+  type SpawnRequest,
+  SpawnRequestSchema,
+} from '@sleepymug/fleet-protocol/box';
 import {initDecision} from '@sleepymug/tau/taf/runner';
 import type {TafPlan} from './admission.ts';
 
@@ -42,49 +46,67 @@ export async function runInit(
   if (init === undefined) {
     throw new Error(`dsh-taf: the TAF of ${run.id} has no init`);
   }
+  const end = await ran(box, init.command, run.cwd, signal);
+  const next = nextOf(end);
+  log(`the init of ${run.id} ${howEnded(end)}: ${next}`);
+  if (next === 'skip') return {next: 'done', text: end.stdout};
+  const prompt =
+    next === 'run' ? run.prompt : fellBack(run.prompt, init.command, end);
+  return {next: 'prompt', prompt};
+}
+
+/** Run `command` in the box, `sh -c`, in `cwd`, and say how it ended. */
+async function ran(
+  box: RunBox,
+  command: string,
+  cwd: string,
+  signal: AbortSignal,
+): Promise<InitEnd> {
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
   let end: InitEnd | undefined;
-  for await (const {response} of box.api.spawn(
-    (async function* () {
-      yield create(SpawnRequestSchema, {
-        request: {
-          case: 'start',
-          value: {
-            program: {argv: ['sh', '-c', init.command], cwd: run.cwd},
-            graceMs: INIT_GRACE_MS,
-          },
-        },
-      });
-    })(),
-    {signal},
-  )) {
+  const responses = box.api.spawn(starting(command, cwd), {signal});
+  for await (const {response} of responses) {
     if (response.case === 'stdout') {
       stdout.push(Buffer.from(response.value));
     } else if (response.case === 'stderr') {
       stderr.push(Buffer.from(response.value));
     } else if (response.case === 'exit') {
-      end = {
-        code: response.value.code ?? null,
-        signal: response.value.signal === '' ? null : response.value.signal,
-        stdout: Buffer.concat(stdout).toString('utf8'),
-        stderr: Buffer.concat(stderr).toString('utf8'),
-      };
+      end = endOf(response.value, stdout, stderr);
     }
   }
   if (end === undefined) {
     throw new Error('the box said nothing of how the init ended');
   }
-  const next = nextOf(end);
-  log(
-    `the init of ${run.id} ${end.code === null ? `was killed by ${String(end.signal)}` : `exited with ${end.code}`}: ${next}`,
-  );
-  if (next === 'skip') return {next: 'done', text: end.stdout};
+  return end;
+}
+
+/** How an init that exits so, having written `stdout` and `stderr`, ended. */
+function endOf(exit: Exit, stdout: Buffer[], stderr: Buffer[]): InitEnd {
   return {
-    next: 'prompt',
-    prompt:
-      next === 'run' ? run.prompt : fellBack(run.prompt, init.command, end),
+    code: exit.code ?? null,
+    signal: exit.signal === '' ? null : exit.signal,
+    stdout: Buffer.concat(stdout).toString('utf8'),
+    stderr: Buffer.concat(stderr).toString('utf8'),
   };
+}
+
+/** What a spawn of `command` is asked: its start alone, no input after it. */
+async function* starting(
+  command: string,
+  cwd: string,
+): AsyncGenerator<SpawnRequest> {
+  const program = {argv: ['sh', '-c', command], cwd};
+  yield create(SpawnRequestSchema, {
+    request: {case: 'start', value: {program, graceMs: INIT_GRACE_MS}},
+  });
+}
+
+/** How an init ended, as the log and the prompt say it. */
+function howEnded({code, signal}: InitEnd): string {
+  return code === null
+    ? `was killed by ${String(signal)}`
+    : `exited with ${code}`;
 }
 
 /**
@@ -104,17 +126,13 @@ export function fellBack(
   command: string,
   end: InitEnd,
 ): string {
-  const how =
-    end.code === null
-      ? `was killed by ${String(end.signal)}`
-      : `exited with ${end.code}`;
   return (
     [
       prompt.trimEnd(),
       '',
       '---',
       '',
-      `This TAF's init, ${code(command, 1)}, ran before you, and failed: it ${how}. Do the task yourself, without it; ` +
+      `This TAF's init, ${code(command, 1)}, ran before you, and failed: it ${howEnded(end)}. Do the task yourself, without it; ` +
         "what it left at your files' places is still there.",
       '',
       `Its stdout:${written(end.stdout)}`,
@@ -126,9 +144,9 @@ export function fellBack(
 
 /** What a stream got: nothing, or the text in a fenced block. */
 function written(text: string): string {
-  return text === ''
-    ? ' nothing.'
-    : `\n\n${code(text.endsWith('\n') ? text : `${text}\n`, 3)}`;
+  if (text === '') return ' nothing.';
+  const lines = text.endsWith('\n') ? text : `${text}\n`;
+  return `\n\n${code(lines, 3)}`;
 }
 
 /**
@@ -136,12 +154,8 @@ function written(text: string): string {
  * any run of them in it.
  */
 function code(text: string, least: number): string {
-  const fence = '`'.repeat(
-    Math.max(
-      least,
-      ...[...text.matchAll(/`+/gu)].map(([run]) => run.length + 1),
-    ),
-  );
+  const longer = [...text.matchAll(/`+/gu)].map(([run]) => run.length + 1);
+  const fence = '`'.repeat(Math.max(least, ...longer));
   if (least >= 3) return `${fence}\n${text}${fence}`;
   return fence.length > 1
     ? `${fence} ${text} ${fence}`

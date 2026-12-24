@@ -81,6 +81,36 @@ export function startModelPage(
     },
     `${row}: page state`,
   );
+  followHost(ctx, row, controller);
+  const face = faceOf(controller);
+  ctx.effect(
+    () =>
+      ctx.configForms.whileServed([row], () =>
+        ctx.slots.inject('plugins.row.config', () =>
+          ctx.slots.register(
+            {
+              name: 'plugins.row.config',
+              key: `${plugin}#${row}`,
+              locale: ns,
+              inject: () => face,
+            },
+            StartModelPage,
+          ),
+        ),
+      ),
+    `${row}: page`,
+  );
+}
+
+/**
+ * Have the page's state load the catalog again as the host's models or
+ * settings change, and start over as the connection is reset.
+ */
+function followHost(
+  ctx: Context,
+  row: string,
+  controller: StartModelController,
+): void {
   ctx.effect(
     () =>
       ctx.remote.$on('llm/adapters-updated', () => {
@@ -102,9 +132,13 @@ export function startModelPage(
       }),
     `${row}: connection resets`,
   );
-  const face: StartModelFace & {
-    hooks: {startModel: typeof controller.store};
-  } = {
+}
+
+/** What the page is injected with: its state, and what it does to it. */
+function faceOf(controller: StartModelController): StartModelFace & {
+  hooks: {startModel: StartModelController['store']};
+} {
+  return {
     hooks: {startModel: controller.store},
     load: () => {
       controller.load();
@@ -122,21 +156,4 @@ export function startModelPage(
       controller.discard();
     },
   };
-  ctx.effect(
-    () =>
-      ctx.configForms.whileServed([row], () =>
-        ctx.slots.inject('plugins.row.config', () =>
-          ctx.slots.register(
-            {
-              name: 'plugins.row.config',
-              key: `${plugin}#${row}`,
-              locale: ns,
-              inject: () => face,
-            },
-            StartModelPage,
-          ),
-        ),
-      ),
-    `${row}: page`,
-  );
 }

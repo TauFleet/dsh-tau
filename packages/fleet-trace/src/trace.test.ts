@@ -45,7 +45,9 @@ async function ask(
     text += delta?.content ?? '';
     call ??= delta?.tool_calls?.[0]?.function;
   }
-  return {text, ...(call === undefined ? {} : {call})};
+  const answer: Awaited<ReturnType<typeof ask>> = {text};
+  if (call !== undefined) answer.call = call;
+  return answer;
 }
 
 test('the scripted model holds requests until it knows the prompt, answers the run with its steps, then its final text, anything else with a word, and keeps each request', async t => {

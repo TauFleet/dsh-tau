@@ -42,8 +42,10 @@ import type {
   ToolSchema,
 } from '@deepseek-ai/dsh-llm';
 import type {
+  Context as PiContext,
   Model,
   ModelInputModality,
+  SimpleStreamOptions,
   ThinkingLevel,
 } from '@earendil-works/pi-ai';
 import {streamSimple} from '@earendil-works/pi-ai/api/pi-messages';
@@ -52,9 +54,9 @@ import {normalizeContext} from '@earendil-works/pi-ai/utils/transcript';
 import type {ModelInfo, ModelsEndpoint} from '@sleepymug/fleet';
 import {HEADERS, MODELS_HEARTBEAT_MS} from '@sleepymug/fleet-protocol/wire';
 import type {Harness} from '../harness.ts';
-import {contextOf} from './context.ts';
+import {changesTools, contextOf, type Images} from './context.ts';
 import {Exchange} from './exchange.ts';
-import {chunksOf} from './stream.ts';
+import {type Answering, chunksOf} from './stream.ts';
 
 /** The route's name, the provider dsh's requests name. */
 export const ROUTE = 'fleet';
@@ -175,7 +177,8 @@ export class FleetAdapter extends LlmAdapter {
   override async listModels(
     provider: string,
   ): Promise<readonly LlmModelInfo[]> {
-    return (await this.refresh()).map(({id, model}) => ({
+    const models = await this.refresh();
+    return models.map(({id, model}) => ({
       provider,
       id,
       name: model.name,
@@ -220,12 +223,12 @@ export class FleetAdapter extends LlmAdapter {
     } catch (error) {
       throw listFailure(error, deadline.aborted, idleMs);
     }
-    const described = listed.flatMap(({id, description}) => {
-      const model = description as unknown as Model<string>;
-      return model.type === undefined || model.type === 'chat'
-        ? [{id, model}]
-        : [];
-    });
+    const described = listed
+      .map(({id, description}) => ({
+        id,
+        model: description as unknown as Model<string>,
+      }))
+      .filter(({model}) => model.type === undefined || model.type === 'chat');
     this.known = new Map(described.map(found => [found.id, found]));
     return described;
   }
@@ -235,9 +238,11 @@ export class FleetAdapter extends LlmAdapter {
    * @throws LlmError `UNKNOWN_MODEL` for one the gateway's user cannot use.
    */
   private async describe(id: string): Promise<Described> {
-    const described =
-      this.known.get(id) ??
-      (await this.refresh()).find(found => found.id === id);
+    let described = this.known.get(id);
+    if (described === undefined) {
+      const models = await this.refresh();
+      described = models.find(found => found.id === id);
+    }
     if (described === undefined) {
       throw new LlmError(
         `the route fleet: the gateway gives no model ${id}; \`fleet models\` lists those its user can use, and \`fleet models login <provider>\` signs in to a provider`,
@@ -250,7 +255,7 @@ export class FleetAdapter extends LlmAdapter {
   /** A call of a model, as dsh's chunks. */
   private async *call(
     options: GenerateOptions,
-    {id, model}: Described,
+    described: Described,
   ): AsyncGenerator<StreamChunk> {
     if (options.stop !== undefined) {
       throw new LlmError(
@@ -258,25 +263,11 @@ export class FleetAdapter extends LlmAdapter {
         'UNSUPPORTED_OPTION',
       );
     }
+    const {id, model} = described;
     const reasoning = levelOf(model, options.reasoningEffort);
     const session =
       options.sessionId === undefined ? undefined : String(options.sessionId);
-    const images = this.parts.images(session);
-    const context = await contextOf(
-      withPlaceholder(options, model),
-      images === undefined
-        ? undefined
-        : {
-            store: images.store,
-            access: ref => images.access(ref),
-            target: ref => this.imageRequestTarget(ROUTE, id, ref),
-          },
-      why => {
-        this.parts.log(
-          `an earlier message of ${id} is sent as another model's: ${why}`,
-        );
-      },
-    );
+    const context = await this.contextFor(options, described, session);
     const run = session === undefined ? undefined : this.parts.runOf(session);
     const {baseUrl, apiKey, fetch} = this.parts.models.endpoint;
     // Stopping early, as a consumer gone, gives the call up, as does the
@@ -295,54 +286,91 @@ export class FleetAdapter extends LlmAdapter {
       },
     );
     try {
-      yield* chunksOf(
-        streamSimple(
-          {
-            id,
-            name: model.name,
-            api: 'pi-messages',
-            provider: ROUTE,
-            baseUrl,
-            reasoning: model.reasoning,
-            input: model.input,
-            cost: model.cost,
-            contextWindow: model.contextWindow,
-            maxTokens: model.maxTokens,
-          },
-          normalizeContext(context),
-          {
-            apiKey,
-            fetch: exchange.fetchOver(fetch),
-            onProviderStreamEvent: event => {
-              exchange.heard(event);
-            },
-            signal,
-            headers: {
-              ...attributionHeaders(),
-              ...(run === undefined ? {} : {[HEADERS.run]: run}),
-            },
-            ...(reasoning === undefined ? {} : {reasoning}),
-            ...(options.temperature === undefined
-              ? {}
-              : {temperature: options.temperature}),
-            ...(options.maxTokens === undefined
-              ? {}
-              : {maxTokens: options.maxTokens}),
-            ...(session === undefined ? {} : {sessionId: session}),
-          },
-        ),
+      const events = streamSimple(
+        routedModel(described, baseUrl),
+        normalizeContext(context),
         {
-          model: id,
-          answered: {api: model.api, provider: model.provider, id: model.id},
-          contextWindow: model.contextWindow,
+          ...askedOf(options, reasoning, session, run),
+          apiKey,
+          fetch: exchange.fetchOver(fetch),
+          onProviderStreamEvent: event => {
+            exchange.heard(event);
+          },
+          signal,
         },
-        () => exchange.seen(),
       );
+      const answering: Answering = {
+        model: id,
+        answered: {api: model.api, provider: model.provider, id: model.id},
+        contextWindow: model.contextWindow,
+      };
+      yield* chunksOf(events, answering, () => exchange.seen());
     } finally {
       exchange.stop();
       given.abort(new Error('the route fleet: the response is not read on'));
     }
   }
+
+  /** A request's conversation, its images as dsh gives `session` them. */
+  private contextFor(
+    options: GenerateOptions,
+    {id, model}: Described,
+    session: string | undefined,
+  ): Promise<PiContext> {
+    const dshImages = this.parts.images(session);
+    let images: Images | undefined;
+    if (dshImages !== undefined) {
+      images = {
+        store: dshImages.store,
+        access: ref => dshImages.access(ref),
+        target: ref => this.imageRequestTarget(ROUTE, id, ref),
+      };
+    }
+    return contextOf(withPlaceholder(options, model), images, why => {
+      this.parts.log(
+        `an earlier message of ${id} is sent as another model's: ${why}`,
+      );
+    });
+  }
+}
+
+/** A model as pi-ai's pi-messages client calls it, at the gateway's. */
+function routedModel(
+  {id, model}: Described,
+  baseUrl: string,
+): Model<'pi-messages'> {
+  return {
+    id,
+    name: model.name,
+    api: 'pi-messages',
+    provider: ROUTE,
+    baseUrl,
+    reasoning: model.reasoning,
+    input: model.input,
+    cost: model.cost,
+    contextWindow: model.contextWindow,
+    maxTokens: model.maxTokens,
+  };
+}
+
+/**
+ * What a call asks of the model, as pi-ai's options have it, and whom it is
+ * for: dsh's attribution, the session, and the run, if it is a run's.
+ */
+function askedOf(
+  {temperature, maxTokens}: GenerateOptions,
+  reasoning: ThinkingLevel | undefined,
+  session: string | undefined,
+  run: string | undefined,
+): SimpleStreamOptions {
+  const headers: Record<string, string> = {...attributionHeaders()};
+  if (run !== undefined) headers[HEADERS.run] = run;
+  const asked: SimpleStreamOptions = {headers};
+  if (reasoning !== undefined) asked.reasoning = reasoning;
+  if (temperature !== undefined) asked.temperature = temperature;
+  if (maxTokens !== undefined) asked.maxTokens = maxTokens;
+  if (session !== undefined) asked.sessionId = session;
+  return asked;
 }
 
 /**
@@ -356,22 +384,32 @@ function listFailure(
   timedOut: boolean,
   idleMs: number,
 ): LlmError {
+  if (timedOut) {
+    return new LlmError(
+      `the route fleet: the gateway gave no models in ${String(idleMs)} ms`,
+      'TIMEOUT',
+      {cause: error},
+    );
+  }
   const said = ConnectError.from(error);
-  const code = timedOut
-    ? 'TIMEOUT'
-    : said.code === Code.Unavailable
-      ? 'TRANSPORT'
-      : said.code === Code.Unauthenticated ||
-          said.code === Code.PermissionDenied
-        ? 'AUTH'
-        : 'UNKNOWN';
   return new LlmError(
-    timedOut
-      ? `the route fleet: the gateway gave no models in ${String(idleMs)} ms`
-      : `the route fleet: the gateway gave no models: ${said.message}`,
-    code,
+    `the route fleet: the gateway gave no models: ${said.message}`,
+    codeOfListFailure(said.code),
     {cause: error},
   );
+}
+
+/** The code dsh routes a failure to list the models by, of its Connect code. */
+function codeOfListFailure(code: Code): BuiltinLlmFailureCode {
+  switch (code) {
+    case Code.Unavailable:
+      return 'TRANSPORT';
+    case Code.Unauthenticated:
+    case Code.PermissionDenied:
+      return 'AUTH';
+    default:
+      return 'UNKNOWN';
+  }
 }
 
 /**
@@ -384,27 +422,24 @@ function infoOf(
   {id, model}: Described,
 ): LlmResolvedModelInfo {
   const levels = model.reasoning ? getSupportedThinkingLevels(model) : [];
-  return {
+  const info: LlmResolvedModelInfo = {
     provider,
     id,
     name: model.name,
     inputModalities: modalitiesOf(model),
     context: {contextWindow: model.contextWindow},
-    ...(Number.isSafeInteger(model.maxTokens) && model.maxTokens > 0
-      ? {defaultMaxTokens: model.maxTokens}
-      : {}),
-    ...(levels.length === 0
-      ? {}
-      : {
-          reasoning: {
-            efforts: levels.map(level => ({
-              id: ReasoningEffortId(level),
-              name: `${level.charAt(0).toUpperCase()}${level.slice(1)}`,
-            })),
-          },
-        }),
-    ...updatesOf(model),
   };
+  if (Number.isSafeInteger(model.maxTokens) && model.maxTokens > 0) {
+    info.defaultMaxTokens = model.maxTokens;
+  }
+  if (levels.length > 0) {
+    const efforts = levels.map(level => ({
+      id: ReasoningEffortId(level),
+      name: `${level.charAt(0).toUpperCase()}${level.slice(1)}`,
+    }));
+    info.reasoning = {efforts};
+  }
+  return {...info, ...updatesOf(model)};
 }
 
 /**
@@ -462,21 +497,17 @@ function withPlaceholder(
   options: GenerateOptions,
   model: Model<string>,
 ): GenerateOptions {
-  const tools = options.tools ?? [];
-  const changesTools = options.messages.some(
-    message =>
-      message.role === 'developer' &&
-      message.content.some(
-        block =>
-          block.type === 'tool-addition' || block.type === 'tool-removal',
-      ),
+  const takesChanges =
+    model.api === 'anthropic-messages' &&
+    updatesOf(model).toolUpdate === 'in-history';
+  if (!takesChanges) return options;
+  const hasChanges = options.messages.some(
+    message => message.role === 'developer' && changesTools(message),
   );
-  return model.api === 'anthropic-messages' &&
-    updatesOf(model).toolUpdate === 'in-history' &&
-    changesTools &&
-    tools.every(tool => tool.deferLoading === true)
-    ? {...options, tools: [PLACEHOLDER, ...tools]}
-    : options;
+  const tools = options.tools ?? [];
+  const allLater = tools.every(tool => tool.deferLoading === true);
+  if (!hasChanges || !allLater) return options;
+  return {...options, tools: [PLACEHOLDER, ...tools]};
 }
 
 /** What a model takes in, as dsh names it. */

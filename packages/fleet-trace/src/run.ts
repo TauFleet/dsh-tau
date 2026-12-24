@@ -30,6 +30,7 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
+  type WriteStream,
 } from 'node:fs';
 import {createConnection} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -43,6 +44,9 @@ import {
   type Call,
   createClient,
   createTafClient,
+  type Result,
+  type TauClient,
+  type TauRun,
 } from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {
@@ -56,6 +60,7 @@ import {LABELS} from '@sleepymug/dsh-tau/runs/labels';
 import {Fleet} from '@sleepymug/fleet';
 import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
+import {messageOf} from './error.ts';
 import {ScriptedModel, type Script, type Step} from './model.ts';
 import {render} from './render.ts';
 
@@ -137,19 +142,19 @@ function binOf(name: string, command?: string): string {
   ) as {bin?: string | Record<string, string>};
   // A package's one command, given as a string, is named for the package.
   const commands = typeof bin === 'string' ? {[basename(name)]: bin} : bin;
-  const programs = Object.values(commands);
-  const program =
-    command !== undefined
-      ? commands[command]
-      : programs.length === 1
-        ? programs[0]
-        : undefined;
+  const program = command === undefined ? onlyOf(commands) : commands[command];
   if (program === undefined) {
-    throw new Error(
-      `fleet-trace: ${name} has ${command === undefined ? 'not one command' : `no command ${command}`}`,
-    );
+    const lack =
+      command === undefined ? 'not one command' : `no command ${command}`;
+    throw new Error(`fleet-trace: ${name} has ${lack}`);
   }
   return join(dir, program);
+}
+
+/** The program of a package's one command; undefined if it has not one. */
+function onlyOf(commands: Record<string, string>): string | undefined {
+  const programs = Object.values(commands);
+  return programs.length === 1 ? programs[0] : undefined;
 }
 
 /** dsh's command, as fleet-trace is installed with it. */
@@ -170,6 +175,28 @@ interface ScratchGateway {
   token: string;
 }
 
+/** The scratch gateway's and dsh's homes, and what their programs run in. */
+interface Scratch {
+  /** The temporary folder that holds the others. */
+  dir: string;
+  /** The dsh home. */
+  home: string;
+  fleetHome: string;
+  /** The caller's folder. */
+  work: string;
+  gateway: ScratchGateway;
+  env: NodeJS.ProcessEnv;
+}
+
+/** A scenario to run, as its file has it. */
+interface Plan {
+  scenario: Scenario;
+  /** The scenario file's folder, which its paths are relative to. */
+  from: string;
+  /** The folders of the harnesses' bundles. */
+  bundles: string[];
+}
+
 /**
  * Run a scenario, and write what the model was sent to `out`, which is emptied
  * first.
@@ -181,6 +208,29 @@ export async function runScenario(
   out: string,
   signal?: AbortSignal,
 ): Promise<void> {
+  const plan = planOf(scenarioFile);
+  rmSync(out, {recursive: true, force: true});
+  mkdirSync(join(out, 'requests'), {recursive: true});
+  const scratch = await makeScratch();
+  const {steps, final, runs} = plan.scenario;
+  const model = await ScriptedModel.start(
+    steps,
+    final,
+    join(out, 'requests'),
+    runs,
+  );
+  const run = new ScenarioRun(plan, out, scratch, model, signal);
+  try {
+    await run.start();
+    await run.play();
+  } finally {
+    await run.cleanUp();
+  }
+  renderLast(plan.scenario, model, out);
+}
+
+/** The scenario of a file, which has one of an agent, a TAF and a prompt. */
+function planOf(scenarioFile: string): Plan {
   const scenario = JSON.parse(readFileSync(scenarioFile, 'utf8')) as Scenario;
   const given = [scenario.agent, scenario.taf, scenario.prompt];
   if (given.filter(field => field !== undefined).length !== 1) {
@@ -194,171 +244,254 @@ export async function runScenario(
       ? resolve(from, bundle)
       : packageDir(bundle),
   );
-  const ready = scenario.service ?? FLEET_TAF_SERVICE;
-  rmSync(out, {recursive: true, force: true});
-  mkdirSync(join(out, 'requests'), {recursive: true});
-  const scratch = mkdtempSync(join(tmpdir(), 'fleet-trace-'));
-  const home = join(scratch, 'home');
-  const fleetHome = join(scratch, 'fleet');
-  const fleetSock = join(fleetHome, 'fleet.sock');
-  const work = join(scratch, 'work');
-  const gateway = {address: fleetSock, token: await admin(fleetHome)};
-  const env = scratchEnv(scratch, gateway);
-  const model = await ScriptedModel.start(
-    scenario.steps,
-    scenario.final,
-    join(out, 'requests'),
-    scenario.runs,
-  );
-  let dsh: ChildProcess | undefined;
-  let fleet: ChildProcess | undefined;
-  const started: ChildProcess[] = [];
-  let released = false;
-  try {
-    gatewayConfig(scratch, model.port);
-    await profile(home, env, bundles);
-    const fleetLog = createWriteStream(join(out, 'fleet.log'));
-    fleet = startNode(
-      [
-        binOf('@sleepymug/fleet-gateway', 'fleet-gateway'),
-        ...(IMAGE === undefined ? [] : ['--image', IMAGE]),
-      ],
-      fleetHome,
-      env,
-    );
-    fleet.stderr?.pipe(fleetLog, {end: false});
-    await until(() => existsSync(fleetSock) || fleet?.exitCode !== null);
-    if (!existsSync(fleetSock)) {
-      throw new Error(
-        `fleet-trace: fleet-gateway exited; see ${join(out, 'fleet.log')}`,
-      );
-    }
-    for (const service of scenario.services ?? []) {
-      const server = startNode([binOf(service)], fleetHome, env);
-      started.push(server);
-      server.stderr?.pipe(fleetLog, {end: false});
-    }
-    dsh = startDsh(home, env);
-    const exited = new Promise<never>((_, reject) => {
-      dsh?.once('exit', (code, signal) => {
-        reject(
-          new Error(
-            `fleet-trace: dsh exited (${signal ?? `exit ${String(code)}`}); see ${join(out, 'dsh.log')}`,
-          ),
-        );
-      });
-    });
-    exited.catch(() => {});
-    const interrupted = new Promise<never>((_, reject) => {
-      if (signal?.aborted === true) {
-        reject(new Error('fleet-trace: interrupted'));
-      }
-      signal?.addEventListener(
-        'abort',
-        () => {
-          reject(new Error('fleet-trace: interrupted'));
-        },
-        {once: true},
-      );
-    });
-    interrupted.catch(() => {});
-    const log = createWriteStream(join(out, 'dsh.log'));
-    dsh.stdout?.pipe(log, {end: false});
-    dsh.stderr?.pipe(log, {end: false});
-    const running = dsh;
-    // dsh is ready once the scenario's service is registered with the gateway,
-    // and its driver listens.
-    const isReady = async (): Promise<boolean> =>
-      existsSync(driverSocket(home)) &&
-      (await services(gateway)).includes(ready);
-    await Promise.race([
-      untilAsync(
-        async () =>
-          (await isReady()) ||
-          running.exitCode !== null ||
-          signal?.aborted === true,
-      ),
-      exited,
-      interrupted,
-    ]);
+  return {scenario, from, bundles};
+}
+
+/** Make the temporary folder, its gateway's admin added. */
+async function makeScratch(): Promise<Scratch> {
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-trace-'));
+  const fleetHome = join(dir, 'fleet');
+  const token = await admin(fleetHome);
+  const gateway = {address: join(fleetHome, 'fleet.sock'), token};
+  return {
+    dir,
+    home: join(dir, 'home'),
+    fleetHome,
+    work: join(dir, 'work'),
+    gateway,
+    env: scratchEnv(dir, gateway),
+  };
+}
+
+/**
+ * One run of a scenario, in its scratch folder: the programs it started, which
+ * its clean-up stops, however far it got.
+ */
+class ScenarioRun {
+  private fleet: ChildProcess | undefined;
+  private readonly servers: ChildProcess[] = [];
+  private dsh: ChildProcess | undefined;
+  /** What fails as dsh exits, and as the run is interrupted. */
+  private ends: Array<Promise<never>> = [];
+  /** Whether the scenario's runs were released. */
+  private released = false;
+
+  constructor(
+    private readonly plan: Plan,
+    private readonly out: string,
+    private readonly scratch: Scratch,
+    private readonly model: ScriptedModel,
+    private readonly signal: AbortSignal | undefined,
+  ) {}
+
+  /** Start the gateway, the scenario's services, and dsh, until it is ready. */
+  async start(): Promise<void> {
+    const {dir, home, env} = this.scratch;
+    gatewayConfig(dir, this.model.port);
+    await profile(home, env, this.plan.bundles);
+    const log = createWriteStream(join(this.out, 'fleet.log'));
+    await this.startGateway(log);
+    this.startServices(log);
+    await this.untilReady(this.startDsh());
+  }
+
+  /** Run the agent or the TAF, or prompt the session, and keep how it ended. */
+  async play(): Promise<void> {
+    const {gateway, work} = this.scratch;
+    const {files, prompt} = this.plan.scenario;
     const reached = servicesOf(gateway, work);
     const runs = createFleetAdaptor(reached);
-    for (const [path, text] of Object.entries(scenario.files ?? {})) {
+    for (const [path, text] of Object.entries(files ?? {})) {
       mkdirSync(dirname(join(work, path)), {recursive: true});
       writeFileSync(join(work, path), text);
     }
-    let result: unknown;
-    if (scenario.prompt === undefined) {
-      const call = scenario.call ?? {};
-      // The folder of each file's path, where an `out` goes.
-      const paths = Object.values(call.files ?? {}).flatMap(file =>
-        typeof file === 'object' && 'mode' in file ? (file.path ?? []) : file,
-      );
-      for (const path of paths) {
-        mkdirSync(dirname(resolve(work, path)), {recursive: true});
-      }
-      const client = createClient({adaptors: {fleet: runs}});
-      const run = await failing(
-        'start',
-        scenario.taf === undefined
-          ? client.start(String(scenario.agent), call, {cwd: work})
-          : createTafClient({
-              client,
-              adaptors: {fleet: createFleetTafAdaptor(reached)},
-            }).start(resolve(from, scenario.taf), call, {cwd: work}),
-      );
-      // Its id, `fleet:<service>/<session>`, names its session last.
-      const id = run.id.slice(run.id.lastIndexOf('/') + 1);
-      model.prompt = promptOf(home, id).trim();
-      // The run is released with the others, once its caller's folder is kept.
-      const ended = await Promise.race([
-        failing('finish', run.finish()),
-        exited,
-        interrupted,
-      ]);
-      if (!ended.ok) {
-        process.stderr.write(
-          `fleet-trace: the run failed: ${String(ended.failure)}\n`,
-        );
-      }
-      result = ended;
-    } else {
-      model.prompt = String(scenario.prompt).trim();
-      result = await Promise.race([
-        failing(
-          'session',
-          drive(driverSocket(home), {
-            project: work,
-            prompt: String(scenario.prompt),
-          }),
-        ),
-        exited,
-        interrupted,
-      ]);
-    }
+    const result =
+      prompt === undefined
+        ? await this.callAgent(reached, runs)
+        : await this.promptSession(String(prompt));
     // How it ended, and the caller's folder with what it gave back.
     writeFileSync(
-      join(out, 'result.json'),
+      join(this.out, 'result.json'),
       `${JSON.stringify(result, null, 2)}\n`,
     );
-    cpSync(work, join(out, 'work'), {recursive: true, verbatimSymlinks: true});
+    cpSync(work, join(this.out, 'work'), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
     await releaseRuns(gateway, runs);
-    released = true;
-  } finally {
-    if (!released && dsh?.exitCode === null) {
-      await releaseRuns(gateway, createFleetAdaptor(servicesOf(gateway))).catch(
-        () => {},
-      );
+    this.released = true;
+  }
+
+  /**
+   * Release the runs, if they were not, and remove every box, while what does
+   * it runs; then stop what was started, and remove the scratch folder.
+   */
+  async cleanUp(): Promise<void> {
+    const {dir, gateway} = this.scratch;
+    if (!this.released && this.dsh?.exitCode === null) {
+      const runs = createFleetAdaptor(servicesOf(gateway));
+      await releaseRuns(gateway, runs).catch(() => {});
     }
-    if (dsh !== undefined) await stop(dsh);
-    if (fleet?.exitCode === null) await removeBoxes(gateway).catch(() => {});
-    for (const server of started) {
+    if (this.dsh !== undefined) await stop(this.dsh);
+    if (this.fleet?.exitCode === null) {
+      await removeBoxes(gateway).catch(() => {});
+    }
+    for (const server of this.servers) {
       await stop(server);
     }
-    if (fleet !== undefined) await stop(fleet);
-    await model.close();
-    rmSync(scratch, {recursive: true, force: true});
+    if (this.fleet !== undefined) await stop(this.fleet);
+    await this.model.close();
+    rmSync(dir, {recursive: true, force: true});
   }
+
+  /** Start the gateway, until it listens. */
+  private async startGateway(log: WriteStream): Promise<void> {
+    const {fleetHome, gateway, env} = this.scratch;
+    const argv = [binOf('@sleepymug/fleet-gateway', 'fleet-gateway')];
+    if (IMAGE !== undefined) argv.push('--image', IMAGE);
+    const fleet = startNode(argv, fleetHome, env);
+    this.fleet = fleet;
+    fleet.stderr?.pipe(log, {end: false});
+    await until(() => existsSync(gateway.address) || fleet.exitCode !== null);
+    if (!existsSync(gateway.address)) {
+      throw new Error(
+        `fleet-trace: fleet-gateway exited; see ${join(this.out, 'fleet.log')}`,
+      );
+    }
+  }
+
+  private startServices(log: WriteStream): void {
+    const {fleetHome, env} = this.scratch;
+    for (const service of this.plan.scenario.services ?? []) {
+      const server = startNode([binOf(service)], fleetHome, env);
+      this.servers.push(server);
+      server.stderr?.pipe(log, {end: false});
+    }
+  }
+
+  private startDsh(): ChildProcess {
+    const {home, env} = this.scratch;
+    const logFile = join(this.out, 'dsh.log');
+    const dsh = startDsh(home, env);
+    this.dsh = dsh;
+    this.ends = [failsOnExit(dsh, logFile), failsOnAbort(this.signal)];
+    const log = createWriteStream(logFile);
+    dsh.stdout?.pipe(log, {end: false});
+    dsh.stderr?.pipe(log, {end: false});
+    return dsh;
+  }
+
+  /**
+   * dsh is ready once the scenario's service is registered with the gateway,
+   * and its driver listens.
+   */
+  private async untilReady(dsh: ChildProcess): Promise<void> {
+    const {home, gateway} = this.scratch;
+    const ready = this.plan.scenario.service ?? FLEET_TAF_SERVICE;
+    const isReady = async (): Promise<boolean> => {
+      if (!existsSync(driverSocket(home))) return false;
+      const registered = await services(gateway);
+      return registered.includes(ready);
+    };
+    const isOver = (): boolean =>
+      dsh.exitCode !== null || this.signal?.aborted === true;
+    await this.orEnd(untilAsync(async () => (await isReady()) || isOver()));
+  }
+
+  /** What `work` gives, unless dsh exits or the run is interrupted first. */
+  private async orEnd<T>(work: Promise<T>): Promise<T> {
+    return await Promise.race([work, ...this.ends]);
+  }
+
+  /** Run the scenario's agent, or its TAF, with its call. */
+  private async callAgent(
+    reached: FleetOptions,
+    runs: Adaptor,
+  ): Promise<Result> {
+    const {home, work} = this.scratch;
+    const {agent, taf, call = {}} = this.plan.scenario;
+    // The folder of each file's path, where an `out` goes.
+    for (const path of pathsOf(call)) {
+      mkdirSync(dirname(resolve(work, path)), {recursive: true});
+    }
+    const client = createClient({adaptors: {fleet: runs}});
+    const starting =
+      taf === undefined
+        ? client.start(String(agent), call, {cwd: work})
+        : startTaf(client, reached, resolve(this.plan.from, taf), call, work);
+    const run = await failing('start', starting);
+    // Its id, `fleet:<service>/<session>`, names its session last.
+    const id = run.id.slice(run.id.lastIndexOf('/') + 1);
+    this.model.prompt = promptOf(home, id).trim();
+    // The run is released with the others, once its caller's folder is kept.
+    const ended = await this.orEnd(failing('finish', run.finish()));
+    if (!ended.ok) {
+      process.stderr.write(
+        `fleet-trace: the run failed: ${String(ended.failure)}\n`,
+      );
+    }
+    return ended;
+  }
+
+  /** Give `prompt` to a session, as the web UI makes one. */
+  private async promptSession(prompt: string): Promise<Settled> {
+    const {home, work} = this.scratch;
+    this.model.prompt = prompt.trim();
+    const settling = drive(driverSocket(home), {project: work, prompt});
+    return await this.orEnd(failing('session', settling));
+  }
+}
+
+/** Start the TAF of the directory `taf`, through dsh-taf's service. */
+function startTaf(
+  client: TauClient,
+  reached: FleetOptions,
+  taf: string,
+  call: Call,
+  cwd: string,
+): Promise<TauRun> {
+  const adaptors = {fleet: createFleetTafAdaptor(reached)};
+  return createTafClient({client, adaptors}).start(taf, call, {cwd});
+}
+
+/** The paths of a call's files. */
+function pathsOf(call: Call): string[] {
+  return Object.values(call.files ?? {}).flatMap(file =>
+    typeof file === 'object' && 'mode' in file ? (file.path ?? []) : file,
+  );
+}
+
+/** Fails as `dsh`, whose log `logFile` is, exits. */
+function failsOnExit(dsh: ChildProcess, logFile: string): Promise<never> {
+  const exited = new Promise<never>((_, reject) => {
+    dsh.once('exit', (code, signal) => {
+      const how = signal ?? `exit ${String(code)}`;
+      reject(new Error(`fleet-trace: dsh exited (${how}); see ${logFile}`));
+    });
+  });
+  exited.catch(() => {});
+  return exited;
+}
+
+/** Fails as `signal`, if any, aborts. */
+function failsOnAbort(signal: AbortSignal | undefined): Promise<never> {
+  const interrupted = new Promise<never>((_, reject) => {
+    const interrupt = (): void => {
+      reject(new Error('fleet-trace: interrupted'));
+    };
+    if (signal?.aborted === true) interrupt();
+    signal?.addEventListener('abort', interrupt, {once: true});
+  });
+  interrupted.catch(() => {});
+  return interrupted;
+}
+
+/** Render the last request of the scenario's conversation to `out`. */
+function renderLast(
+  scenario: Scenario,
+  model: ScriptedModel,
+  out: string,
+): void {
   const last = model.requests.filter(found => found.run).at(-1);
   if (last === undefined && scenario.prompt === undefined) {
     // Its TAF's init did the run, so it has how it ended and what it gave back
@@ -498,11 +631,9 @@ function servicesOf(
   {address, token}: ScratchGateway,
   project?: string,
 ): FleetOptions {
-  return {
-    ...(project === undefined ? {} : {project}),
-    transport: service =>
-      serviceTransport(service, {FLEET_ADDRESS: address, FLEET_TOKEN: token}),
-  };
+  const transport: FleetOptions['transport'] = service =>
+    serviceTransport(service, {FLEET_ADDRESS: address, FLEET_TOKEN: token});
+  return project === undefined ? {transport} : {project, transport};
 }
 
 /**
@@ -641,7 +772,8 @@ async function releaseRuns(
 ): Promise<void> {
   const client = await Fleet.connect(gateway);
   try {
-    const sessions = (await client.list()).flatMap(({labels}) => {
+    const boxes = await client.list();
+    const sessions = boxes.flatMap(({labels}) => {
       const id = labels[LABELS.session];
       const service = labels[LABELS.service];
       return id === undefined || service === undefined
@@ -667,7 +799,8 @@ async function services(gateway: ScratchGateway): Promise<string[]> {
   try {
     const client = await Fleet.connect(gateway);
     try {
-      return (await client.serviceList()).map(service => service.name);
+      const registered = await client.serviceList();
+      return registered.map(service => service.name);
     } finally {
       await client.close();
     }
@@ -678,25 +811,18 @@ async function services(gateway: ScratchGateway): Promise<string[]> {
 
 /** A run's prompt, as dsh-tau's registry in the dsh home has it. */
 function promptOf(home: string, sessionId: string): string {
-  return String(
-    (
-      JSON.parse(
-        readFileSync(
-          join(tauPaths(home, 'fleet-trace').runs, `${sessionId}.json`),
-          'utf8',
-        ),
-      ) as {prompt?: unknown}
-    ).prompt,
-  );
+  const {runs} = tauPaths(home, 'fleet-trace');
+  const kept = readFileSync(join(runs, `${sessionId}.json`), 'utf8');
+  const {prompt} = JSON.parse(kept) as {prompt?: unknown};
+  return String(prompt);
 }
 
 /** What an op gives, its failure named. */
 async function failing<T>(op: string, answer: Promise<T>): Promise<T> {
   return await answer.catch((error: unknown) => {
-    throw new Error(
-      `fleet-trace: ${op} failed: ${error instanceof Error ? error.message : String(error)}`,
-      {cause: error},
-    );
+    throw new Error(`fleet-trace: ${op} failed: ${messageOf(error)}`, {
+      cause: error,
+    });
   });
 }
 

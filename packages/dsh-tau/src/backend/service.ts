@@ -23,7 +23,7 @@
 
 import {Code, ConnectError} from '@connectrpc/connect';
 import type {Outcome, Status, Trace} from '@sleepymug/tau/api';
-import {type Admit, type Caller, type Harness, type Start} from '../harness.ts';
+import type {Admit, Caller, Harness, InitStep, Start} from '../harness.ts';
 import type {Platform} from '../platform.ts';
 import {
   type FleetPort,
@@ -205,45 +205,47 @@ export class RunService {
     );
     const {sessionId} = started;
     if (caller.kind === 'box') this.callers.follow(caller.box);
-    let project: string | undefined;
-    let init = false;
+    let entry: RunEntry;
     try {
-      await this.serial(sessionId, async () => {
-        const entry = await this.runs.entry(sessionId);
-        project = entry.project;
-        init = entry.init;
-        await this.runs.start(sessionId);
-        await this.sessions.create(
-          sessionId,
-          entry.project,
-          harness.preset,
-          entry.agent,
-        );
-        if (init) return;
-        await this.sessions.prompt(
-          sessionId,
-          entry.promptRequestId,
-          entry.prompt,
-        );
-        await this.runs.prompted(sessionId);
-      });
+      entry = await this.serial(sessionId, () =>
+        this.begin(sessionId, harness.preset),
+      );
     } catch (error) {
-      await this.serial(sessionId, async () => {
-        await this.sessions.archive(sessionId);
-        await this.runs.remove(sessionId);
-        await this.dropCap(runCap(harness.service.name, sessionId));
-      }).catch((undoing: unknown) => {
-        this.log(
-          `could not undo the start of ${sessionId}: ${messageOf(undoing)}`,
-        );
-      });
+      await this.undoStart(harness, sessionId);
       throw error;
     }
-    this.log(
-      `started ${sessionId} in ${String(project)}, ${init ? 'to run its init' : 'and gave it its prompt'}`,
-    );
+    const {project, init} = entry;
+    const next = init ? 'to run its init' : 'and gave it its prompt';
+    this.log(`started ${sessionId} in ${project}, ${next}`);
     void this.watch(sessionId, init);
     return started;
+  }
+
+  /**
+   * Start a run's box, and make its session, with the agent preset `preset`,
+   * and give it its prompt, unless its init comes first.
+   * @returns the run's entry, as it was before.
+   */
+  private async begin(sessionId: string, preset: string): Promise<RunEntry> {
+    const entry = await this.runs.entry(sessionId);
+    const {project, agent, promptRequestId, prompt} = entry;
+    await this.runs.start(sessionId);
+    await this.sessions.create(sessionId, project, preset, agent);
+    if (entry.init) return entry;
+    await this.sessions.prompt(sessionId, promptRequestId, prompt);
+    await this.runs.prompted(sessionId);
+    return entry;
+  }
+
+  /** Undo the start of a run that failed on the way; a failure is logged. */
+  private async undoStart(harness: Harness, sessionId: string): Promise<void> {
+    await this.serial(sessionId, async () => {
+      await this.sessions.archive(sessionId);
+      await this.runs.remove(sessionId);
+      await this.dropCap(runCap(harness.service.name, sessionId));
+    }).catch((error: unknown) => {
+      this.log(`could not undo the start of ${sessionId}: ${messageOf(error)}`);
+    });
   }
 
   /**
@@ -251,7 +253,8 @@ export class RunService {
    * ended, then ended, with its one result, numbered 1, and how it ended.
    */
   async status(caller: Caller, sessionId: string): Promise<Status> {
-    return statusOf((await this.reach(caller, sessionId)).ended?.result);
+    const {ended} = await this.reach(caller, sessionId);
+    return statusOf(ended?.result);
   }
 
   /**
@@ -259,9 +262,8 @@ export class RunService {
    * lists them for whoever looks into them here.
    */
   async list(caller: Caller): Promise<RunStatus[]> {
-    return (await this.runs.list())
-      .filter(entry => visible(caller, entry))
-      .map(listed);
+    const entries = await this.runs.list();
+    return entries.filter(entry => visible(caller, entry)).map(listed);
   }
 
   /**
@@ -297,9 +299,8 @@ export class RunService {
     sessionId: string,
     signal: AbortSignal,
   ): Promise<void> {
-    if ((await this.reach(caller, sessionId)).ended === undefined) {
-      await abortable(this.watch(sessionId), signal);
-    }
+    const {ended} = await this.reach(caller, sessionId);
+    if (ended === undefined) await abortable(this.watch(sessionId), signal);
   }
 
   /**
@@ -312,13 +313,8 @@ export class RunService {
     signal: AbortSignal,
   ): Promise<Trace> {
     await this.reach(caller, sessionId);
-    return {
-      format: TRACE_FORMAT,
-      events: (await this.sessions.history(
-        sessionId,
-        signal,
-      )) as Trace['events'],
-    };
+    const events = await this.sessions.history(sessionId, signal);
+    return {format: TRACE_FORMAT, events: events as Trace['events']};
   }
 
   /**
@@ -377,11 +373,7 @@ export class RunService {
    * of it can take their results.
    */
   private async releaseBox(box: string): Promise<void> {
-    const started = (await this.runs.list()).filter(
-      ({caller, releasedAt}) =>
-        caller.kind === 'box' && caller.box === box && releasedAt === undefined,
-    );
-    for (const {sessionId} of started) {
+    for (const {sessionId} of await this.startedByBox(box)) {
       await this.releaseRun(sessionId).catch((error: unknown) => {
         this.log(
           `could not release ${sessionId}, which the box ${box}, now gone, started: ${messageOf(error)}`,
@@ -393,11 +385,17 @@ export class RunService {
 
   /** Stop following a box that is no run's once none of its runs is left. */
   private async letGo(box: string): Promise<void> {
-    const left = (await this.runs.list()).some(
+    const left = await this.startedByBox(box);
+    if (left.length === 0) this.callers.unfollow(box);
+  }
+
+  /** The runs not released that a box that is no run's started. */
+  private async startedByBox(box: string): Promise<RunEntry[]> {
+    const entries = await this.runs.list();
+    return entries.filter(
       ({caller, releasedAt}) =>
         caller.kind === 'box' && caller.box === box && releasedAt === undefined,
     );
-    if (!left) this.callers.unfollow(box);
   }
 
   /**
@@ -412,23 +410,28 @@ export class RunService {
   async reap(now: Date): Promise<void> {
     if (this.closing.signal.aborted) return;
     for (const {sessionId} of await this.runs.list()) {
-      await this.serial(sessionId, async () => {
-        const entry = await this.runs.entry(sessionId).catch(() => undefined);
-        if (entry === undefined || !this.due(entry, now)) return;
-        await this.runs.archivedOnce(sessionId);
-        await this.sessions.archive(sessionId);
-        if (entry.releasedAt === undefined) {
-          this.log(`reaped ${sessionId}: archived its session`);
-          return;
-        }
-        await this.runs.remove(sessionId);
-        this.log(
-          `reaped ${sessionId}: archived its session, removed its box ${entry.box}, and forgot the run`,
-        );
-      }).catch((error: unknown) => {
-        this.log(`could not reap ${sessionId}: ${messageOf(error)}`);
-      });
+      await this.serial(sessionId, () => this.reapRun(sessionId, now)).catch(
+        (error: unknown) => {
+          this.log(`could not reap ${sessionId}: ${messageOf(error)}`);
+        },
+      );
     }
+  }
+
+  /** Reap a run's session, if it is due at `now`, in one of its operations. */
+  private async reapRun(sessionId: string, now: Date): Promise<void> {
+    const entry = await this.runs.entry(sessionId).catch(() => undefined);
+    if (entry === undefined || !this.due(entry, now)) return;
+    await this.runs.archivedOnce(sessionId);
+    await this.sessions.archive(sessionId);
+    if (entry.releasedAt === undefined) {
+      this.log(`reaped ${sessionId}: archived its session`);
+      return;
+    }
+    await this.runs.remove(sessionId);
+    this.log(
+      `reaped ${sessionId}: archived its session, removed its box ${entry.box}, and forgot the run`,
+    );
   }
 
   /** Whether a run's session is due to be reaped at `now`. */
@@ -469,7 +472,8 @@ export class RunService {
     parent: string,
     which: (entry: RunEntry) => boolean,
   ): Promise<void> {
-    const children = (await this.runs.list()).filter(
+    const entries = await this.runs.list();
+    const children = entries.filter(
       entry =>
         entry.caller.kind === 'run' &&
         entry.caller.run === parent &&
@@ -496,52 +500,46 @@ export class RunService {
   async followArchive(archived: ReadonlySet<string>): Promise<void> {
     this.archivedSessions = archived;
     if (this.closing.signal.aborted) return;
-    const entries = new Map(
-      (await this.runs.list()).map(entry => [entry.sessionId, entry]),
-    );
-    const under = (
-      entry: RunEntry | undefined,
-      seen = new Set<string>(),
-    ): boolean => {
-      if (entry === undefined || seen.has(entry.sessionId)) return false;
-      if (archived.has(entry.sessionId)) return true;
-      seen.add(entry.sessionId);
-      if (entry.caller.kind !== 'run') return false;
-      return (
-        archived.has(entry.caller.run) ||
-        under(entries.get(entry.caller.run), seen)
-      );
-    };
+    const listed = await this.runs.list();
+    const entries = new Map(listed.map(entry => [entry.sessionId, entry]));
     await Promise.all(
-      [...entries.values()].map(async entry => {
-        const {sessionId} = entry;
-        if (!under(entry)) {
-          this.runs.unarchive(sessionId);
-          return;
-        }
-        try {
-          if (archived.has(sessionId) && entry.archivedAt === undefined) {
-            // Archived once, by a person or the reaper: reaped no more.
-            await this.runs.archivedOnce(sessionId);
-          }
-          if (this.runs.isArchived(sessionId)) return;
-          // Its box packs its result as it ends.
-          if (entry.ended === undefined) await this.watch(sessionId);
-          await this.serial(sessionId, async () => {
-            if (
-              this.archivedSessions === archived &&
-              this.runs.isRun(sessionId)
-            ) {
-              await this.runs.archive(sessionId);
-            }
-          });
-        } catch (error) {
-          this.log(
-            `could not remove the box of ${sessionId}, which is archived: ${messageOf(error)}`,
-          );
+      listed.map(async entry => {
+        if (isUnder(entry, archived, entries)) {
+          await this.archiveRun(entry, archived);
+        } else {
+          this.runs.unarchive(entry.sessionId);
         }
       }),
     );
+  }
+
+  /**
+   * Remove the box of a run whose session is archived, or under one that is,
+   * once the run ended, if `archived` is then still what dsh has; a failure is
+   * logged.
+   */
+  private async archiveRun(
+    {sessionId, archivedAt, ended}: RunEntry,
+    archived: ReadonlySet<string>,
+  ): Promise<void> {
+    try {
+      if (archived.has(sessionId) && archivedAt === undefined) {
+        // Archived once, by a person or the reaper: reaped no more.
+        await this.runs.archivedOnce(sessionId);
+      }
+      if (this.runs.isArchived(sessionId)) return;
+      // Its box packs its result as it ends.
+      if (ended === undefined) await this.watch(sessionId);
+      await this.serial(sessionId, async () => {
+        if (this.archivedSessions === archived && this.runs.isRun(sessionId)) {
+          await this.runs.archive(sessionId);
+        }
+      });
+    } catch (error) {
+      this.log(
+        `could not remove the box of ${sessionId}, which is archived: ${messageOf(error)}`,
+      );
+    }
   }
 
   /** Stop watching the runs; a service started later watches them again. */
@@ -578,59 +576,12 @@ export class RunService {
   }
 
   private async untilEnd(sessionId: string, init: boolean): Promise<void> {
-    // After the start's own operations, so a start under way has given the
-    // prompt.
-    const {promptedAt, init: hasInit} = await this.serial(sessionId, () =>
-      this.runs.entry(sessionId),
-    );
-    const prompted = promptedAt !== undefined;
-    // A run its start just set up runs its init first, which ends the run
-    // without its agent, or prompts it.
-    const initialized =
-      !prompted && init ? await this.initialize(sessionId) : undefined;
-    let result: Outcome;
-    if (initialized !== undefined) {
-      result = initialized;
-    } else if (!prompted && !init) {
-      // Cut short by a dsh that stopped, its init is not run again.
-      result = {
-        ok: false,
-        text: '',
-        failure: hasInit
-          ? "dsh stopped during the run's init"
-          : 'dsh stopped before the run got its prompt',
-      };
-    } else {
-      try {
-        result = await this.sessions.settled(sessionId, this.closing.signal);
-      } catch (error) {
-        if (this.closing.signal.aborted) throw error;
-        result = {
-          ok: false,
-          text: '',
-          failure: `could not read how the run ended: ${messageOf(error)}`,
-        };
-      }
-    }
-    const end = async (): Promise<void> => {
-      // Released meanwhile, or ended already, as by a watch before a restart.
-      if (
-        !this.runs.isRun(sessionId) ||
-        (await this.runs.entry(sessionId)).ended !== undefined
-      ) {
-        return;
-      }
-      result = await this.runs.pack(sessionId, result, this.closing.signal);
-      await this.runs.ended(sessionId, result);
-      this.log(
-        `${sessionId} ended${result.ok ? '' : `, failing: ${String(result.failure)}`}`,
-      );
-      // At once, unless something still uses the box: then once nothing does.
-      await this.runs.runEnded(sessionId);
-    };
+    const outcome = await this.outcomeOf(sessionId, init);
     // Its box, which holds what it gives back, is the gateway's: while that
     // cannot be reached, the run is running, and free to be released.
-    await onceReached(() => this.serial(sessionId, end), {
+    const record = () =>
+      this.serial(sessionId, () => this.recordEnd(sessionId, outcome));
+    await onceReached(record, {
       platform: this.platform,
       signal: this.closing.signal,
       waiting: error => {
@@ -648,6 +599,56 @@ export class RunService {
   }
 
   /**
+   * Run a run's init, if asked, wait until its agent is done, if it has its
+   * prompt, and say how the run ended.
+   */
+  private async outcomeOf(sessionId: string, init: boolean): Promise<Outcome> {
+    // After the start's own operations, so a start under way has given the
+    // prompt.
+    const entry = await this.serial(sessionId, () =>
+      this.runs.entry(sessionId),
+    );
+    if (entry.promptedAt === undefined) {
+      if (!init) {
+        // Cut short by a dsh that stopped, its init is not run again.
+        return failing(
+          entry.init
+            ? "dsh stopped during the run's init"
+            : 'dsh stopped before the run got its prompt',
+        );
+      }
+      // A run its start just set up runs its init first, which ends the run
+      // without its agent, or prompts it.
+      const initialized = await this.initialize(sessionId);
+      if (initialized !== undefined) return initialized;
+    }
+    try {
+      return await this.sessions.settled(sessionId, this.closing.signal);
+    } catch (error) {
+      if (this.closing.signal.aborted) throw error;
+      return failing(`could not read how the run ended: ${messageOf(error)}`);
+    }
+  }
+
+  /**
+   * Keep the result of a run whose agent, or init, was done as `outcome` says,
+   * record how it ended, and stop its box, in one of its operations.
+   */
+  private async recordEnd(sessionId: string, outcome: Outcome): Promise<void> {
+    // Released meanwhile, or ended already, as by a watch before a restart.
+    if (!this.runs.isRun(sessionId)) return;
+    const {ended} = await this.runs.entry(sessionId);
+    if (ended !== undefined) return;
+    const {signal} = this.closing;
+    const result = await this.runs.pack(sessionId, outcome, signal);
+    await this.runs.ended(sessionId, result);
+    const how = result.ok ? '' : `, failing: ${String(result.failure)}`;
+    this.log(`${sessionId} ended${how}`);
+    // At once, unless something still uses the box: then once nothing does.
+    await this.runs.runEnded(sessionId);
+  }
+
+  /**
    * Run a run's init, its harness's, in its box, and then, unless it did the
    * run, give the session the prompt it says. A service that closes meanwhile
    * throws, and leaves the run unprompted.
@@ -657,51 +658,52 @@ export class RunService {
   private async initialize(sessionId: string): Promise<Outcome | undefined> {
     const cancel = new AbortController();
     this.inits.set(sessionId, cancel);
-    const cancelled: Outcome = {
-      ok: false,
-      text: '',
-      failure: 'the run was released while its init ran',
-    };
     try {
-      let step;
-      try {
-        step = await this.runInit(
-          sessionId,
-          AbortSignal.any([cancel.signal, this.closing.signal]),
-        );
-      } catch (error) {
-        if (this.closing.signal.aborted) throw error;
-        return cancel.signal.aborted
-          ? cancelled
-          : {
-              ok: false,
-              text: '',
-              failure: `could not run its init: ${messageOf(error)}`,
-            };
-      }
-      this.closing.signal.throwIfAborted();
-      if (cancel.signal.aborted) return cancelled;
-      if (step.next === 'done') return {ok: true, text: step.text};
-      const {prompt} = step;
-      return await this.serial(sessionId, async () => {
-        // Released once init ended, before this.
-        if (cancel.signal.aborted) return cancelled;
-        const entry = await this.runs.entry(sessionId);
-        await this.sessions.prompt(sessionId, entry.promptRequestId, prompt);
-        await this.runs.prompted(sessionId);
-        return undefined;
-      });
+      return await this.initOrPrompt(sessionId, cancel.signal);
     } finally {
       this.inits.delete(sessionId);
     }
   }
 
+  /** As {@link initialize} says, until `cancel`, as the run is released. */
+  private async initOrPrompt(
+    sessionId: string,
+    cancel: AbortSignal,
+  ): Promise<Outcome | undefined> {
+    const closing = this.closing.signal;
+    const cancelled = failing('the run was released while its init ran');
+    let step: InitStep;
+    try {
+      step = await this.runInit(sessionId, AbortSignal.any([cancel, closing]));
+    } catch (error) {
+      if (closing.aborted) throw error;
+      if (cancel.aborted) return cancelled;
+      return failing(`could not run its init: ${messageOf(error)}`);
+    }
+    closing.throwIfAborted();
+    if (cancel.aborted) return cancelled;
+    if (step.next === 'done') return {ok: true, text: step.text};
+    const {prompt} = step;
+    return await this.serial(sessionId, async () => {
+      // Released once init ended, before this.
+      if (cancel.aborted) return cancelled;
+      const {promptRequestId} = await this.runs.entry(sessionId);
+      await this.sessions.prompt(sessionId, promptRequestId, prompt);
+      await this.runs.prompted(sessionId);
+      return undefined;
+    });
+  }
+
   /** Run a run's init, its harness's, in its box, which it occupies. */
-  private async runInit(sessionId: string, signal: AbortSignal) {
+  private async runInit(
+    sessionId: string,
+    signal: AbortSignal,
+  ): Promise<InitStep> {
     const harness = this.runs.harnessOf(sessionId);
     if (harness?.init === undefined) {
+      const {service} = await this.runs.entry(sessionId);
       throw new Error(
-        `the harness of ${(await this.runs.entry(sessionId)).service} is not served here now, or has no init`,
+        `the harness of ${service} is not served here now, or has no init`,
       );
     }
     const held = await this.runs.hold(sessionId, {
@@ -711,11 +713,8 @@ export class RunService {
     if (held === undefined) throw new Error(`dsh-tau: no run ${sessionId}`);
     try {
       signal.throwIfAborted();
-      return await harness.init(
-        await this.runs.planned(sessionId),
-        held.box,
-        signal,
-      );
+      const planned = await this.runs.planned(sessionId);
+      return await harness.init(planned, held.box, signal);
     } finally {
       held.release();
     }
@@ -746,26 +745,57 @@ export function statusOf(result: Outcome | undefined): Status {
     : {state: 'ended', result: 1, ok, failure};
 }
 
+/** How a run ended that failed, saying nothing but why. */
+function failing(failure: string): Outcome {
+  return {ok: false, text: '', failure};
+}
+
 /** A run, as {@link RunService.list} gives it, from its registry entry. */
 function listed(entry: RunEntry): RunStatus {
-  const state =
-    entry.finishedAt !== undefined
-      ? 'finished'
-      : entry.ended !== undefined
-        ? 'ended'
-        : 'running';
-  return {
-    sessionId: entry.sessionId,
-    ...(entry.caller.kind === 'run' ? {parent: entry.caller.run} : {}),
-    agent: entry.agent,
-    project: entry.project,
-    prompt: entry.prompt,
+  const {sessionId, caller, agent, project, prompt, createdAt, ended} = entry;
+  const state = stateOf(entry);
+  const run: RunStatus = {
+    sessionId,
+    agent,
+    project,
+    prompt,
     state,
-    createdAt: entry.createdAt,
-    ...(entry.ended === undefined
-      ? {}
-      : {endedAt: entry.ended.at, result: entry.ended.result}),
+    createdAt,
   };
+  if (caller.kind === 'run') run.parent = caller.run;
+  if (ended !== undefined) {
+    run.endedAt = ended.at;
+    run.result = ended.result;
+  }
+  return run;
+}
+
+/** Where a run is, from its registry entry. */
+function stateOf({finishedAt, ended}: RunEntry): RunState {
+  if (finishedAt !== undefined) return 'finished';
+  return ended === undefined ? 'running' : 'ended';
+}
+
+/**
+ * Whether a run's session is archived, or was started, however indirectly, by
+ * a run whose session is.
+ * @param entries - every run's entry, by its session.
+ */
+function isUnder(
+  entry: RunEntry,
+  archived: ReadonlySet<string>,
+  entries: ReadonlyMap<string, RunEntry>,
+): boolean {
+  const seen = new Set<string>();
+  let sessionId = entry.sessionId;
+  while (!seen.has(sessionId)) {
+    if (archived.has(sessionId)) return true;
+    seen.add(sessionId);
+    const caller = entries.get(sessionId)?.caller;
+    if (caller?.kind !== 'run') return false;
+    sessionId = caller.run;
+  }
+  return false;
 }
 
 /**

@@ -118,37 +118,47 @@ export function runText({cwd, files}: Pick<RunEntry, 'cwd' | 'files'>): string {
   const where = `Your working directory is ${cwd}.`;
   const all = Object.entries(files);
   if (all.length === 0) return where;
-  const kinds = {file: 'a file', dir: 'a directory'};
-  const does = {
-    in: 'to read, at',
-    out: 'to leave at',
-    replace: 'to change, at',
-  };
-  const has = (test: (file: RunEntry['files'][string]) => boolean): boolean =>
-    all.some(([, file]) => test(file));
-  const rules = [
-    ...(has(file => file.mode !== 'in')
-      ? [
-          'The run fails unless each out and replace path holds what its line says when you stop.',
-        ]
-      : []),
-    ...(has(file => file.mode !== 'in' && file.kind !== 'file')
-      ? [
-          "A directory you leave replaces your caller's whole: what you remove from it is removed there too.",
-        ]
-      : []),
-  ];
-  return [
-    where,
-    '',
-    'Your files:',
-    '',
-    ...all.map(
-      ([name, {mode, kind, place, description}]) =>
-        `- \`${name}\`, ${kind === undefined ? 'a file or directory' : kinds[kind]} ${does[mode]} ${place}${description === undefined ? '' : `: ${description}`}`,
-    ),
-    ...(rules.length === 0 ? [] : ['', rules.join(' ')]),
-  ].join('\n');
+  const lines = all.map(([name, file]) => fileLine(name, file));
+  const text = [where, '', 'Your files:', '', ...lines];
+  const rules = rulesOf(Object.values(files));
+  if (rules.length > 0) text.push('', rules.join(' '));
+  return text.join('\n');
+}
+
+type RunFile = RunEntry['files'][string];
+
+const KINDS = {file: 'a file', dir: 'a directory'};
+
+const DOES = {
+  in: 'to read, at',
+  out: 'to leave at',
+  replace: 'to change, at',
+};
+
+function fileLine(
+  name: string,
+  {mode, kind, place, description}: RunFile,
+): string {
+  const what = kind === undefined ? 'a file or directory' : KINDS[kind];
+  const line = `- \`${name}\`, ${what} ${DOES[mode]} ${place}`;
+  return description === undefined ? line : `${line}: ${description}`;
+}
+
+/** The rules of what a run leaves, as its files' modes and kinds need them. */
+function rulesOf(files: readonly RunFile[]): string[] {
+  const left = files.filter(file => file.mode !== 'in');
+  const rules: string[] = [];
+  if (left.length > 0) {
+    rules.push(
+      'The run fails unless each out and replace path holds what its line says when you stop.',
+    );
+  }
+  if (left.some(file => file.kind !== 'file')) {
+    rules.push(
+      "A directory you leave replaces your caller's whole: what you remove from it is removed there too.",
+    );
+  }
+  return rules;
 }
 
 /** The provider of the preset's skills that hide the host's, by its name. */
@@ -184,39 +194,44 @@ export function boxed(
   after: string = WHERE_SECTION,
   member = false,
 ): PromptPresentation {
-  const place = assembly.sections.find(section => section.name === after);
-  const added: AssembledSection[] =
-    entry === undefined
-      ? []
-      : [
-          // The descriptions are the agent's author's, not prompt variables.
-          {
-            name: RUN_SECTION,
-            // Between `after`'s and the next, each a whole number.
-            order: (place?.order ?? 0) + 0.5,
-            text: member
-              ? `Your working directory is ${entry.cwd}.`
-              : runText(entry),
-            interpolate: false,
-          },
-        ];
-  const merged =
-    assembly.sections.some(section => section.name === 'tool:write') &&
-    assembly.sections.some(section => section.name === 'tool:edit');
-  const sections = assembly.sections
-    .filter(
-      section =>
-        !HOST_SECTIONS.has(section.name) &&
-        !(merged && section.name === 'tool:edit'),
-    )
-    .map(section =>
-      merged && section.name === 'tool:write'
-        ? {...section, text: READ_FIRST}
-        : member && section.name === WHERE_SECTION
-          ? {...section, text: MEMBER_WHERE}
-          : section,
-    );
-  return {...assembly, sections: [...sections, ...added]};
+  const sections = boxSections(assembly.sections, member);
+  if (entry !== undefined) {
+    const place = assembly.sections.find(section => section.name === after);
+    sections.push({
+      name: RUN_SECTION,
+      // Between `after`'s and the next, each a whole number.
+      order: (place?.order ?? 0) + 0.5,
+      text: member ? `Your working directory is ${entry.cwd}.` : runText(entry),
+      // The descriptions are the agent's author's, not prompt variables.
+      interpolate: false,
+    });
+  }
+  return {...assembly, sections};
+}
+
+/**
+ * dsh's sections and the preset's, as they are in a box: without the host's,
+ * where a member works in place of {@link WHERE}, and what write and edit each
+ * say, once, in write's.
+ */
+function boxSections(
+  sections: readonly AssembledSection[],
+  member: boolean,
+): AssembledSection[] {
+  const names = new Set(sections.map(section => section.name));
+  const merged = names.has('tool:write') && names.has('tool:edit');
+  const kept = sections.filter(
+    ({name}) => !HOST_SECTIONS.has(name) && !(merged && name === 'tool:edit'),
+  );
+  return kept.map(section => {
+    if (merged && section.name === 'tool:write') {
+      return {...section, text: READ_FIRST};
+    }
+    if (member && section.name === WHERE_SECTION) {
+      return {...section, text: MEMBER_WHERE};
+    }
+    return section;
+  });
 }
 
 /**

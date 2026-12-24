@@ -115,51 +115,96 @@ export class ScriptedModel {
     // a title, which may quote the prompt, do not.
     const turn = (body.tools ?? []).length > 0;
     const says = (phrase: string): boolean =>
-      turn &&
-      messages.some(
-        message => message.role === 'user' && text(message).includes(phrase),
-      );
+      turn && userSays(messages, phrase);
     const run = says(prompt);
     const script = run
       ? {steps: this.steps, final: this.final}
       : this.scripts.find(({match}) => says(match));
-    const file = join(
-      this.dir,
-      `${String(this.requests.length + 1).padStart(3, '0')}${run ? '-run' : script === undefined ? '' : '-child'}.json`,
-    );
+    this.keep(body, run, script !== undefined);
+    const results = messages.filter(message => message.role === 'tool').length;
+    const step = script?.steps[results];
+    const number = this.requests.length;
+    if (step === undefined) {
+      sendText(response, number, script?.final ?? 'Title');
+    } else {
+      sendCall(response, number, step);
+    }
+  }
+
+  /**
+   * Write a request to the folder, its file named by its number, and by whose
+   * it is: the run's, or, `scripted`, a run's the run starts.
+   */
+  private keep(body: object, run: boolean, scripted: boolean): void {
+    const number = String(this.requests.length + 1).padStart(3, '0');
+    let whose = '';
+    if (run) {
+      whose = '-run';
+    } else if (scripted) {
+      whose = '-child';
+    }
+    const file = join(this.dir, `${number}${whose}.json`);
     writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
     this.requests.push({file, run});
-    response.writeHead(200, {'content-type': 'text/event-stream'});
-    const id = `mock-${this.requests.length}`;
-    const chunk = (delta: object, finish: string | null): string =>
-      `data: ${JSON.stringify({id, object: 'chat.completion.chunk', created: 0, model: 'mock-model', choices: [{index: 0, delta, finish_reason: finish}]})}\n\n`;
-    const step =
-      script?.steps[messages.filter(message => message.role === 'tool').length];
-    if (step !== undefined) {
-      const call = {
-        index: 0,
-        id: `call_${this.requests.length}`,
-        type: 'function',
-        function: {name: step.tool, arguments: JSON.stringify(step.args)},
-      };
-      response.write(chunk({role: 'assistant', tool_calls: [call]}, null));
-      response.write(chunk({}, 'tool_calls'));
-    } else {
-      response.write(
-        chunk({role: 'assistant', content: script?.final ?? 'Title'}, null),
-      );
-      response.write(chunk({}, 'stop'));
-      const usage = {
-        prompt_tokens: 100,
-        completion_tokens: 10,
-        total_tokens: 110,
-      };
-      response.write(
-        `data: ${JSON.stringify({id, object: 'chat.completion.chunk', created: 0, model: 'mock-model', choices: [], usage})}\n\n`,
-      );
-    }
-    response.end('data: [DONE]\n\n');
   }
+}
+
+/** Whether a user's message holds `phrase`. */
+function userSays(messages: readonly Message[], phrase: string): boolean {
+  return messages.some(
+    message => message.role === 'user' && text(message).includes(phrase),
+  );
+}
+
+/** Answer request `number` with `content`, and what it used. */
+function sendText(
+  response: ServerResponse,
+  number: number,
+  content: string,
+): void {
+  const usage = {prompt_tokens: 100, completion_tokens: 10, total_tokens: 110};
+  send(response, number, [
+    {choices: [choiceOf({role: 'assistant', content}, null)]},
+    {choices: [choiceOf({}, 'stop')]},
+    {choices: [], usage},
+  ]);
+}
+
+/** Answer request `number` with a call of a tool. */
+function sendCall(response: ServerResponse, number: number, step: Step): void {
+  const call = {
+    index: 0,
+    id: `call_${number}`,
+    type: 'function',
+    function: {name: step.tool, arguments: JSON.stringify(step.args)},
+  };
+  send(response, number, [
+    {choices: [choiceOf({role: 'assistant', tool_calls: [call]}, null)]},
+    {choices: [choiceOf({}, 'tool_calls')]},
+  ]);
+}
+
+function choiceOf(delta: object, finish: string | null): object {
+  return {index: 0, delta, finish_reason: finish};
+}
+
+/** Stream the answer to request `number`, a chunk for each of `chunks`. */
+function send(
+  response: ServerResponse,
+  number: number,
+  chunks: readonly object[],
+): void {
+  const common = {
+    id: `mock-${number}`,
+    object: 'chat.completion.chunk',
+    created: 0,
+    model: 'mock-model',
+  };
+  response.writeHead(200, {'content-type': 'text/event-stream'});
+  for (const chunk of chunks) {
+    response.write(`data: ${JSON.stringify({...common, ...chunk})}\n\n`);
+  }
+  response.end('data: [DONE]\n\n');
 }
 
 /** A message's text, whether a string or a list of parts. */

@@ -44,8 +44,8 @@ export class Exchange {
     return {
       aborted: this.caller?.aborted === true,
       stalled: this.stalledNow,
-      ...(this.refusedNow === undefined ? {} : {refused: this.refusedNow}),
-      ...(this.failureNow === undefined ? {} : {failure: this.failureNow}),
+      refused: this.refusedNow,
+      failure: this.failureNow,
       broken: this.brokenNow,
       ended: this.endedNow,
     };

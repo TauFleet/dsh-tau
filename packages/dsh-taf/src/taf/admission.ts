@@ -20,10 +20,12 @@ import {join} from 'node:path';
 import {unpackCall} from '@sleepymug/tau/wire-tar';
 import {placedFiles} from '@sleepymug/dsh-tau/files';
 import type {Admission, RunFolder} from '@sleepymug/dsh-tau/harness';
-import {unpackTaf} from '@sleepymug/tau/taf';
+import type {Envelope} from '@sleepymug/tau/api';
+import {type Taf, unpackTaf} from '@sleepymug/tau/taf';
 import {type AdmittedTaf, admitTaf} from '@sleepymug/tau/taf/runner';
 import {CALL_CAP, FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import {PRIMERS, textOf} from '../primers/primers.ts';
+import {messageOf} from '../util/error.ts';
 import {CONTEXT, CONTEXT_VARIABLE, FOLDERS, SELF, placer} from './layout.ts';
 
 /** dsh-taf's name in taf.json's `backends`, whose entry is its own. */
@@ -36,6 +38,9 @@ export const BACKEND = 'dsh-taf';
 export const BOX_ENV: Record<string, string> = {
   [CONTEXT_VARIABLE]: CONTEXT,
 };
+
+/** What a run's box is granted whose TAF asks for the gateway's `fleet`. */
+const FLEET_CALL = `${FLEET_SERVICE}:${CALL_CAP}`;
 
 /** dsh-taf's own part of a run's plan, which dsh-tau keeps with the run. */
 export interface TafPlan {
@@ -77,15 +82,16 @@ export async function admit(
   try {
     return await layOut(taf, call, agent, root, image);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      message
-        .replaceAll(join(root, SELF), `the TAF ${agent}`)
-        .replaceAll(root, ''),
-      {cause: error},
-    );
+    // Its paths the box's, as the caller knows them, not the layout's.
+    const message = messageOf(error)
+      .replaceAll(join(root, SELF), `the TAF ${agent}`)
+      .replaceAll(root, '');
+    throw new Error(message, {cause: error});
   }
 }
+
+/** Where each file of a call is, by its name. */
+type Places = Record<string, string>;
 
 /**
  * Lay a run's box out from its TAF and its call, of the agent `agent`, in
@@ -103,43 +109,16 @@ async function layOut(
     await mkdir(at(folder), {recursive: true});
   }
   const taf = await unpackTaf(bytes, at(SELF));
-  let admitted: AdmittedTaf | undefined;
-  const places: {[name: string]: string} = {};
-  await unpackCall(call, {
-    place(envelope) {
-      try {
-        admitted = admitTaf(taf, envelope, agent);
-      } catch (error) {
-        throw new Error(
-          `dsh-taf: ${error instanceof Error ? error.message : String(error)}`,
-          {cause: error},
-        );
-      }
-      const place = placer();
-      for (const [name, file] of Object.entries(admitted.envelope.files)) {
-        places[name] = place(name, file);
-      }
-      return rooted(places, at);
-    },
-  });
-  const {envelope} = admitted as AdmittedTaf;
-  (admitted as AdmittedTaf).place(rooted(places, at));
+  const {envelope, places} = await placeCall(call, taf, agent, at);
   // Expanded with where the box has each file, not where it is laid out.
   const run = taf.expand(envelope, places, SELF);
-  for (const [name, {mode, kind}] of Object.entries(envelope.files)) {
-    if (mode === 'out' && kind === 'dir') {
-      await mkdir(at(places[name] as string), {recursive: true});
-    }
-  }
-  await writeFile(
-    at(CONTEXT),
-    `${JSON.stringify({self: SELF, files: places, args: run.args}, null, 2)}\n`,
-  );
+  await makeOutFolders(envelope, places, at);
+  const context = {self: SELF, files: places, args: run.args};
+  await writeFile(at(CONTEXT), `${JSON.stringify(context, null, 2)}\n`);
   for (const primer of PRIMERS) {
     await writeFile(at(primer.box), textOf(primer));
   }
   const asked = askedOf(taf.backends[BACKEND] ?? {});
-  const boxImage = asked.image ?? image;
   return {
     run: {
       cwd: FOLDERS.replace,
@@ -148,24 +127,71 @@ async function layOut(
       init: run.init !== undefined,
       box: {
         env: BOX_ENV,
-        ...(boxImage === undefined ? {} : {image: boxImage}),
-        ...(asked.fleet === true
-          ? {grant: [`${FLEET_SERVICE}:${CALL_CAP}`]}
-          : {}),
+        image: asked.image ?? image,
+        grant: asked.fleet === true ? [FLEET_CALL] : undefined,
       },
     },
     harness: {
       skills: taf.skills.map(skill => skill.name),
-      ...(run.init === undefined ? {} : {init: {command: run.init}}),
+      init: run.init === undefined ? undefined : {command: run.init},
     },
   };
 }
 
-/** Each place, where `at` has it. */
-function rooted(
-  places: {[name: string]: string},
+/**
+ * Unpack `call`, checked against its TAF, each file at its place where `at`
+ * has it, and check the files there.
+ * @returns the call, and where the box will have each file.
+ */
+async function placeCall(
+  call: AsyncIterable<Uint8Array>,
+  taf: Taf,
+  agent: string,
   at: (path: string) => string,
-): {[name: string]: string} {
+): Promise<{envelope: Envelope; places: Places}> {
+  const places: Places = {};
+  let admitted: AdmittedTaf | undefined;
+  await unpackCall(call, {
+    place(given) {
+      admitted = admittedAs(taf, given, agent);
+      const place = placer();
+      for (const [name, file] of Object.entries(admitted.envelope.files)) {
+        places[name] = place(name, file);
+      }
+      return rooted(places, at);
+    },
+  });
+  // Set as the call's envelope came, first in its archive.
+  const placed = admitted as AdmittedTaf;
+  const {envelope} = placed;
+  placed.place(rooted(places, at));
+  return {envelope, places};
+}
+
+/** `given`, checked against its TAF; a refusal says it is dsh-taf's. */
+function admittedAs(taf: Taf, given: Envelope, agent: string): AdmittedTaf {
+  try {
+    return admitTaf(taf, given, agent);
+  } catch (error) {
+    throw new Error(`dsh-taf: ${messageOf(error)}`, {cause: error});
+  }
+}
+
+/** Make the folder of each `out` file that is one, for the agent to fill. */
+async function makeOutFolders(
+  envelope: Envelope,
+  places: Places,
+  at: (path: string) => string,
+): Promise<void> {
+  for (const [name, {mode, kind}] of Object.entries(envelope.files)) {
+    if (mode === 'out' && kind === 'dir') {
+      await mkdir(at(places[name] as string), {recursive: true});
+    }
+  }
+}
+
+/** Each place, where `at` has it. */
+function rooted(places: Places, at: (path: string) => string): Places {
   return Object.fromEntries(
     Object.entries(places).map(([name, place]) => [name, at(place)]),
   );
@@ -197,8 +223,5 @@ function askedOf(asked: {readonly [key: string]: unknown}): {
       `dsh-taf: taf.json: \`backends\`: ${BACKEND}: \`fleet\` must be true or false`,
     );
   }
-  return {
-    ...(image === undefined ? {} : {image}),
-    ...(fleet === undefined ? {} : {fleet}),
-  };
+  return {image, fleet};
 }

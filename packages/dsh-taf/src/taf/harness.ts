@@ -93,11 +93,7 @@ export function tafHarness({
       start: Start,
     ): Admit<TafPlan> =>
     folder =>
-      admit(taf, call, {
-        agent: start.agent,
-        folder,
-        ...(image === undefined ? {} : {image}),
-      });
+      admit(taf, call, {agent: start.agent, folder, image});
   const serially = serial();
   return {
     service: {
@@ -124,12 +120,10 @@ export function tafHarness({
     startModel: () => model.current(),
     agents: async caller => await tafs(userOf(caller)).agents(),
     describe: async (name, caller) => tafs(userOf(caller)).describe(name),
-    admit: (call, start, folder, signal, caller) =>
-      admitting(
-        tafs(userOf(caller)).archive(start.agent),
-        call,
-        start,
-      )(folder, signal),
+    admit: (call, start, folder, signal, caller) => {
+      const taf = tafs(userOf(caller)).archive(start.agent);
+      return admitting(taf, call, start)(folder, signal);
+    },
     furnish: async (run, box) => {
       await box.put(packTree(layoutOf(run.folder)), '/');
     },

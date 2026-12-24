@@ -22,6 +22,7 @@ import {
   type Taf,
   unpackTaf,
 } from '@sleepymug/tau/taf';
+import {messageOf} from '../util/error.ts';
 
 /** The TAFs each user registered, by the user. */
 export type TafStores = (user: string) => TafStore;
@@ -51,14 +52,7 @@ export class TafStore {
     // Read beside the TAFs, and moved in once whole: a name no TAF can have.
     const staging = await mkdtemp(join(this.dir, '.staging-'));
     try {
-      try {
-        await unpackTaf(archive, join(staging, 'taf'));
-      } catch (error) {
-        throw new ConnectError(
-          `dsh-taf: the TAF ${name} is refused: ${error instanceof Error ? error.message : String(error)}`,
-          Code.InvalidArgument,
-        );
-      }
+      await unpackChecked(name, archive, join(staging, 'taf'));
       const at = join(this.dir, name);
       if (existsSync(at)) await rename(at, join(staging, 'replaced'));
       await rename(join(staging, 'taf'), at);
@@ -82,13 +76,12 @@ export class TafStore {
     } catch {
       return [];
     }
-    return entries
-      .filter(entry => AGENT_NAME.test(entry))
-      .sort()
-      .flatMap(name => {
-        const taf = this.find(name);
-        return taf === undefined ? [] : [describeTaf(taf, name)];
-      });
+    const agents: Agent[] = [];
+    for (const name of entries.filter(entry => AGENT_NAME.test(entry)).sort()) {
+      const taf = this.find(name);
+      if (taf !== undefined) agents.push(describeTaf(taf, name));
+    }
+    return agents;
   }
 
   /** The TAF kept as `name`, described; one not kept is `not_found`. */
@@ -112,6 +105,22 @@ export class TafStore {
   private find(name: string): Taf | undefined {
     const at = join(this.dir, name);
     return AGENT_NAME.test(name) && existsSync(at) ? loadTaf(at) : undefined;
+  }
+}
+
+/** Unpack the TAF `archive` carries, to be kept as `name`, into `dir`. */
+async function unpackChecked(
+  name: string,
+  archive: AsyncIterable<Uint8Array>,
+  dir: string,
+): Promise<void> {
+  try {
+    await unpackTaf(archive, dir);
+  } catch (error) {
+    throw new ConnectError(
+      `dsh-taf: the TAF ${name} is refused: ${messageOf(error)}`,
+      Code.InvalidArgument,
+    );
   }
 }
 

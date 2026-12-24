@@ -7,6 +7,7 @@
  */
 
 import {basename, extname, join, resolve} from 'node:path';
+import {messageOf} from './error.ts';
 import {runScenario} from './run.ts';
 
 const [scenario, out] = process.argv.slice(2);
@@ -14,9 +15,8 @@ if (scenario === undefined || scenario.startsWith('-')) {
   process.stderr.write('usage: fleet-trace <scenario.json> [out]\n');
   process.exit(2);
 }
-const target = resolve(
-  out ?? join('/tmp/fleet-trace', basename(scenario, extname(scenario))),
-);
+const name = basename(scenario, extname(scenario));
+const target = resolve(out ?? join('/tmp/fleet-trace', name));
 // An interrupted run cleans up before it exits: the session and its box, dsh,
 // the scratch folder.
 const interrupt = new AbortController();
@@ -47,9 +47,7 @@ try {
   await runScenario(resolve(scenario), target, interrupt.signal);
   process.stdout.write(`${target}\n`);
 } catch (error) {
-  process.stderr.write(
-    `${error instanceof Error ? error.message : String(error)}\n`,
-  );
+  process.stderr.write(`${messageOf(error)}\n`);
   process.exitCode = interrupt.signal.aborted ? 130 : 1;
 }
 if (readerGone) process.exitCode = 141;

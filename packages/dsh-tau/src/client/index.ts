@@ -14,7 +14,7 @@ import type {Context} from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-locale/client';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client';
-import type {} from '@deepseek-ai/dsh-client-ui-slots';
+import type {Translate} from '@deepseek-ai/dsh-client-ui-slots';
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client';
 import {PluginArtworkTerminal} from '@deepseek-ai/dsh-client-ui-primitives';
 import xtermCss from '@xterm/xterm/css/xterm.css';
@@ -64,6 +64,19 @@ export function apply(ctx: Context): void {
   );
   const t = ctx.locale.bind(SHELL_NS);
   const tabs = new ShellTabs(httpShellApi(document.baseURI));
+  registerTab(ctx, t);
+  ctx.effect(
+    () =>
+      ctx.sidebarRight.registerCloseHandler(SHELL_KIND, (sessionId, tab) => {
+        void tabs.close(sessionId, tab.id).catch(() => {});
+      }),
+    'tau-shell: close',
+  );
+  registerBody(ctx, tabs, themeRevisionOf(ctx));
+}
+
+/** Register the box terminal's tab type, and its entry in the tabs' guide. */
+function registerTab(ctx: Context, t: Translate<ShellKey>): void {
   ctx.effect(
     () =>
       ctx.sidebarRightTabs.register({
@@ -83,24 +96,12 @@ export function apply(ctx: Context): void {
       }),
     'tau-shell: tab type',
   );
-  ctx.effect(
-    () =>
-      ctx.sidebarRight.registerCloseHandler(SHELL_KIND, (sessionId, tab) => {
-        void tabs.close(sessionId, tab.id).catch(() => {});
-      }),
-    'tau-shell: close',
-  );
+}
+
+/** A number that steps as dsh's theme changes. */
+function themeRevisionOf(ctx: Context): Store<number> {
   let revision = 0;
   const listeners = new Set<() => void>();
-  const themeRevision: Store<number> = {
-    getSnapshot: () => revision,
-    subscribe: listener => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
   ctx.effect(
     () =>
       ctx.on('theme/change', () => {
@@ -111,6 +112,30 @@ export function apply(ctx: Context): void {
       }),
     'tau-shell: theme',
   );
+  return {
+    getSnapshot: () => revision,
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/** Register the tab's body, each tab's with its shell of `tabs`. */
+function registerBody(
+  ctx: Context,
+  tabs: ShellTabs,
+  themeRevision: Store<number>,
+): void {
+  const injected = (sessionId: string): ShellBodyInjected => ({
+    keyedHooks: {
+      tauShell: key => tabs.get(sessionId, key).store,
+    },
+    hooks: {themeRevision},
+    shell: key => tabs.get(sessionId, key),
+  });
   ctx.effect(
     () =>
       ctx.slots.inject('sidebar.right.pane.tab', () =>
@@ -119,13 +144,7 @@ export function apply(ctx: Context): void {
             name: 'sidebar.right.pane.tab',
             key: SHELL_TAB,
             locale: SHELL_NS,
-            inject: (sessionId): ShellBodyInjected => ({
-              keyedHooks: {
-                tauShell: key => tabs.get(sessionId, key).store,
-              },
-              hooks: {themeRevision},
-              shell: key => tabs.get(sessionId, key),
-            }),
+            inject: injected,
           },
           ShellBody,
         ),

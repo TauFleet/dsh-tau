@@ -7,7 +7,7 @@
  * addition to TAF_DEV.md's alone. Every session that works on the host has
  * them (./plugin.ts), and dsh-tau's box-prompt hides them, the host's, from a
  * run: a TAF's session reads them in its box, where the box's layout puts them
- * (../taf/placement.ts).
+ * (../taf/admission.ts).
  * @module @sleepymug/dsh-taf/primers/primers
  */
 

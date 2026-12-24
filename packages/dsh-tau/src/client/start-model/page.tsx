@@ -32,6 +32,17 @@ export interface StartModelPageProps extends StartModelFace {
   useStartModel<S>(selector: (state: StartModelState) => S): S;
 }
 
+/** What each part of the page is given of it, with the state it shows. */
+interface PartProps extends Pick<StartModelPageProps, 't'> {
+  readonly state: StartModelState;
+}
+
+/** A drop-down of the page: whether it is off, and what a choice does. */
+interface FieldProps extends PartProps {
+  readonly disabled: boolean;
+  choose(value: string): void;
+}
+
 /** The page, or its summary on the Plugins page's row. */
 export function StartModelPage(props: StartModelPageProps): ReactNode {
   const {t, view} = props;
@@ -40,14 +51,7 @@ export function StartModelPage(props: StartModelPageProps): ReactNode {
     if (view === 'page') props.load();
   }, [view]);
   if (view === 'summary') return t('summary');
-  const {choices, efforts} = state;
   const disabled = !state.writable || state.saving;
-  const defaultEffort = efforts.efforts.find(
-    effort => effort.id === efforts.defaultEffort,
-  );
-  const effortOffered =
-    state.effort === null ||
-    efforts.efforts.some(effort => effort.id === state.effort);
   return (
     <SettingsForm
       labels={{
@@ -63,90 +67,130 @@ export function StartModelPage(props: StartModelPageProps): ReactNode {
     >
       <div className={classes.fields}>
         <p className={classes.hint}>{t('hint')}</p>
-        <label className={classes.field}>
-          <span className={classes.label}>{t('modelLabel')}</span>
-          <select
-            className={classes.select}
-            value={state.route === null ? '' : routeKey(state.route)}
-            disabled={disabled}
-            onChange={event => {
-              props.chooseModel(event.target.value);
-            }}
-          >
-            <option value="">
-              {choices.defaultModel === undefined
-                ? t('modelDefaultUnnamed')
-                : t('modelDefault', {name: choices.defaultModel.name})}
-            </option>
-            {choices.groups.map(group => (
-              <optgroup key={group.provider} label={group.name}>
-                {group.models.map(model => (
-                  <option key={model.key} value={model.key}>
-                    {model.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-            {choices.unavailable === undefined ? null : (
-              <optgroup label={t('unavailableGroup')}>
-                <option value={choices.unavailable.key}>
-                  {choices.unavailable.name}
-                </option>
-              </optgroup>
-            )}
-          </select>
-        </label>
-        {efforts.efforts.length === 0 && state.effort === null ? null : (
-          <label className={classes.field}>
-            <span className={classes.label}>{t('effortLabel')}</span>
-            <select
-              className={classes.select}
-              value={state.effort ?? ''}
-              disabled={disabled}
-              onChange={event => {
-                props.chooseEffort(event.target.value);
-              }}
-            >
-              <option value="">
-                {defaultEffort === undefined
-                  ? t('effortDefaultUnnamed')
-                  : t('effortDefault', {name: defaultEffort.name})}
-              </option>
-              {efforts.efforts.map(effort => (
-                <option key={effort.id} value={effort.id}>
-                  {effort.name}
-                </option>
-              ))}
-              {effortOffered || state.effort === null ? null : (
-                <option value={state.effort}>
-                  {t('effortUnavailable', {id: state.effort})}
-                </option>
-              )}
-            </select>
-          </label>
-        )}
-        {state.catalogStatus === 'loading' ? (
-          <p className={classes.notice} role="status">
-            {t('loading')}
-          </p>
-        ) : null}
-        {state.catalogStatus === 'error' ? (
-          <div className={classes.alert} role="alert">
-            <span>{t('loadFailed')}</span>
-            <button type="button" onClick={props.load}>
-              {t('retry')}
-            </button>
-          </div>
-        ) : null}
-        {state.catalogPartial ? (
-          <p className={classes.notice}>{t('partial')}</p>
-        ) : null}
-        {state.conflicted ? (
-          <p className={classes.notice} role="status">
-            {t('conflict')}
-          </p>
-        ) : null}
+        <ModelField
+          t={t}
+          state={state}
+          disabled={disabled}
+          choose={props.chooseModel}
+        />
+        <EffortField
+          t={t}
+          state={state}
+          disabled={disabled}
+          choose={props.chooseEffort}
+        />
+        <Notices t={t} state={state} load={props.load} />
       </div>
     </SettingsForm>
+  );
+}
+
+/** The models offered, by provider, dsh's default first. */
+function ModelField({t, state, disabled, choose}: FieldProps): ReactNode {
+  const {groups, unavailable, defaultModel} = state.choices;
+  return (
+    <label className={classes.field}>
+      <span className={classes.label}>{t('modelLabel')}</span>
+      <select
+        className={classes.select}
+        value={state.route === null ? '' : routeKey(state.route)}
+        disabled={disabled}
+        onChange={event => {
+          choose(event.target.value);
+        }}
+      >
+        <option value="">
+          {defaultModel === undefined
+            ? t('modelDefaultUnnamed')
+            : t('modelDefault', {name: defaultModel.name})}
+        </option>
+        {groups.map(group => (
+          <optgroup key={group.provider} label={group.name}>
+            {group.models.map(model => (
+              <option key={model.key} value={model.key}>
+                {model.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+        {unavailable === undefined ? null : (
+          <optgroup label={t('unavailableGroup')}>
+            <option value={unavailable.key}>{unavailable.name}</option>
+          </optgroup>
+        )}
+      </select>
+    </label>
+  );
+}
+
+/**
+ * The reasoning efforts of the model shown, its own first; nothing for a model
+ * that has none, unless one is chosen.
+ */
+function EffortField({t, state, disabled, choose}: FieldProps): ReactNode {
+  const {effort: chosen} = state;
+  const {efforts, defaultEffort} = state.efforts;
+  if (efforts.length === 0 && chosen === null) return null;
+  const own = efforts.find(effort => effort.id === defaultEffort);
+  const offered = efforts.some(effort => effort.id === chosen);
+  return (
+    <label className={classes.field}>
+      <span className={classes.label}>{t('effortLabel')}</span>
+      <select
+        className={classes.select}
+        value={chosen ?? ''}
+        disabled={disabled}
+        onChange={event => {
+          choose(event.target.value);
+        }}
+      >
+        <option value="">
+          {own === undefined
+            ? t('effortDefaultUnnamed')
+            : t('effortDefault', {name: own.name})}
+        </option>
+        {efforts.map(effort => (
+          <option key={effort.id} value={effort.id}>
+            {effort.name}
+          </option>
+        ))}
+        {offered || chosen === null ? null : (
+          <option value={chosen}>{t('effortUnavailable', {id: chosen})}</option>
+        )}
+      </select>
+    </label>
+  );
+}
+
+/** How the catalog's load went, and whether the draft conflicts. */
+function Notices({
+  t,
+  state,
+  load,
+}: PartProps & Pick<StartModelFace, 'load'>): ReactNode {
+  return (
+    <>
+      {state.catalogStatus === 'loading' ? (
+        <p className={classes.notice} role="status">
+          {t('loading')}
+        </p>
+      ) : null}
+      {state.catalogStatus === 'error' ? (
+        <div className={classes.alert} role="alert">
+          <span>{t('loadFailed')}</span>
+          <button type="button" onClick={load}>
+            {t('retry')}
+          </button>
+        </div>
+      ) : null}
+      {state.catalogPartial ? (
+        <p className={classes.notice}>{t('partial')}</p>
+      ) : null}
+      {state.conflicted ? (
+        <p className={classes.notice} role="status">
+          {t('conflict')}
+        </p>
+      ) : null}
+    </>
   );
 }
