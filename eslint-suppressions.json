@@ -1,0 +1,361 @@
+{
+  "packages/dsh-taf/src/taf/admission.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "packages/dsh-taf/src/taf/harness.test.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/dsh-taf/src/taf/harness.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-taf/src/taf/init.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "sonarjs/no-nested-template-literals": {
+      "count": 3
+    }
+  },
+  "packages/dsh-taf/src/taf/plugin.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-taf/src/taf/tafs.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/backend/backend.ts": {
+    "unicorn/no-await-expression-member": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/backend/plugin.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/backend/service.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 4
+    },
+    "sonarjs/no-nested-template-literals": {
+      "count": 1
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 9
+    }
+  },
+  "packages/dsh-tau/src/client/index.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/client/shell/api.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "unicorn/max-nested-calls": {
+      "count": 1
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/client/shell/controller.ts": {
+    "max-depth": {
+      "count": 1
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/client/shell/shell-body.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/client/start-model/catalog.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/client/start-model/controller.ts": {
+    "sonarjs/expression-complexity": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/client/start-model/index.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/client/start-model/page.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/files.ts": {
+    "unicorn/no-await-expression-member": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/models/adapter.test.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/models/adapter.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 7
+    },
+    "sonarjs/expression-complexity": {
+      "count": 2
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/models/context.ts": {
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 4
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/models/exchange.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/models/replay.ts": {
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-restricted-syntax": {
+      "count": 16
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/models/stream.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 8
+    }
+  },
+  "packages/dsh-tau/src/preset/prompt.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    },
+    "sonarjs/expression-complexity": {
+      "count": 1
+    },
+    "sonarjs/no-nested-template-literals": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/preset/tool-bash.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/runs/fleet.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/runs/plugin.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/runs/registry.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/runs/result.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/runs/runs.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/runs/session-box.test.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/service-id.ts": {
+    "unicorn/no-await-expression-member": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/start-model.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/testing/fleet.ts": {
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-nested-ternary": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/testing/index.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/testing/served.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 2
+    }
+  },
+  "packages/dsh-tau/src/world/box-files.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 4
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
+    "unicorn/max-nested-calls": {
+      "count": 2
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/world/box-subprocess.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/dsh-tau/src/world/spill.ts": {
+    "unicorn/no-await-expression-member": {
+      "count": 1
+    }
+  },
+  "packages/fleet-trace/src/cli.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "unicorn/max-nested-calls": {
+      "count": 1
+    }
+  },
+  "packages/fleet-trace/src/driver.ts": {
+    "unicorn/no-await-expression-member": {
+      "count": 1
+    }
+  },
+  "packages/fleet-trace/src/model.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/fleet-trace/src/render.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
+    "unicorn/max-nested-calls": {
+      "count": 1
+    }
+  },
+  "packages/fleet-trace/src/run.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 3
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
+    "sonarjs/no-nested-template-literals": {
+      "count": 2
+    },
+    "unicorn/max-nested-calls": {
+      "count": 4
+    },
+    "unicorn/no-await-expression-member": {
+      "count": 3
+    }
+  },
+  "packages/fleet-trace/src/trace.test.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}
