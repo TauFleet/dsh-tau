@@ -54,8 +54,9 @@ brings a call, which goes through the same run's life as `submit`'s, as
 dsh-taf's `taf.v1.Tafs.Submit`, a TAF by value, does; and `caps`, the caps of
 the harness's service the caller holds, `holds(cap)`, and those the harness
 makes for it, `create(cap)`, granted to the caller's line, and `destroy(cap)`,
-each `<class>/<param>` of a class its `service`'s `caps` declares, beside
-dsh-tau's own `run`, as dsh-taf's `agent` is. A caller (`Caller`) is who calls
+of the classes its `service`'s `caps` declares, beside dsh-tau's own `run`: a
+singular one held or not, as dsh-taf's `register` is, and an instance,
+`<class>/<param>`, made and destroyed too. A caller (`Caller`) is who calls
 and the caps it holds of the harness's service; a run keeps who submitted it
 alone (`CallerId`), a run's caller with the box it called from.
 
