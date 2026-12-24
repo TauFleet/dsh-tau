@@ -214,7 +214,20 @@ test('a request renders as its system prompt, its tools, and its conversation', 
   assert.match(conversation, /## tool result \(call_2\), an error/u);
 });
 
-test("the driver makes a session in the folder's workspace, prompts it, waits for its agent, and reads how its last turn went", async () => {
+/** An event of an agent's message of `content`. */
+function said(...content: object[]): {type: string; data: unknown} {
+  return {type: 'assistant/message', data: {message: {content}}};
+}
+
+/** `events` as dsh's records of a session's log, numbered from `seq`. */
+function recordsFrom(
+  seq: number,
+  events: Array<{type: string; data: unknown}>,
+) {
+  return events.map((event, at) => ({event: {...event, seq: seq + at}}));
+}
+
+test("the driver makes a session in the folder's workspace, prompts it, waits for its agent, and reads how its last turn went, from all of its log", async () => {
   const calls: string[] = [];
   const idle = Promise.withResolvers<void>();
   const services: Services = {
@@ -231,30 +244,30 @@ test("the driver makes a session in the folder's workspace, prompts it, waits fo
       prompt: async ({content, mode}) => {
         calls.push(`prompt ${mode} ${content[0]?.text ?? ''}`);
       },
-      inspect: async () => ({
-        events: [
-          {
-            type: 'assistant/message',
-            data: {message: {content: [{type: 'text', text: 'Looking.'}]}},
-          },
-          {
-            type: 'assistant/message',
-            data: {message: {content: [{type: 'toolCall'}]}},
-          },
-          {
-            type: 'assistant/message',
-            data: {
-              message: {
-                content: [
+      // Two pages, the last first, as dsh gives them.
+      events: async ({beforeSeq, throughSeq}) => {
+        calls.push(`events ${String(beforeSeq)} ${String(throughSeq)}`);
+        return beforeSeq === undefined
+          ? {
+              records: recordsFrom(3, [
+                said({type: 'toolCall'}),
+                {type: 'turn/end', data: {reason: {kind: 'completed'}}},
+              ]),
+              hasMore: true,
+              cursor: 4,
+            }
+          : {
+              records: recordsFrom(1, [
+                said({type: 'text', text: 'Looking.'}),
+                said(
                   {type: 'text', text: 'It '},
                   {type: 'text', text: 'shouted.'},
-                ],
-              },
-            },
-          },
-          {type: 'turn/end', data: {reason: {kind: 'completed'}}},
-        ],
-      }),
+                ),
+              ]),
+              hasMore: false,
+              cursor: 4,
+            };
+      },
     },
     agents: {
       get: () => ({
@@ -278,5 +291,7 @@ test("the driver makes a session in the folder's workspace, prompts it, waits fo
     'create session- w1',
     'prompt queue Shout.',
     'wait',
+    'events undefined undefined',
+    'events 3 4',
   ]);
 });

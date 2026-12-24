@@ -14,6 +14,28 @@ import {rmSync} from 'node:fs';
 import {createServer, type Socket} from 'node:net';
 import {messageOf} from './error.ts';
 
+/** An event of a session's log. */
+interface SessionEvent {
+  seq: number;
+  type: string;
+  data?: unknown;
+}
+
+/** Asks for a page of a session's log: its last, or the one before a seq. */
+interface EventsRequest {
+  address: {kind: 'session'; sessionId: string};
+  /** The end of the log to read back from, as the first page's cursor says. */
+  throughSeq?: number;
+  beforeSeq?: number;
+}
+
+/** A page of a session's log, and whether there are events before it. */
+interface EventsPage {
+  records: ReadonlyArray<{event: SessionEvent}>;
+  hasMore: boolean;
+  cursor: number;
+}
+
 /** What the driver asks of dsh. */
 export interface Services {
   workspaceRegistry: {create(path: string): Promise<{id: string}>};
@@ -28,10 +50,7 @@ export interface Services {
       },
       signal: AbortSignal,
     ): Promise<unknown>;
-    inspect(
-      sessionId: string,
-      signal: AbortSignal,
-    ): Promise<{events: ReadonlyArray<{type: string; data?: unknown}>}>;
+    events(request: EventsRequest, signal: AbortSignal): Promise<EventsPage>;
   };
   agents: {get(sessionId: string): {whenIdle(): Promise<unknown>} | undefined};
 }
@@ -112,13 +131,34 @@ export async function settle(
   // An accepted prompt has woken the agent already, so idle means it is done
   // with it.
   await services.agents.get(sessionId)?.whenIdle();
-  const {events} = await services.sessionController.inspect(sessionId, signal);
+  const events = await logOf(services, sessionId, signal);
   return {sessionId, ...lastTurnOf(events)};
+}
+
+/** A session's whole log, read back from its end, page by page. */
+async function logOf(
+  {sessionController}: Services,
+  sessionId: string,
+  signal: AbortSignal,
+): Promise<SessionEvent[]> {
+  const address = {kind: 'session', sessionId} as const;
+  let page = await sessionController.events({address}, signal);
+  const throughSeq = page.cursor;
+  const pages = [page.records];
+  while (page.hasMore && page.records.length > 0) {
+    const beforeSeq = page.records[0]?.event.seq;
+    page = await sessionController.events(
+      {address, throughSeq, beforeSeq},
+      signal,
+    );
+    pages.unshift(page.records);
+  }
+  return pages.flat().map(({event}) => event);
 }
 
 /** Why a session's last turn ended, and the last text its agent wrote. */
 function lastTurnOf(
-  events: ReadonlyArray<{type: string; data?: unknown}>,
+  events: readonly SessionEvent[],
 ): Pick<Settled, 'end' | 'text'> {
   let end: unknown;
   let text = '';
