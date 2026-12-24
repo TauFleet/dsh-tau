@@ -38,9 +38,19 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
-import {type Call, createClient, type TafAdaptor} from '@sleepymug/tau';
+import {
+  type Adaptor,
+  type Call,
+  createClient,
+  createTafClient,
+} from '@sleepymug/tau';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
-import {createFleetAdaptor, FLEET_TAF_SERVICE} from '@sleepymug/tau/fleet';
+import {
+  createFleetAdaptor,
+  createFleetTafAdaptor,
+  FLEET_TAF_SERVICE,
+  type FleetOptions,
+} from '@sleepymug/tau/fleet';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
 import {LABELS} from '@sleepymug/dsh-tau/runs/labels';
 import {Fleet} from '@sleepymug/fleet';
@@ -271,7 +281,8 @@ export async function runScenario(
       exited,
       interrupted,
     ]);
-    const runs = adaptorOf(gateway, work);
+    const reached = servicesOf(gateway, work);
+    const runs = createFleetAdaptor(reached);
     for (const [path, text] of Object.entries(scenario.files ?? {})) {
       mkdirSync(dirname(join(work, path)), {recursive: true});
       writeFileSync(join(work, path), text);
@@ -289,13 +300,12 @@ export async function runScenario(
       const client = createClient({adaptors: {fleet: runs}});
       const run = await failing(
         'start',
-        client.start(
-          scenario.taf === undefined
-            ? String(scenario.agent)
-            : {taf: resolve(from, scenario.taf)},
-          call,
-          {cwd: work},
-        ),
+        scenario.taf === undefined
+          ? client.start(String(scenario.agent), call, {cwd: work})
+          : createTafClient({
+              client,
+              adaptors: {fleet: createFleetTafAdaptor(reached)},
+            }).start(resolve(from, scenario.taf), call, {cwd: work}),
       );
       // Its id, `fleet:<service>/<session>`, names its session last.
       const id = run.id.slice(run.id.lastIndexOf('/') + 1);
@@ -336,7 +346,9 @@ export async function runScenario(
     released = true;
   } finally {
     if (!released && dsh?.exitCode === null) {
-      await releaseRuns(gateway, adaptorOf(gateway)).catch(() => {});
+      await releaseRuns(gateway, createFleetAdaptor(servicesOf(gateway))).catch(
+        () => {},
+      );
     }
     if (dsh !== undefined) await stop(dsh);
     if (fleet?.exitCode === null) await removeBoxes(gateway).catch(() => {});
@@ -479,18 +491,18 @@ async function admin(fleetHome: string): Promise<string> {
 }
 
 /**
- * tau's fleet adaptor to the scratch gateway's services, as its admin, in the
- * caller's folder `project`, if any.
+ * What tau's fleet adaptors reach the scratch gateway's services by, as its
+ * admin, in the caller's folder `project`, if any.
  */
-function adaptorOf(
+function servicesOf(
   {address, token}: ScratchGateway,
   project?: string,
-): TafAdaptor {
-  return createFleetAdaptor({
+): FleetOptions {
+  return {
     ...(project === undefined ? {} : {project}),
     transport: service =>
       serviceTransport(service, {FLEET_ADDRESS: address, FLEET_TOKEN: token}),
-  });
+  };
 }
 
 /**
@@ -625,7 +637,7 @@ function drive(socket: string, request: Request): Promise<Settled> {
  */
 async function releaseRuns(
   gateway: ScratchGateway,
-  runs: TafAdaptor,
+  runs: Adaptor,
 ): Promise<void> {
   const client = await Fleet.connect(gateway);
   try {

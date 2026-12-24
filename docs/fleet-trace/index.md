@@ -155,8 +155,8 @@ told so after the prompt, defines the term.
 
 ## Built on
 
-- tau's client and its fleet adaptor, `createFleetAdaptor` of
-  `@sleepymug/tau/fleet`, given fleet's service client's transports, for the
+- tau's client and its TAF client, on its fleet adaptors,
+  `createFleetAdaptor` and `createFleetTafAdaptor` of `@sleepymug/tau/fleet`, given fleet's service client's transports, for the
   runs; `@sleepymug/dsh-tau/paths`, for where dsh-tau's registry keeps a
   run's prompt; and `@sleepymug/dsh-tau/runs/labels`, for the runs' boxes.
 - `@sleepymug/fleet`, for the services registered, the runs' boxes, and

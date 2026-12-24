@@ -12,7 +12,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {Code, ConnectError, createRouterTransport} from '@connectrpc/connect';
-import {Agents, Runs} from '@sleepymug/tau/rpc';
+import {Agents, createRpcAdaptor, Runs} from '@sleepymug/tau/rpc';
 import {systemPlatform} from '@sleepymug/dsh-tau/platform';
 import {
   FakeFleet,
@@ -24,10 +24,18 @@ import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import type {MessageInitShape} from '@bufbuild/protobuf';
 import type {CallerSchema} from '@sleepymug/fleet-protocol/gateway';
 import {encodeCaller, HEADERS} from '@sleepymug/fleet-protocol/wire';
-import {createClient, type TauClient} from '@sleepymug/tau';
+import {
+  createClient,
+  createTafClient,
+  type TafClient,
+  type TauClient,
+} from '@sleepymug/tau';
 import {createTafRpcAdaptor, Registry, Tafs} from '@sleepymug/tau/taf/rpc';
 import {REGISTER_CAP, tafHarness} from './harness.ts';
 import {tafStores} from './tafs.ts';
+
+/** tau's client, and the TAF client on it, of one caller. */
+type Clients = TauClient & {readonly tafs: TafClient};
 
 /** A folder of the test's, the runs on it, and dsh-taf's service. */
 async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
@@ -36,13 +44,13 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
   sessions: FakeSessions;
   backend: TestBackend;
   definition: ReturnType<TestBackend['definition']>;
-  client: TauClient;
-  clientOf: (user: string) => TauClient;
+  client: Clients;
+  clientOf: (user: string) => Clients;
   /**
    * A box's programs' client, the box `box` of the user `me`, granted `caps`
    * of taf's.
    */
-  boxClient: (box: string, caps?: readonly string[]) => TauClient;
+  boxClient: (box: string, caps?: readonly string[]) => Clients;
 }> {
   const work = await realpath(
     await mkdtemp(join(tmpdir(), 'dsh-taf-service-')),
@@ -66,7 +74,7 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
   const clientOver = (
     from: MessageInitShape<typeof CallerSchema>['from'],
     caps: () => string[],
-  ): TauClient => {
+  ): Clients => {
     const transport = createRouterTransport(definition.routes, {
       transport: {
         interceptors: [
@@ -80,12 +88,16 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
         ],
       },
     });
-    return createClient({
-      adaptors: {rpc: createTafRpcAdaptor({transport, project: work})},
+    const options = {transport, project: work};
+    const client = createClient({adaptors: {rpc: createRpcAdaptor(options)}});
+    const tafs = createTafClient({
+      client,
+      adaptors: {rpc: createTafRpcAdaptor(options)},
     });
+    return {...client, tafs};
   };
   // A client of the gateway's, its user's.
-  const clientOf = (user: string): TauClient =>
+  const clientOf = (user: string): Clients =>
     clientOver({case: 'client', value: {user}}, () => [
       REGISTER_CAP,
       ...backend.capsOf({kind: 'client', user}, 'taf'),
@@ -140,7 +152,7 @@ test("dsh-taf's service is fleet's taf, tau's API and taf.v1's, private, its cli
 
 test('the TAFs registered with dsh-taf are its agents, described as tau describes them, one registered again by its name replacing it, and one dropped no more', async t => {
   const {work, client} = await served(t);
-  await client.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
+  await client.tafs.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
   assert.deepEqual(
     (await client.agents()).agents.map(({name, description}) => [
       name,
@@ -148,12 +160,12 @@ test('the TAFs registered with dsh-taf are its agents, described as tau describe
     ]),
     [['greet', 'Greets.']],
   );
-  await client.register(
+  await client.tafs.register(
     await tafAt(join(work, 'other'), 'Say bye.\n', 'Says bye.'),
     {name: 'greet'},
   );
   assert.equal((await client.describe('greet')).description, 'Says bye.');
-  await client.unregister('greet');
+  await client.tafs.unregister('greet');
   assert.deepEqual(await client.agents(), {agents: [], missing: []});
   await assert.rejects(
     client.describe('greet'),
@@ -169,27 +181,27 @@ test("a box granted taf:register registers TAFs as its user's agents, which its 
   const {work, client, boxClient} = await served(t);
   const box = boxClient('box-0000000000000001', [REGISTER_CAP]);
   const other = boxClient('box-0000000000000002', [REGISTER_CAP]);
-  await box.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
-  await other.register(
+  await box.tafs.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
+  await other.tafs.register(
     await tafAt(join(work, 'again'), 'Say hi again.\n', 'Greets again.'),
     {name: 'greet'},
   );
-  await client.register(
+  await client.tafs.register(
     await tafAt(join(work, 'other'), 'Say bye.\n', 'Says bye.'),
     {name: 'greet'},
   );
   assert.equal((await client.describe('greet')).description, 'Says bye.');
-  await other.unregister('greet');
+  await other.tafs.unregister('greet');
   assert.deepEqual(await box.agents(), {agents: [], missing: []});
 });
 
 test("each user's TAFs registered are its own agents: two users register one name, each its own TAF", async t => {
   const {work, client, clientOf} = await served(t);
   const you = clientOf('you');
-  await client.register(await tafAt(join(work, 'mine'), 'Say hi.\n'), {
+  await client.tafs.register(await tafAt(join(work, 'mine'), 'Say hi.\n'), {
     name: 'greet',
   });
-  await you.register(
+  await you.tafs.register(
     await tafAt(join(work, 'yours'), 'Say bye.\n', 'Says bye.'),
     {name: 'greet'},
   );
@@ -199,14 +211,14 @@ test("each user's TAFs registered are its own agents: two users register one nam
 
 test('a run of a TAF registered runs it by its name, as it was when the run began, through the box set up again too', async t => {
   const {work, fleet, sessions, backend, client} = await served(t);
-  await client.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
+  await client.tafs.register(await tafAt(join(work, 'greet'), 'Say hi.\n'));
   const run = await client.start('greet', {}, {cwd: work});
   const [sessionId] = run.id.split(':').slice(-1) as [string];
   const entry = await backend.runs.entry(sessionId);
   assert.equal(entry.agent, 'greet');
   assert.equal(entry.prompt, 'Say hi.\n');
   // Registered again, it changes no run of it under way.
-  await client.register(await tafAt(join(work, 'greet'), 'Say bye.\n'));
+  await client.tafs.register(await tafAt(join(work, 'greet'), 'Say bye.\n'));
   await backend.runs.stop(sessionId);
   fleet.lose(entry.box);
   const again = await backend.runs.boxFor(sessionId);
@@ -223,8 +235,8 @@ test('a run of a TAF registered runs it by its name, as it was when the run bega
 
 test("a run of a TAF a call brings goes through taf.v1.Tafs to the same runs, as its caller's", async t => {
   const {work, sessions, client} = await served(t);
-  const run = await client.start(
-    {taf: await tafAt(join(work, 'brought'), 'Bring it.\n')},
+  const run = await client.tafs.start(
+    await tafAt(join(work, 'brought'), 'Bring it.\n'),
     {},
     {cwd: work},
   );
