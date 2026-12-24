@@ -211,7 +211,27 @@ export async function runScenario(
   const plan = planOf(scenarioFile);
   rmSync(out, {recursive: true, force: true});
   mkdirSync(join(out, 'requests'), {recursive: true});
-  const scratch = await makeScratch();
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-trace-'));
+  let model: ScriptedModel;
+  try {
+    model = await runIn(dir, plan, out, signal);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+  renderLast(plan.scenario, model, out);
+}
+
+/**
+ * Run a scenario in the scratch folder `dir`, stopping what it started.
+ * @returns the model, with what it was sent.
+ */
+async function runIn(
+  dir: string,
+  plan: Plan,
+  out: string,
+  signal: AbortSignal | undefined,
+): Promise<ScriptedModel> {
+  const scratch = await makeScratch(dir);
   const {steps, final, runs} = plan.scenario;
   const model = await ScriptedModel.start(
     steps,
@@ -226,7 +246,7 @@ export async function runScenario(
   } finally {
     await run.cleanUp();
   }
-  renderLast(plan.scenario, model, out);
+  return model;
 }
 
 /** The scenario of a file, which has one of an agent, a TAF and a prompt. */
@@ -247,9 +267,8 @@ function planOf(scenarioFile: string): Plan {
   return {scenario, from, bundles};
 }
 
-/** Make the temporary folder, its gateway's admin added. */
-async function makeScratch(): Promise<Scratch> {
-  const dir = mkdtempSync(join(tmpdir(), 'fleet-trace-'));
+/** Lay the scratch folder `dir` out, its gateway's admin added. */
+async function makeScratch(dir: string): Promise<Scratch> {
   const fleetHome = join(dir, 'fleet');
   const token = await admin(fleetHome);
   const gateway = {address: join(fleetHome, 'fleet.sock'), token};
@@ -275,6 +294,11 @@ class ScenarioRun {
   private ends: Array<Promise<never>> = [];
   /** Whether the scenario's runs were released. */
   private released = false;
+  /**
+   * Aborts as the clean-up starts: what still waits, for dsh or for a run,
+   * which is asked for again while the gateway is gone, would wait for good.
+   */
+  private readonly over = new AbortController();
 
   constructor(
     private readonly plan: Plan,
@@ -292,7 +316,8 @@ class ScenarioRun {
     const log = createWriteStream(join(this.out, 'fleet.log'));
     await this.startGateway(log);
     this.startServices(log);
-    await this.untilReady(this.startDsh());
+    this.startDsh();
+    await this.untilReady();
   }
 
   /** Run the agent or the TAF, or prompt the session, and keep how it ended. */
@@ -301,6 +326,7 @@ class ScenarioRun {
     const {files, prompt} = this.plan.scenario;
     const reached = servicesOf(gateway, work);
     const runs = createFleetAdaptor(reached);
+    mkdirSync(work, {recursive: true});
     for (const [path, text] of Object.entries(files ?? {})) {
       mkdirSync(dirname(join(work, path)), {recursive: true});
       writeFileSync(join(work, path), text);
@@ -324,10 +350,11 @@ class ScenarioRun {
 
   /**
    * Release the runs, if they were not, and remove every box, while what does
-   * it runs; then stop what was started, and remove the scratch folder.
+   * it runs; then stop what was started.
    */
   async cleanUp(): Promise<void> {
-    const {dir, gateway} = this.scratch;
+    this.over.abort();
+    const {gateway} = this.scratch;
     if (!this.released && this.dsh?.exitCode === null) {
       const runs = createFleetAdaptor(servicesOf(gateway));
       await releaseRuns(gateway, runs).catch(() => {});
@@ -341,7 +368,6 @@ class ScenarioRun {
     }
     if (this.fleet !== undefined) await stop(this.fleet);
     await this.model.close();
-    rmSync(dir, {recursive: true, force: true});
   }
 
   /** Start the gateway, until it listens. */
@@ -369,7 +395,7 @@ class ScenarioRun {
     }
   }
 
-  private startDsh(): ChildProcess {
+  private startDsh(): void {
     const {home, env} = this.scratch;
     const logFile = join(this.out, 'dsh.log');
     const dsh = startDsh(home, env);
@@ -378,14 +404,13 @@ class ScenarioRun {
     const log = createWriteStream(logFile);
     dsh.stdout?.pipe(log, {end: false});
     dsh.stderr?.pipe(log, {end: false});
-    return dsh;
   }
 
   /**
    * dsh is ready once the scenario's service is registered with the gateway,
    * and its driver listens.
    */
-  private async untilReady(dsh: ChildProcess): Promise<void> {
+  private async untilReady(): Promise<void> {
     const {home, gateway} = this.scratch;
     const ready = this.plan.scenario.service ?? FLEET_TAF_SERVICE;
     const isReady = async (): Promise<boolean> => {
@@ -393,9 +418,9 @@ class ScenarioRun {
       const registered = await services(gateway);
       return registered.includes(ready);
     };
-    const isOver = (): boolean =>
-      dsh.exitCode !== null || this.signal?.aborted === true;
-    await this.orEnd(untilAsync(async () => (await isReady()) || isOver()));
+    await this.orEnd(
+      untilAsync(async () => this.over.signal.aborted || (await isReady())),
+    );
   }
 
   /** What `work` gives, unless dsh exits or the run is interrupted first. */
@@ -424,7 +449,8 @@ class ScenarioRun {
     const id = run.id.slice(run.id.lastIndexOf('/') + 1);
     this.model.prompt = promptOf(home, id).trim();
     // The run is released with the others, once its caller's folder is kept.
-    const ended = await this.orEnd(failing('finish', run.finish()));
+    const {signal} = this.over;
+    const ended = await this.orEnd(failing('finish', run.finish({signal})));
     if (!ended.ok) {
       process.stderr.write(
         `fleet-trace: the run failed: ${String(ended.failure)}\n`,
