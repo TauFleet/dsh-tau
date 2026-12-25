@@ -131,7 +131,7 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
-    "@connectrpc/connect": "2.3.0",
+    "@connectrpc/connect": "2.4.2",
     "@earendil-works/pi-ai": "^1.10.0",
     "@sleepymug/fleet": "0.0.6",
     "@sleepymug/fleet-protocol": "0.0.5",
