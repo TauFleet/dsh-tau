@@ -939,7 +939,13 @@ test("a caller slow to read a response the gateway ended is no silence of the ga
   );
 });
 
-test("the route's models, when the gateway gives none, fail as dsh routes why: a gateway not reached, one silent past the idle time, one that refuses dsh's user", async () => {
+test("the route's models, when the gateway gives none, fail as dsh routes why: a gateway not reached, one silent past the idle time, one that refuses dsh's user", async t => {
+  // As a call's connection does: the idle time's timer, which keeps no process
+  // alive, would else end the test on Node 22.
+  const alive = setInterval(() => {}, 60_000);
+  t.after(() => {
+    clearInterval(alive);
+  });
   const failing = (list: () => Promise<ModelInfo[]>) =>
     route([], {list, idleMs: 100}).adapter.listModels(ROUTE);
   await assert.rejects(

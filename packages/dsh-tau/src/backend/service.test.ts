@@ -72,7 +72,11 @@ async function fixture(
   init = false,
 ): Promise<{work: string; call: Call}> {
   const work = await realpath(await mkdtemp(join(tmpdir(), 'dsh-tau-test-')));
+  // As dsh's server does: what waits here on a timer of the platform's, which
+  // keeps no process alive, would else end the test on Node 22.
+  const alive = setInterval(() => {}, 60_000);
   t.after(async () => {
+    clearInterval(alive);
     // The runs stop writing in it first.
     for (const backend of loaded) {
       await backend.close();
