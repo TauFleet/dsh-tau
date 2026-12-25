@@ -28,11 +28,11 @@
     "@deepseek-ai/dsh": "0.3.0-rc.4",
     "@sleepymug/dsh-taf": "workspace:*",
     "@sleepymug/dsh-tau": "workspace:*",
-    "@sleepymug/fleet": "0.0.6",
-    "@sleepymug/fleet-gateway": "0.0.7",
-    "@sleepymug/fleet-notes": "0.0.1",
-    "@sleepymug/fleet-protocol": "0.0.5",
-    "@sleepymug/fleet-service-client": "0.0.6",
-    "@sleepymug/tau": "0.3.0"
+    "@sleepymug/fleet": "0.0.7",
+    "@sleepymug/fleet-gateway": "0.0.8",
+    "@sleepymug/fleet-notes": "0.0.3",
+    "@sleepymug/fleet-protocol": "0.0.6",
+    "@sleepymug/fleet-service-client": "0.0.7",
+    "@sleepymug/tau": "0.4.0"
   }
 }
