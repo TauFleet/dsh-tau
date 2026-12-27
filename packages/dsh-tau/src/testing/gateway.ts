@@ -15,7 +15,7 @@ import {
   DockerDriver,
   fleetPaths,
   FleetGateway,
-  MemoryUsers,
+  makeAdmin,
   serve,
   systemPlatform,
 } from '@sleepymug/fleet-gateway/gateway';
@@ -47,9 +47,9 @@ export const ADMIN: string = userOf(HOST);
 
 /**
  * A gateway in this process, on sockets in `work`, its boxes Docker's, of
- * {@link IMAGE}, its one user the admin {@link ADMIN}, in memory; its
- * client, as that admin, through which a test serves a harness's service;
- * and the runs' port over that client. As the test ends, its boxes are
+ * {@link IMAGE}, its one user the admin {@link ADMIN}; its client, as that
+ * admin, through which a test serves a harness's service; and the runs' port
+ * over that client. As the test ends, its boxes are
  * removed and the gateway closed.
  */
 export async function realFleet(
@@ -57,28 +57,29 @@ export async function realFleet(
   work: string,
 ): Promise<{client: Fleet; fleet: FleetPort}> {
   const paths = fleetPaths(join(work, 'fleet'));
+  const {token} = await makeAdmin(paths, ADMIN);
   const gateway = await FleetGateway.open({
     paths,
     driver: new DockerDriver({gatewayDir: paths.gatewayDir}),
     platform: systemPlatform(() => {}),
     image: IMAGE,
   });
-  const users = new MemoryUsers();
-  const token = users.add(ADMIN, true);
-  const serving = await serve(
-    gateway,
-    {clients: paths.socket, boxes: paths.gatewaySocket},
-    {authenticator: users},
-  );
+  const serving = await serve(gateway, {
+    clients: paths.socket,
+    boxes: paths.gatewaySocket,
+  });
   const client = await Fleet.connect({address: paths.socket, token});
   t.after(async () => {
-    await client.close();
     // The gateway leaves its boxes running as it closes; the test's go with it.
-    const admin = {id: ADMIN};
-    for (const box of gateway.listBoxes({}, admin)) {
-      await gateway.removeBox(box.id, admin).catch(() => {});
+    for (const box of await client.list()) {
+      await client
+        .box(box.id)
+        .remove()
+        .catch(() => {});
     }
+    await client.close();
     await serving.close();
+    await gateway.close();
   });
   return {client, fleet: fleetOf(client)};
 }

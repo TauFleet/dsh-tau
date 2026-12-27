@@ -58,7 +58,7 @@ import {
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
 import {LABELS} from '@sleepymug/dsh-tau/runs/labels';
 import {Fleet} from '@sleepymug/fleet';
-import {FileUsers} from '@sleepymug/fleet-gateway/gateway';
+import {fleetPaths, makeAdmin} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
 import {messageOf} from './error.ts';
 import {ScriptedModel, type Script, type Step} from './model.ts';
@@ -270,8 +270,9 @@ function planOf(scenarioFile: string): Plan {
 /** Lay the scratch folder `dir` out, its gateway's admin added. */
 async function makeScratch(dir: string): Promise<Scratch> {
   const fleetHome = join(dir, 'fleet');
-  const token = await admin(fleetHome);
-  const gateway = {address: join(fleetHome, 'fleet.sock'), token};
+  const paths = fleetPaths(fleetHome);
+  const {token} = await makeAdmin(paths, ADMIN);
+  const gateway = {address: paths.socket, token};
   return {
     dir,
     home: join(dir, 'home'),
@@ -636,17 +637,6 @@ function packageName(path: string): string {
       name: string;
     }
   ).name;
-}
-
-/**
- * Add the scratch gateway's admin, {@link ADMIN}, to the users' file in its
- * home, `users.json`, as the gateway finds it, and make a token of its.
- * @return the token.
- */
-async function admin(fleetHome: string): Promise<string> {
-  const users = new FileUsers(join(fleetHome, 'users.json'));
-  await users.setUser(ADMIN, true);
-  return await users.createToken(ADMIN, 'fleet-trace');
 }
 
 /**

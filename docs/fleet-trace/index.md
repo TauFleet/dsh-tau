@@ -87,9 +87,9 @@ told so after the prompt, defines the term.
 ## Design
 
 - **A scratch gateway.** Each run makes a fleet home in a temporary
-  folder, its one user an admin, `fleet-trace`, with a token, in the
-  home's `users.json`, and runs `fleet-gateway` on it, of the fleet fleet-trace is
-  installed with
+  folder, its one user the admin, `fleet-trace`, with a token, made as
+  `fleet-gateway init` makes one, and runs `fleet-gateway` on it, of the fleet
+  fleet-trace is installed with
   (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/index.md#the-command),
   its own image `$FLEET_TRACE_IMAGE`, or `node:26.9.0-trixie`, which Docker
   must have, so build first, `pnpm build`, and pull it; its config file, in
