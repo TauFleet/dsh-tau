@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {
   createServer,
   type IncomingMessage,
@@ -161,6 +161,14 @@ test("a run's session's call goes through the gateway to its model, saying the r
       .map(block => (block.type === 'text' ? block.text : ''))
       .join('');
   };
+  // What the gateway keeps of each call.
+  const {usage} = gateway.gateway.models;
+  const attempts: Array<Parameters<typeof usage.add>[0]> = [];
+  const add = usage.add.bind(usage);
+  usage.add = attempt => {
+    attempts.push(attempt);
+    add(attempt);
+  };
   assert.equal(await call('session-run'), 'Hello');
   assert.equal(await call('session-host'), 'Hello');
   assert.deepEqual(fake.asked, [
@@ -168,22 +176,12 @@ test("a run's session's call goes through the gateway to its model, saying the r
     JSON.stringify('Hi from session-host.'),
   ]);
 
-  const usage = async (): Promise<Array<Record<string, unknown>>> =>
-    (
-      await readFile(join(gateway.paths.models, 'usage.jsonl'), 'utf8').catch(
-        () => '',
-      )
-    )
-      .trim()
-      .split('\n')
-      .filter(line => line !== '')
-      .map(line => JSON.parse(line) as Record<string, unknown>);
-  for (let tries = 0; (await usage()).length < 2 && tries < 100; tries++) {
+  for (let tries = 0; attempts.length < 2 && tries < 100; tries++) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   assert.deepEqual(
-    // Each call's usage is appended as its response ends, in no set order.
-    (await usage())
+    // Each call's usage is kept as its response ends, in no set order.
+    attempts
       .map(({user, run, provider, model, ended}) => ({
         user,
         run,
