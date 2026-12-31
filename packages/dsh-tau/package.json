@@ -48,10 +48,6 @@
       "types": "./lib/runs/plugin.d.ts",
       "default": "./lib/runs/plugin.js"
     },
-    "./runs/labels": {
-      "types": "./lib/runs/labels.d.ts",
-      "default": "./lib/runs/labels.js"
-    },
     "./backend/plugin": {
       "types": "./lib/backend/plugin.d.ts",
       "default": "./lib/backend/plugin.js"

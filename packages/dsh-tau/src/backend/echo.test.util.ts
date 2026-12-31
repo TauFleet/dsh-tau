@@ -188,7 +188,7 @@ async function admitted(
       ),
       prompt: `Add ${String(places['notes'])} to ${String(places['site'])} in a ${style} style, then write ${String(places['report'])} and fill ${String(places['pages'])}.`,
       init: init === true,
-      box: {env: {RUN: 'yes'}, labels: {'test.label': 'x'}},
+      box: {env: {RUN: 'yes'}},
     },
     harness: {style},
   };

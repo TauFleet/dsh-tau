@@ -142,9 +142,8 @@ told so after the prompt, defines the term.
   comes.
 - **The end.** Once the run has ended, as `finish` says, and what it gave
   back is put at the caller's paths, or the session's agent is done, the
-  result and the caller's folder are kept, and every run is released, with
-  its box, the runs found by the labels dsh-tau gives the scratch gateway's
-  boxes, `@sleepymug/dsh-tau/runs/labels`, each run with those it started; a run that failed says why on stderr. dsh is stopped, its whole
+  result and the caller's folder are kept, and the run is released, with those
+  it started; a run that failed says why on stderr. dsh is stopped, its whole
   process group; every box the scratch gateway still has is removed, whatever
   a run left; the scenario's services and the gateway are stopped; and the
   temporary folder removed. A run that stops when dsh exits says so, with its log. An
@@ -157,10 +156,10 @@ told so after the prompt, defines the term.
 
 - tau's client and its TAF client, on its fleet adaptors,
   `createFleetAdaptor` and `createFleetTafAdaptor` of `@sleepymug/tau/fleet`, given fleet's service client's transports, for the
-  runs; `@sleepymug/dsh-tau/paths`, for where dsh-tau's registry keeps a
-  run's prompt; and `@sleepymug/dsh-tau/runs/labels`, for the runs' boxes.
-- `@sleepymug/fleet`, for the services registered, the runs' boxes, and
-  the boxes left at the end.
+  runs; and `@sleepymug/dsh-tau/paths`, for where dsh-tau's registry keeps a
+  run's prompt.
+- `@sleepymug/fleet`, for the services registered, and the boxes left at the
+  end.
 - `fleet-gateway`, and the services' commands, such as `fleet-notes`, as
   installed with fleet-trace, run on this Node.
 - The gateway's models, its config file's custom providers, for the

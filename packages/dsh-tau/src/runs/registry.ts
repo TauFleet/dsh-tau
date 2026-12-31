@@ -7,6 +7,11 @@
  * made; and delete it first as they forget the session. So the entry is what
  * makes a run: a folder without one is what a dsh that died while it set a run
  * up, or forgot one, left ({@link Registry.orphans}).
+ *
+ * The gateway knows no box as a run's, so a box made for one that no entry
+ * names is noted here, by its id: from when the gateway gives it until an entry
+ * names it, and from when its entry names another until it is removed. A box
+ * noted that is no entry's is one to remove ({@link Registry.notedBoxes}).
  * @module @sleepymug/dsh-tau/runs/registry
  */
 
@@ -118,6 +123,27 @@ export class Registry {
   /** @param dir - the folder of the entries, made when the first is written. */
   constructor(private readonly dir: string) {}
 
+  /** Note a box no entry names yet, or will name no more. */
+  async noteBox(id: string): Promise<void> {
+    await mkdir(this.notes(), {recursive: true, mode: 0o700});
+    await writeFile(join(this.notes(), id), '', {mode: 0o600});
+  }
+
+  /** Drop the note of a box, which an entry names now, or which is removed. */
+  async dropBoxNote(id: string): Promise<void> {
+    await rm(join(this.notes(), id), {force: true});
+  }
+
+  /** The boxes noted, by their ids. */
+  async notedBoxes(): Promise<string[]> {
+    return await namesIn(this.notes());
+  }
+
+  /** The folder of the notes, an empty file for each box, named by its id. */
+  private notes(): string {
+    return join(this.dir, 'noted-boxes');
+  }
+
   /** Write a session's entry, whole or not at all. */
   async put(entry: RunEntry): Promise<void> {
     await this.writes.run(entry.sessionId, () => this.write(entry));
@@ -179,7 +205,7 @@ export class Registry {
 
   /** The ids of the sessions with an entry. */
   async list(): Promise<string[]> {
-    const names = await this.names();
+    const names = await namesIn(this.dir);
     return entryIds(names).filter(id => SESSION_ID.test(id));
   }
 
@@ -197,17 +223,9 @@ export class Registry {
    * while it set them up, or forgot them, left.
    */
   async orphans(): Promise<string[]> {
-    const names = await this.names();
+    const names = await namesIn(this.dir);
     const entries = new Set(entryIds(names));
     return names.filter(name => SESSION_ID.test(name) && !entries.has(name));
-  }
-
-  /** What the entries' folder holds, by name; nothing before it is made. */
-  private async names(): Promise<string[]> {
-    return await readdir(this.dir).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw error;
-    });
   }
 
   /**
@@ -240,6 +258,14 @@ export class Registry {
     }
     return join(this.dir, `${sessionId}.json`);
   }
+}
+
+/** What a folder holds, by name; nothing before it is made. */
+async function namesIn(dir: string): Promise<string[]> {
+  return await readdir(dir).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  });
 }
 
 /** What the entries' files among `names` are named for. */

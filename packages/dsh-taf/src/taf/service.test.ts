@@ -113,7 +113,7 @@ async function served(t: {after(fn: () => Promise<void>): void}): Promise<{
     clientOf,
     boxClient: (box, caps = []) =>
       clientOver(
-        {case: 'box', value: {id: box, labels: {}, owner: 'me', parents: []}},
+        {case: 'box', value: {id: box, owner: 'me', parents: []}},
         () => [
           ...caps,
           ...backend.capsOf({kind: 'box', box, owner: 'me'}, 'taf'),

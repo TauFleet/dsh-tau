@@ -353,7 +353,7 @@ export function runBox(port: FleetBoxPort): RunBox {
  * Remove a box, unless the gateway has forgotten it already; whether it removed
  * it.
  */
-async function removed(box: FleetBoxPort): Promise<boolean> {
+export async function removed(box: FleetBoxPort): Promise<boolean> {
   try {
     await box.remove();
     return true;

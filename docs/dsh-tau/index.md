@@ -18,7 +18,7 @@ harness gives it; each part's page is what it does.
 
 dsh-tau is one of the gateway's clients, and the fleet server of each
 harness's service, a tau backend, which the gateway's own `tau` carries calls
-to: it knows boxes by the gateway's ids and labels, and the gateway knows
+to: it knows boxes by the gateway's ids, and the gateway knows
 nothing of dsh. It knows nothing of what a harness's agents are: TAFs, and
 running them, are dsh-taf's (docs/dsh-taf/index.md), a harness on dsh-tau.
 
@@ -41,7 +41,7 @@ beside a dsh on the host. A harness gives:
 | `resetNotice` | What a run's model is told once its box was set up again. |
 | `startModel()` | The model a run's session starts on; dsh's default without it. A harness's start model row gives it (docs/dsh-tau/preset.md#a-harnesss-start-model). |
 | `agents(caller)`, `describe(name, caller)` | Its agents, as tau describes an agent, `describe` refusing a name it has not as `not_found`. |
-| `admit(call, start, folder, signal, caller)` | A call of its agent by name, as tau's `Runs.Submit` brings it from `caller`, admitted into the run's plan, before any box is made: the agent's working directory in the box, each file of the call with its place there and what the agent's description says it is, the session's first message, whether `init` runs first, and what the box is made with, its image, its environment, labels of the harness's own, and the caps it is granted beside the harness's `grant`, such as `fleet:call`; and the harness's own part, JSON, which dsh-tau keeps with the run and gives back. It keeps what it needs of the run in the run's folder. Its `ConnectError` fails the submit as it is; any other, as `invalid_argument`. |
+| `admit(call, start, folder, signal, caller)` | A call of its agent by name, as tau's `Runs.Submit` brings it from `caller`, admitted into the run's plan, before any box is made: the agent's working directory in the box, each file of the call with its place there and what the agent's description says it is, the session's first message, whether `init` runs first, and what the box is made with, its image, its environment, and the caps it is granted beside the harness's `grant`, such as `fleet:call`; and the harness's own part, JSON, which dsh-tau keeps with the run and gives back. It keeps what it needs of the run in the run's folder. Its `ConnectError` fails the submit as it is; any other, as `invalid_argument`. |
 | `furnish(run, box)` | Lay the started box out for the run from its plan, the same each time: as the run begins, and each time its box is set up again, after it was gone. |
 | `collect(run, box, into)` | What a run gives back once it ended, got from its box into a folder of the host's: where each `out` and `replace` file's output is there. dsh-tau checks them, as tau asks: those of a run that succeeded fail it if they do not fit, and a run that failed gives back those that fit; and packs the result. Without it, each output is what is at its file's place, as `fetchOutputs` gets it. |
 | `init(run, box)` | For a run whose plan says so, before the prompt, in its box, which it occupies: what comes next, the run done without its agent, its text given, or the session given a prompt. A run released meanwhile, or a dsh that stops, aborts its signal. |

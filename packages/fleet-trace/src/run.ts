@@ -12,7 +12,7 @@
  * gateway's `tau` for the run's life, as `tau run --adaptor fleet` does it on
  * the host, or a session given a prompt, as the web UI makes one, through the
  * driver's; and, once
- * it has ended, every run released, every box removed, dsh and the gateway
+ * it has ended, the run released, every box removed, dsh and the gateway
  * stopped and the temporary folder removed. What the model was sent is
  * left in the output folder: every request, and the last of the scenario's
  * conversation rendered (./render.ts); and how it ended, and the caller's
@@ -40,7 +40,6 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {
-  type Adaptor,
   type Call,
   createClient,
   createTafClient,
@@ -56,7 +55,6 @@ import {
   type FleetOptions,
 } from '@sleepymug/tau/fleet';
 import {tauPaths} from '@sleepymug/dsh-tau/paths';
-import {LABELS} from '@sleepymug/dsh-tau/runs/labels';
 import {Fleet} from '@sleepymug/fleet';
 import {fleetPaths, makeAdmin} from '@sleepymug/fleet-gateway/gateway';
 import type {Request, Settled} from './driver.ts';
@@ -293,8 +291,8 @@ class ScenarioRun {
   private dsh: ChildProcess | undefined;
   /** What fails as dsh exits, and as the run is interrupted. */
   private ends: Array<Promise<never>> = [];
-  /** Whether the scenario's runs were released. */
-  private released = false;
+  /** The scenario's run, until it is released. */
+  private run: TauRun | undefined;
   /**
    * Aborts as the clean-up starts: what still waits, for dsh or for a run,
    * which is asked for again while the gateway is gone, would wait for good.
@@ -325,8 +323,6 @@ class ScenarioRun {
   async play(): Promise<void> {
     const {gateway, work} = this.scratch;
     const {files, prompt} = this.plan.scenario;
-    const reached = servicesOf(gateway, work);
-    const runs = createFleetAdaptor(reached);
     mkdirSync(work, {recursive: true});
     for (const [path, text] of Object.entries(files ?? {})) {
       mkdirSync(dirname(join(work, path)), {recursive: true});
@@ -334,7 +330,7 @@ class ScenarioRun {
     }
     const result =
       prompt === undefined
-        ? await this.callAgent(reached, runs)
+        ? await this.callAgent(servicesOf(gateway, work))
         : await this.promptSession(String(prompt));
     // How it ended, and the caller's folder with what it gave back.
     writeFileSync(
@@ -345,21 +341,17 @@ class ScenarioRun {
       recursive: true,
       verbatimSymlinks: true,
     });
-    await releaseRuns(gateway, runs);
-    this.released = true;
+    await this.release();
   }
 
   /**
-   * Release the runs, if they were not, and remove every box, while what does
-   * it runs; then stop what was started.
+   * Release the run, if it was not, and remove every box, while what does it
+   * runs; then stop what was started.
    */
   async cleanUp(): Promise<void> {
     this.over.abort();
     const {gateway} = this.scratch;
-    if (!this.released && this.dsh?.exitCode === null) {
-      const runs = createFleetAdaptor(servicesOf(gateway));
-      await releaseRuns(gateway, runs).catch(() => {});
-    }
+    if (this.dsh?.exitCode === null) await this.release().catch(() => {});
     if (this.dsh !== undefined) await stop(this.dsh);
     if (this.fleet?.exitCode === null) {
       await removeBoxes(gateway).catch(() => {});
@@ -369,6 +361,13 @@ class ScenarioRun {
     }
     if (this.fleet !== undefined) await stop(this.fleet);
     await this.model.close();
+  }
+
+  /** Release the scenario's run, if it is not, with the runs it started. */
+  private async release(): Promise<void> {
+    const {run} = this;
+    this.run = undefined;
+    if (run !== undefined) await failing('release', run.release());
   }
 
   /** Start the gateway, until it listens. */
@@ -430,26 +429,26 @@ class ScenarioRun {
   }
 
   /** Run the scenario's agent, or its TAF, with its call. */
-  private async callAgent(
-    reached: FleetOptions,
-    runs: Adaptor,
-  ): Promise<Result> {
+  private async callAgent(reached: FleetOptions): Promise<Result> {
     const {home, work} = this.scratch;
     const {agent, taf, call = {}} = this.plan.scenario;
     // The folder of each file's path, where an `out` goes.
     for (const path of pathsOf(call)) {
       mkdirSync(dirname(resolve(work, path)), {recursive: true});
     }
-    const client = createClient({adaptors: {fleet: runs}});
+    const client = createClient({
+      adaptors: {fleet: createFleetAdaptor(reached)},
+    });
     const starting =
       taf === undefined
         ? client.start(String(agent), call, {cwd: work})
         : startTaf(client, reached, resolve(this.plan.from, taf), call, work);
     const run = await failing('start', starting);
+    this.run = run;
     // Its id, `fleet:<service>/<session>`, names its session last.
     const id = run.id.slice(run.id.lastIndexOf('/') + 1);
     this.model.prompt = promptOf(home, id).trim();
-    // The run is released with the others, once its caller's folder is kept.
+    // It is released once its caller's folder is kept.
     const {signal} = this.over;
     const ended = await this.orEnd(failing('finish', run.finish({signal})));
     if (!ended.ok) {
@@ -775,36 +774,6 @@ function drive(socket: string, request: Request): Promise<Settled> {
       }
     });
   });
-}
-
-/**
- * Release every run, each with the runs it started: each run's box says
- * its session, the service whose run it is, and the run that started it, in
- * its labels; through the gateway's `tau`, which knows it by the service.
- */
-async function releaseRuns(
-  gateway: ScratchGateway,
-  runs: Adaptor,
-): Promise<void> {
-  const client = await Fleet.connect(gateway);
-  try {
-    const boxes = await client.list();
-    const sessions = boxes.flatMap(({labels}) => {
-      const id = labels[LABELS.session];
-      const service = labels[LABELS.service];
-      return id === undefined || service === undefined
-        ? []
-        : [{id, service, parent: labels[LABELS.parent]}];
-    });
-    const known = new Set(sessions.map(session => session.id));
-    for (const {id, service, parent} of sessions) {
-      if (parent === undefined || !known.has(parent)) {
-        await failing('release', runs.release(`${service}/${id}`));
-      }
-    }
-  } finally {
-    await client.close();
-  }
 }
 
 /**

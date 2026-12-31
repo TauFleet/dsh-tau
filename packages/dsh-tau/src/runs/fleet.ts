@@ -20,13 +20,9 @@ const STATES: Readonly<Record<number, BoxState>> = {
 /** The runs' {@link FleetPort}, over the fleet SDK's client of the gateway. */
 export function fleetOf(client: Fleet): FleetPort {
   return {
-    create: async ({grant, maker, image, labels, env}) => {
-      const box = await client.create({labels, env, grant, maker, image});
+    create: async ({grant, maker, image, env}) => {
+      const box = await client.create({env, grant, maker, image});
       return box.id;
-    },
-    list: async () => {
-      const boxes = await client.list();
-      return boxes.map(({id, labels}) => ({id, labels}));
     },
     box: id => boxOf(client.box(id)),
     createCap: async (cap, holder) => {

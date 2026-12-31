@@ -53,8 +53,7 @@ import {
 } from './ports.ts';
 import type {Registry, RunEntry} from './registry.ts';
 import {packIn} from './result.ts';
-import {LABELS} from './labels.ts';
-import {SessionBox} from './session-box.ts';
+import {removed, SessionBox} from './session-box.ts';
 import {removeTree} from '../util/remove.ts';
 import {onceReached} from '../util/unreachable.ts';
 
@@ -153,44 +152,41 @@ export class Runs implements RunBoxes, RunLifecycle {
   }
 
   /**
-   * Remove what a dsh that died on the way left, as the runs load, before
-   * any run is set up: the boxes and the folder of a session it was setting
-   * up, or forgetting, which has a folder and no entry, and a session's
-   * boxes other than its entry's, made as its box was set up again. Only
-   * boxes labelled with a session of this registry's are touched, so
-   * another dsh's on the same gateway are not; what cannot be removed now
-   * is logged, and swept as the runs next load.
+   * Remove what the dsh before left, as the runs load, before any run is set
+   * up. A box noted (./registry.ts) that no entry names was made as that dsh
+   * died, for a session it was setting up, or to set a session's box up again;
+   * or it is gone, its session's set up again in another. A folder without an
+   * entry is of a session it was setting up, or forgetting, as it died.
    */
   private async sweep(): Promise<void> {
-    const orphans = new Set(await this.registry.orphans());
-    let boxes;
+    for (const box of await this.registry.notedBoxes()) {
+      if (this.boxes.has(box)) {
+        await this.registry.dropBoxNote(box);
+      } else {
+        await this.discard(box);
+      }
+    }
+    for (const sessionId of await this.registry.orphans()) {
+      await this.registry.delete(sessionId);
+    }
+  }
+
+  /**
+   * Remove a box that is no run's, and then its note. One that
+   * cannot be removed now keeps its note, by which it is removed as the runs
+   * next load.
+   */
+  private async discard(box: string): Promise<void> {
     try {
-      boxes = await this.fleet.list();
+      const wasThere = await removed(this.fleet.box(box));
+      await this.registry.dropBoxNote(box);
+      if (wasThere) {
+        this.platform.log(`removed the box ${box}, which is no run's`);
+      }
     } catch (error) {
       this.platform.log(
-        `could not list the boxes to sweep: ${messageOf(error)}`,
+        `could not remove the box ${box}, which is no run's: ${messageOf(error)}`,
       );
-      return;
-    }
-    for (const {id, labels} of boxes) {
-      const sessionId = labels[LABELS.session];
-      if (sessionId === undefined) continue;
-      const run = this.runs.get(sessionId);
-      if (run === undefined ? !orphans.has(sessionId) : run.box.box === id) {
-        continue;
-      }
-      try {
-        await this.fleet.box(id).remove();
-        this.platform.log(`removed the box ${id}, which ${sessionId} left`);
-      } catch (error) {
-        this.platform.log(
-          `could not remove the box ${id}, which ${sessionId} left: ${messageOf(error)}`,
-        );
-        orphans.delete(sessionId);
-      }
-    }
-    for (const sessionId of orphans) {
-      await this.registry.delete(sessionId);
     }
   }
 
@@ -279,13 +275,14 @@ export class Runs implements RunBoxes, RunLifecycle {
     const box = this.fleet.box(id);
     const cap = runCap(entry.service, sessionId);
     try {
+      await this.registry.noteBox(id);
       await box.start();
       await harness.furnish(this.plannedOf(entry), furnishing(box), signal);
       // Its submitter's line reaches it from now on.
       await this.fleet.createCap(cap, holderOf(entry.caller));
       await this.registry.put(entry);
     } catch (error) {
-      await box.remove().catch(() => {});
+      await this.discard(id);
       await this.fleet.destroyCap(cap).catch(() => {});
       throw error;
     }
@@ -296,6 +293,7 @@ export class Runs implements RunBoxes, RunLifecycle {
       cwd: entry.cwd,
       box: this.sessionBox(sessionId, id),
     });
+    await this.registry.dropBoxNote(id);
     this.platform.log(
       `created ${sessionId} of ${entry.service} in ${id}, with the prompt:\n${entry.prompt.trimEnd()}`,
     );
@@ -304,11 +302,10 @@ export class Runs implements RunBoxes, RunLifecycle {
 
   /**
    * Make a run's box with the gateway, for `maker`, the box its submitter
-   * calls from, so that it holds no more than that box, its labels naming the
-   * run, holding what every box made for its maker holds, and the caps the
-   * harness and the plan ask for, such as the gateway's `fleet:call`, and
-   * give its id. A plan that asks for an image the gateway has not admitted
-   * cannot run here.
+   * calls from, so that it holds no more than that box, holding what every
+   * box made for its maker holds, and the caps the harness and the plan ask
+   * for, such as the gateway's `fleet:call`, and give its id. A plan that asks
+   * for an image the gateway has not admitted cannot run here.
    */
   private async makeBox(
     harness: Harness,
@@ -318,7 +315,6 @@ export class Runs implements RunBoxes, RunLifecycle {
     const {image, env, grant = []} = entry.boxAsk;
     const grants = new Set([...(harness.grant ?? []), ...grant]);
     const spec: BoxSpec = {
-      labels: labelsOf(entry),
       env: {...env},
       grant: [...grants],
     };
@@ -362,6 +358,7 @@ export class Runs implements RunBoxes, RunLifecycle {
         );
       }
       id = await this.makeBox(harness, entry, this.makerNow(entry.caller));
+      await this.registry.noteBox(id);
       for (const started of await this.startedBy(sessionId)) {
         await this.fleet.createCap(runCap(started.service, started.sessionId), {
           box: id,
@@ -374,21 +371,21 @@ export class Runs implements RunBoxes, RunLifecycle {
         furnishing(box),
         UNCANCELLED,
       );
+      // The gateway may know the old box still, its container gone. Removing it
+      // would remove the boxes made for it, which runs may be using, so it is
+      // left to the next sweep.
+      await this.registry.noteBox(entry.box);
       await this.registry.update(sessionId, {
         box: id,
         resetAt: this.platform.now().toISOString(),
       });
+      await this.registry.dropBoxNote(id);
       this.platform.log(
         `set up the box of ${sessionId} again, from its plan, in ${id}, its box ${entry.box} gone`,
       );
       return id;
     } catch (error) {
-      if (id !== undefined) {
-        await this.fleet
-          .box(id)
-          .remove()
-          .catch(() => {});
-      }
+      if (id !== undefined) await this.discard(id);
       throw new Error(
         `dsh-tau: could not set up the box of ${sessionId} again: ${messageOf(error)}`,
         {cause: error},
@@ -794,18 +791,6 @@ async function admitted(
       error,
     );
   }
-}
-
-/** The labels of a run's box: its harness's, under dsh-tau's, which win. */
-function labelsOf(entry: RunEntry): Record<string, string> {
-  const labels: Record<string, string> = {
-    ...entry.boxAsk.labels,
-    [LABELS.session]: entry.sessionId,
-    [LABELS.service]: entry.service,
-    [LABELS.agent]: entry.agent,
-  };
-  if (entry.caller.kind === 'run') labels[LABELS.parent] = entry.caller.run;
-  return labels;
 }
 
 /** A box as a harness furnishes it. */

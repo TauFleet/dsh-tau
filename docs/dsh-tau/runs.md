@@ -42,10 +42,6 @@ alike:
   `occupy` occupies it without asking for it to start, as a running agent
   does.
 
-`@sleepymug/dsh-tau/runs/labels`, `LABELS`, the labels dsh-tau gives a run's
-box (below), by which a program that looks into the gateway's boxes, as
-fleet-trace does, finds each run.
-
 ## Design
 
 - **Setting up a run** (`create`), the first part of a submit, goes in this
@@ -61,10 +57,7 @@ fleet-trace does, finds each run.
   3. Its harness admits the call into the run's plan
      (docs/dsh-tau/index.md#harnesses), keeping what it needs in the run's
      folder.
-  4. It makes the box on fleet's gateway, its labels the plan's, then
-     dsh-tau's, which win: `dsh.session`, the session's id; `dsh.service`,
-     the harness's service, whose run it is; `dsh.agent`, the run's agent;
-     and, for a run a run started, `dsh.parent`, that run's session. Its
+  4. It makes the box on fleet's gateway, and notes its id (below). Its
      environment is the plan's; it is made for the box the call came from,
      its `maker`, if any, so that it holds no more than that box: the
      defaults of a box made for it
@@ -101,10 +94,16 @@ fleet-trace does, finds each run.
   without one is what a dsh that died on the way left. A runs loaded later
   finds its runs there. Only ids of the form the runs mint name an entry,
   since they are file names.
+- **A box no entry names is noted**, since the gateway does not know which of
+  its boxes are runs': an empty file named by the box's id, in
+  `$DSH_HOME/tau/runs/noted-boxes/`. One is written as soon as the gateway has
+  made a box for a run, and dropped once the run's entry names the box, or the
+  box is removed; and for a run's old box, as its entry names the one that it
+  was set up again in. So a box noted, and no entry's, is one to remove.
 - **A box gone is set up again** from the run's plan, when a start of it fails
   because the gateway says it is gone (`BOX_GONE`), its container removed by
   other means, or does not know it (`NO_BOX`), as after an unarchive: a new box
-  made with the same labels, environment, image and caps, for the box its
+  made with the same environment, image and caps, for the box its
   submitter calls from now, a calling run's box as it is now, or the calling
   box, and granted the caps of the runs its run started, and theirs, so that
   it reaches them as its old box did; its harness furnishes it as when the run
@@ -167,20 +166,22 @@ fleet-trace does, finds each run.
   not forgotten. Its tools work in the run's box, its turns occupy it, and its
   model calls are the run's; it has no result, status or release of its own,
   and the backend sees only its run.
-- **Loading sweeps what a dsh that died left**, before any run is set up: a
-  run's folder without an entry, the run's boxes, labelled `dsh.session` with
-  its id, then the folder; and the boxes labelled with a run that has an
-  entry, other than its entry's box, made as its box was set up again. A box
-  labelled with a session this registry does not know, as another dsh's on the
-  same gateway, is let be; what cannot be removed now is logged, and swept as
-  the runs next load.
+- **Loading sweeps what the dsh before left**, before any run is set up: each
+  box noted that no entry names, made as that dsh died, or that a failed
+  set-up could not remove, or gone, its run's set up again in another; and a
+  run's folder without an entry. No other box is touched, as another dsh's on
+  the same gateway. A box that cannot be removed now is logged, and keeps its
+  note, by which it is swept as the runs next load. A box whose container is
+  gone waits for the sweep, since removing it removes the boxes made for it,
+  which its run's runs may be using.
 
 ## Not yet
 
 - What a harness keeps of a run, and its result, are kept whole, however
   large, in the run's folder.
-- A box left by a dsh that died while it set up a run stays. `fleet box list`
-  shows it, its labels naming its session, and `fleet box rm` removes it.
+- A box stays that the gateway made as dsh died, before it told dsh the box's
+  id: stopped, of no run. `fleet box list` shows it, and `fleet box rm` removes
+  it.
 - fleet's gateway must be running before dsh-tau loads: its client connects
   at once, and dsh-tau does not start the gateway.
 - A member is known once dsh creates or resumes its agent: before that, as

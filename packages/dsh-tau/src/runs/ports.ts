@@ -26,7 +26,6 @@ import type {RunEntry} from './registry.ts';
  * and those `grant` names, as a service's `call`, which brings its client.
  */
 export interface BoxSpec {
-  labels: Record<string, string>;
   env: Record<string, string>;
   /** The caps it is granted beside its defaults, each its maker's. */
   grant: string[];
@@ -53,8 +52,6 @@ export type CapHolder = {readonly user: string} | {readonly box: string};
 export interface FleetPort {
   /** Make a box, stopped, and give its id. */
   create(spec: BoxSpec): Promise<string>;
-  /** Every box the gateway keeps, by its id, with its labels. */
-  list(): Promise<Array<{id: string; labels: Record<string, string>}>>;
   box(id: string): FleetBoxPort;
   /**
    * Create the instance `cap`, `<service>:<class>/<param>`, of a service of

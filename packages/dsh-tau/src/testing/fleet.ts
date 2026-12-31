@@ -111,7 +111,6 @@ export function keeping(fleet: FleetPort, kept: KeptCaps): FleetPort {
       kept.made(id, spec.maker);
       return id;
     },
-    list: () => fleet.list(),
     box: id => fleet.box(id),
     createCap: async (cap, holder) => {
       await fleet.createCap(cap, holder);
@@ -193,10 +192,6 @@ export class FakeFleet implements FleetPort {
     });
     await mkdir(this.root(id), {recursive: true});
     return id;
-  }
-
-  async list(): Promise<Array<{id: string; labels: Record<string, string>}>> {
-    return [...this.made].map(([id, {spec}]) => ({id, labels: spec.labels}));
   }
 
   /**

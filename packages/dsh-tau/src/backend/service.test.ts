@@ -7,7 +7,6 @@ import {
   readlink,
   realpath,
   rm,
-  stat,
   writeFile,
 } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -47,6 +46,7 @@ import {
   echoHarness,
   PROMPT,
 } from './echo.test.util.ts';
+import {Registry} from '../runs/registry.ts';
 import {ARCHIVE_GRACE_MS} from './service.ts';
 
 const SIGNAL = new AbortController().signal;
@@ -58,6 +58,12 @@ const LATER = new Date(8.64e15);
 async function from(service: Service, sessionId: string): Promise<CallerId> {
   const {box} = await service.runs.entry(sessionId);
   return {kind: 'run', run: sessionId, user: 'me', box};
+}
+
+/** What the runs' registry has, on down, but for its empty folder of notes. */
+async function leftIn(work: string): Promise<string[]> {
+  const names = await readdir(join(work, 'runs'), {recursive: true});
+  return names.filter(name => name !== 'noted-boxes');
 }
 
 /** The runs a test loaded, which it closes as it ends. */
@@ -230,7 +236,7 @@ test('a set-up that fails removes its box and registers nothing', async t => {
   await assert.rejects(startIn(service, HOST, call, work), /put failed/u);
   assert.equal(boxes.calls.at(-1), 'remove');
   assert.equal(boxes.made.size, 0);
-  assert.deepEqual(await readdir(join(work, 'runs')), []);
+  assert.deepEqual(await leftIn(work), []);
 });
 
 test("a run starts its box, makes the dsh session in the caller's folder with the prompt, and ends once its agent is done", async t => {
@@ -623,38 +629,73 @@ test("a host that stops while a run's init runs leaves the run to fail, unprompt
   assert.equal(spawned(boxes).length, before);
 });
 
-test("the runs loaded sweep what a dsh that died left: a session it was setting up, its box and folder, and a run's stray box, and nothing of another dsh's", async t => {
+test("the runs loaded sweep what a dsh that died left: a session it was setting up, its box and folder, and a run's stray box, and no other box", async t => {
   const {work, call} = await fixture(t);
   const boxes = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), boxes);
   const {sessionId, box} = await startIn(service, HOST, call, work);
   await service.close();
-  const spec = (session: string) => ({
-    labels: {'dsh.session': session},
-    env: {},
-    grant: [],
-  });
+  const registry = new Registry(join(work, 'runs'));
+  // It died before it dropped the note of the run's box.
+  await registry.noteBox(box);
   // A session whose box was made, its entry not yet written; and a box made to
   // set the run's up again, its entry not yet changed.
   const halfMade = 'session-22222222-2222-4222-8222-222222222222';
   await mkdir(join(work, 'runs', halfMade), {recursive: true});
   await writeFile(join(work, 'runs', halfMade, 'layout'), '');
-  await boxes.create(spec(halfMade));
-  await boxes.create(spec(sessionId));
-  // Another dsh's, on the same gateway, and a box of no dsh's.
-  const others = await boxes.create(
-    spec('session-33333333-3333-4333-8333-333333333333'),
-  );
-  const bare = await boxes.create({labels: {}, env: {}, grant: []});
+  await registry.noteBox(await boxes.create({env: {}, grant: []}));
+  await registry.noteBox(await boxes.create({env: {}, grant: []}));
+  // Another's, on the same gateway.
+  const others = await boxes.create({env: {}, grant: []});
 
   // The runs load, and sweep, as a service is made on them.
   await make(work, () => {}, new FakeSessions(), boxes);
-  assert.deepEqual([...boxes.made.keys()].sort(), [box, others, bare].sort());
-  assert.equal(
-    await stat(join(work, 'runs', halfMade)).catch(() => undefined),
-    undefined,
-  );
+  assert.deepEqual([...boxes.made.keys()].sort(), [box, others].sort());
+  assert.deepEqual(await registry.notedBoxes(), []);
+  assert.deepEqual(await registry.orphans(), []);
   assert.equal((await entryOf(work, sessionId)).box, box);
+});
+
+test('a box gone, its run’s set up again in another, is removed as the runs next load', async t => {
+  const {work, call} = await fixture(t);
+  const boxes = new FakeFleet(work, LEFT);
+  const service = await make(work, () => {}, new FakeSessions(), boxes);
+  const {sessionId, box} = await startIn(service, HOST, call, work);
+  await service.runs.stop(sessionId);
+  // The gateway has its record still, its container gone.
+  const {box: boxOf} = boxes;
+  boxes.box = id => {
+    const port = boxOf.call(boxes, id);
+    // One the fake does not know starts as one whose container is gone.
+    const {start} = boxOf.call(boxes, 'box-gone');
+    return id === box ? {...port, start} : port;
+  };
+  const again = await service.runs.boxFor(sessionId);
+  assert.ok(again !== undefined && again.id !== box);
+  assert.deepEqual([...boxes.made.keys()], [box, again.id]);
+  await service.close();
+
+  await make(work, () => {}, new FakeSessions(), boxes);
+  assert.deepEqual([...boxes.made.keys()], [again.id]);
+});
+
+test('a box that a failed set-up could not remove is removed as the runs next load', async t => {
+  const {work, call} = await fixture(t);
+  const boxes = new FakeFleet(work, LEFT);
+  const service = await make(work, () => {}, new FakeSessions(), boxes);
+  const box = boxes.box.bind(boxes);
+  boxes.box = id => ({
+    ...box(id),
+    start: () => Promise.reject(new Error('no room')),
+    remove: () => Promise.reject(new Error('Docker is away')),
+  });
+  await assert.rejects(startIn(service, HOST, call, work), /no room/u);
+  assert.equal(boxes.made.size, 1);
+  await service.close();
+
+  boxes.box = box;
+  await make(work, () => {}, new FakeSessions(), boxes);
+  assert.equal(boxes.made.size, 0);
 });
 
 test('a service started later watches the runs that had not ended, and fails one that never got its prompt', async t => {
@@ -715,7 +756,7 @@ test('releasing archives the session before it removes the box, and a failed arc
   sessions.end(sessionId, completed('Done.'));
   await assert.rejects(service.result(HOST, sessionId), /no run/u);
   await service.close();
-  assert.deepEqual(await readdir(join(work, 'runs')), []);
+  assert.deepEqual(await leftIn(work), []);
 });
 
 test('a run submits a run from its box as a client does, in its own project, whatever it names', async t => {
@@ -1194,7 +1235,7 @@ test('a service started later reaps the runs released before, from what their en
   await later.close();
 });
 
-test("a submit is admitted by its harness, its box granted the call of the harness's services, labelled dsh-tau's way, furnished by the harness, and its session made with the harness's preset, and its submitter holds its cap", async t => {
+test("a submit is admitted by its harness, its box granted the call of the harness's services, furnished by the harness, and its session made with the harness's preset, and its submitter holds its cap", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   const sessions = new FakeSessions();
@@ -1207,12 +1248,6 @@ test("a submit is admitted by its harness, its box granted the call of the harne
   );
   const {sessionId, box} = await startIn(service, HOST, call, work);
   assert.deepEqual(fleet.made.get(box)?.spec, {
-    labels: {
-      'test.label': 'x',
-      'dsh.session': sessionId,
-      'dsh.service': 'echo',
-      'dsh.agent': 'echo',
-    },
     env: {RUN: 'yes'},
     grant: ['extra:call'],
   });
@@ -1282,7 +1317,7 @@ test("a box that is no run's reaches the runs it submits, as its user does, whic
   const fleet = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), fleet);
   const other = service.backend.serve(echoHarness('other'));
-  const box = await fleet.create({labels: {}, env: {}, grant: []});
+  const box = await fleet.create({env: {}, grant: []});
   const boxes: CallerId = {kind: 'box', box, owner: 'me'};
   const {sessionId: fromBox} = await startIn(service, boxes, call, work);
   const {start, archive} = callOf(call, work);
@@ -1323,7 +1358,7 @@ test("a run submitted from a run's box has its box made for that box, and that b
   assert.deepEqual((await service.status(HOST, child)).state, 'running');
 });
 
-test("a box set up again is furnished by its harness from the run's plan, and the runs its run started stay its run's, labelled as its", async t => {
+test("a box set up again is furnished by its harness from the run's plan, and the runs its run started stay its run's", async t => {
   const {work, call} = await fixture(t);
   const fleet = new FakeFleet(work, LEFT);
   const service = await make(work, () => {}, new FakeSessions(), fleet);
@@ -1335,7 +1370,6 @@ test("a box set up again is furnished by its harness from the run's plan, and th
     call,
     work,
   );
-  assert.equal(fleet.made.get(childBox)?.spec.labels['dsh.parent'], parent);
   assert.equal(fleet.made.get(childBox)?.spec.maker, box);
   await service.runs.stop(parent);
   fleet.lose(box);
@@ -1357,7 +1391,7 @@ test("the runs a box that is no run's started are released once the gateway remo
   const fleet = new FakeFleet(work, LEFT);
   const sessions = new FakeSessions();
   const service = await make(work, () => {}, sessions, fleet);
-  const box = await fleet.create({labels: {}, env: {}, grant: []});
+  const box = await fleet.create({env: {}, grant: []});
   const {sessionId: running} = await startIn(
     service,
     {kind: 'box', box, owner: 'me'},
@@ -1369,7 +1403,7 @@ test("the runs a box that is no run's started are released once the gateway remo
   assert.ok(sessions.calls.includes(`archive ${running}`));
 
   // Gone while no dsh followed it.
-  const gone = await fleet.create({labels: {}, env: {}, grant: []});
+  const gone = await fleet.create({env: {}, grant: []});
   const {sessionId: left} = await startIn(
     service,
     {kind: 'box', box: gone, owner: 'me'},

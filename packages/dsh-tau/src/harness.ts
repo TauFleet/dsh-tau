@@ -102,14 +102,12 @@ export type PlacedFile = CallFile & {
   readonly description?: string;
 };
 
-/** What a run's box is made with, beside dsh-tau's own labels and grants. */
+/** What a run's box is made with, beside dsh-tau's own grants. */
 export interface BoxAsk {
   /** An admitted image, by its name; the gateway's `default` without it. */
   readonly image?: string;
   /** The environment of every process in the box. */
   readonly env?: Readonly<Record<string, string>>;
-  /** Labels of the harness's own, under dsh-tau's, which win. */
-  readonly labels?: Readonly<Record<string, string>>;
   /**
    * The caps this run's box is granted, beside those every box made for its
    * maker holds and the harness's `grant`, each its maker's, such as the

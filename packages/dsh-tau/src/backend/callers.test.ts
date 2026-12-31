@@ -9,7 +9,7 @@ function fromBox(id: string, parents: string[]): HandlerContext {
   return {
     requestHeader: new Headers({
       [HEADERS.caller]: encodeCaller({
-        from: {case: 'box', value: {id, labels: {}, owner: 'dsh', parents}},
+        from: {case: 'box', value: {id, owner: 'dsh', parents}},
         caps: ['run/1'],
       }),
     }),
