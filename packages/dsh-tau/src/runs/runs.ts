@@ -52,6 +52,7 @@ import {
   type Started,
 } from './ports.ts';
 import type {Registry, RunEntry} from './registry.ts';
+import {mountsOf} from './mounts.ts';
 import {packIn} from './result.ts';
 import {removed, SessionBox} from './session-box.ts';
 import {removeTree} from '../util/remove.ts';
@@ -304,8 +305,10 @@ export class Runs implements RunBoxes, RunLifecycle {
    * Make a run's box with the gateway, for `maker`, the box its submitter
    * calls from, so that it holds no more than that box, holding what every
    * box made for its maker holds, and the caps the harness and the plan ask
-   * for, such as the gateway's `fleet:call`, and give its id. A plan that asks
-   * for an image the gateway has not admitted cannot run here.
+   * for, such as the gateway's `fleet:call`, and mounting what the run's files
+   * given as references name (./mounts.ts); and give its id. A plan that asks
+   * for an image the gateway has not admitted, or a volume its maker does not
+   * hold, cannot run here.
    */
   private async makeBox(
     harness: Harness,
@@ -317,23 +320,14 @@ export class Runs implements RunBoxes, RunLifecycle {
     const spec: BoxSpec = {
       env: {...env},
       grant: [...grants],
+      mounts: mountsOf(entry.files),
     };
     if (maker !== undefined) spec.maker = maker;
     if (image !== undefined) spec.image = image;
     try {
       return await this.fleet.create(spec);
     } catch (error) {
-      if (image === undefined || reasonOf(error) !== Reason.NO_IMAGE) {
-        throw error;
-      }
-      throw new ConnectError(
-        `dsh-tau: the run asks for the image ${image}, which fleet's gateway has not admitted; ` +
-          `\`fleet image admit ${image} <image>\` admits one by that name`,
-        Code.FailedPrecondition,
-        undefined,
-        undefined,
-        error,
-      );
+      throw unmade(error, image);
     }
   }
 
@@ -791,6 +785,41 @@ async function admitted(
       error,
     );
   }
+}
+
+/**
+ * Why a run's box was not made, as its submitter is told it: `error`, the
+ * gateway's, or, for what the gateway has not, `image` or a volume, what to do
+ * about it. A run is not submitted for want of either, so neither is
+ * `not_found`, which tau has for an agent that is not there.
+ */
+function unmade(error: unknown, image: string | undefined): unknown {
+  const reason = reasonOf(error);
+  if (reason === Reason.NO_IMAGE && image !== undefined) {
+    return lacking(
+      `the run asks for the image ${image}, which fleet's gateway has not admitted; ` +
+        `\`fleet image admit ${image} <image>\` admits one by that name`,
+      error,
+    );
+  }
+  if (reason === Reason.NO_VOLUME) {
+    return lacking(
+      `${(error as ConnectError).rawMessage}, or none its caller holds; \`fleet volume list\` lists those it does`,
+      error,
+    );
+  }
+  return error;
+}
+
+/** A refusal of a run for what fleet's gateway has not, as `why` says. */
+function lacking(why: string, cause: unknown): ConnectError {
+  return new ConnectError(
+    `dsh-tau: ${why}`,
+    Code.FailedPrecondition,
+    undefined,
+    undefined,
+    cause,
+  );
 }
 
 /** A box as a harness furnishes it. */

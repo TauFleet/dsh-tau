@@ -1250,6 +1250,7 @@ test("a submit is admitted by its harness, its box granted the call of the harne
   assert.deepEqual(fleet.made.get(box)?.spec, {
     env: {RUN: 'yes'},
     grant: ['extra:call'],
+    mounts: [],
   });
   assert.deepEqual(service.backend.capsOf(HOST, 'echo'), [`run/${sessionId}`]);
   assert.deepEqual(service.harness.furnished, [box]);
@@ -1276,6 +1277,70 @@ test("a submit is admitted by its harness, its box granted the call of the harne
     logged.join('\n'),
     new RegExp(`created ${sessionId} of echo in ${box}`, 'u'),
   );
+});
+
+test("a run's box mounts the volumes its call names, each at its file's place, read alone for an `in`, again as it is set up again, and gives back nothing of them", async t => {
+  const {work, call} = await fixture(t);
+  const boxes = new FakeFleet(work, LEFT);
+  const sessions = new FakeSessions();
+  const service = await make(work, () => {}, sessions, boxes);
+  const files: Call['files'] = {
+    ...call.files,
+    site: {ref: 'vol:site'},
+    cache: {mode: 'in', ref: 'vol:vol-0123456789abcdef'},
+  };
+  const {sessionId, box} = await startIn(service, HOST, {...call, files}, work);
+  const mounts = [
+    {volume: 'site', path: '/echo/work/site', readOnly: false},
+    {
+      volume: 'vol-0123456789abcdef',
+      path: '/echo/in/cache',
+      readOnly: true,
+    },
+  ];
+  assert.deepEqual(boxes.made.get(box)?.spec.mounts, mounts);
+  await service.runs.stop(sessionId);
+  boxes.lose(box);
+  const again = await service.runs.boxFor(sessionId);
+  assert.deepEqual(boxes.made.get(again?.id ?? '')?.spec.mounts, mounts);
+
+  sessions.end(sessionId, completed('Done.'));
+  assert.deepEqual(await finish(service, HOST, sessionId), {
+    ok: true,
+    text: 'Done.',
+  });
+  assert.equal(
+    await readFile(join(work, 'out', 'report.md'), 'utf8'),
+    'Added milk.\n',
+  );
+  // The caller's own folder of the name is not touched.
+  assert.deepEqual(await readdir(join(work, 'site')), ['index.md']);
+});
+
+test('a run is refused, and no box made, for a reference that is no volume, or a volume for what is a file', async t => {
+  const {work, call} = await fixture(t);
+  const boxes = new FakeFleet(work, LEFT);
+  const service = await make(work, () => {}, new FakeSessions(), boxes);
+  for (const [files, why] of [
+    [
+      {site: {ref: 'git:site'}},
+      /site: git:site is no reference dsh-tau knows/u,
+    ],
+    [
+      {notes: {ref: 'vol:n'}},
+      /notes: vol:n is a directory, where a file goes/u,
+    ],
+  ] as const) {
+    const asked = {...call, files: {...call.files, ...files}};
+    await assert.rejects(
+      startIn(service, HOST, asked, work),
+      (error: unknown) =>
+        error instanceof ConnectError &&
+        error.code === Code.InvalidArgument &&
+        why.test(error.message),
+    );
+  }
+  assert.deepEqual(boxes.calls, []);
 });
 
 test("a run's box is granted the caps its plan asks for too, as the gateway's fleet:call", async t => {

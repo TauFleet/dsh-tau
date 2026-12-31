@@ -28,6 +28,7 @@ import type {
   PromptPresentation,
 } from '@deepseek-ai/dsh-system-prompt';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
+import {hasOutput} from '@sleepymug/tau/api';
 import type {} from '../services.ts';
 import type {RunBoxes} from '../runs/ports.ts';
 import type {RunEntry} from '../runs/registry.ts';
@@ -144,9 +145,21 @@ function fileLine(
   return description === undefined ? line : `${line}: ${description}`;
 }
 
+/**
+ * The places of the files given as references that the agent changes, each
+ * mounted there: what they name is changed as the agent changes it.
+ */
+export function mountedToChange(
+  files: ReadonlyArray<Pick<RunFile, 'mode' | 'ref' | 'place'>>,
+): string[] {
+  return files
+    .filter(({mode, ref}) => mode !== 'in' && ref !== undefined)
+    .map(({place}) => place);
+}
+
 /** The rules of what a run leaves, as its files' modes and kinds need them. */
 function rulesOf(files: readonly RunFile[]): string[] {
-  const left = files.filter(file => file.mode !== 'in');
+  const left = files.filter(hasOutput);
   const rules: string[] = [];
   if (left.length > 0) {
     rules.push(
@@ -156,6 +169,13 @@ function rulesOf(files: readonly RunFile[]): string[] {
   if (left.some(file => file.kind !== 'file')) {
     rules.push(
       "A directory you leave replaces your caller's whole: what you remove from it is removed there too.",
+    );
+  }
+  const live = mountedToChange(files);
+  if (live.length > 0) {
+    rules.push(
+      `What you change in ${live.join(' and ')} is changed for your caller as you change it, and stays so if you ` +
+        'fail: it is mounted there, so change what it holds, and do not remove or rename the directory itself.',
     );
   }
   return rules;

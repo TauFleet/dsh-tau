@@ -16,6 +16,7 @@ import {
   checkReport,
   type Envelope,
   fittingOutputs,
+  hasOutput,
   kindAt,
   type Outcome,
   type Output,
@@ -155,7 +156,7 @@ function checked(
 
 /** The names of the files a run gives back. */
 function outputsOf(files: Envelope['files']): string[] {
-  const outputs = Object.entries(files).filter(([, {mode}]) => mode !== 'in');
+  const outputs = Object.entries(files).filter(([, file]) => hasOutput(file));
   return outputs.map(([name]) => name);
 }
 

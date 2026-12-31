@@ -147,7 +147,9 @@ that starts.
   kind, its place and what the agent's description says it is, and says that
   the run fails unless each `out` and `replace` path holds what its line says
   when the model stops, and, for a directory one, that a directory replaces
-  the caller's whole. The descriptions are not interpolated, as dsh's prompt
+  the caller's whole; and, of one given as a reference, that it is mounted, so
+  what the model changes in it is changed at once, and stays, and the directory
+  itself is not removed. The descriptions are not interpolated, as dsh's prompt
   variables would be. The harness's own sections go between them, as its
   preset orders them: dsh sorts the sections by their order, so the run's has
   one just after that of the section `after` names.

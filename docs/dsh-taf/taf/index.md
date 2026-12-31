@@ -96,14 +96,14 @@ that preset (docs/dsh-tau/preset.md).
   run's plan (docs/dsh-tau/runs.md):
   the TAF, the one the call brings, or the registered one, packed as it is
   now, is read with tau's `unpackTaf`, which checks its archive, into the run's
-  box's layout, `layout/` in the run's folder, at `/taf/self`; tau's
-  `unpackCall` reads the call into the layout too, tau's `admitTaf` checking
-  the envelope against the TAF, each file's mode and kind, each extra file's
-  name, and the args against the schema, before any content is read; each file
-  is placed (below), and its content checked there (`place`); the args, the
-  prompt and the init, if the TAF has one, are expanded with where the box has
-  each file, `/taf/self` for `${self}`; each `out` folder that is a `dir` is
-  made; and the run's context, `/taf/context.json`
+  box's layout, `layout/` in the run's folder, at `/taf/self`; dsh-tau's
+  `admitFiles` lays the call out there too, checking its envelope against the
+  TAF, as tau describes it, each file's mode and kind, each extra file's
+  name, and the args against the schema, before any content is read, and each
+  file's content, and putting each where dsh-taf places it (below); tau's
+  `checkTafCall` refuses a file named `self`; the args, the prompt and the
+  init, if the TAF has one, are expanded with where the box has each file,
+  `/taf/self` for `${self}`; and the run's context, `/taf/context.json`
   (https://github.com/TauFleet/tau/blob/dev/docs/taf/context.md), and tau's
   `TAF.md` and `TAF_DEV.md`, each followed by dsh-taf's addition, are written
   there. Then it reads what the TAF asks of dsh-taf, its entry in `taf.json`'s
@@ -220,14 +220,13 @@ that preset (docs/dsh-tau/preset.md).
 
 ## Built on
 
-- dsh-tau's harness interface, `ctx.tauBackend`, its platform, its start
+- dsh-tau's harness interface, `ctx.tauBackend`, its `admitFiles`, its platform, its start
   model, `@sleepymug/dsh-tau/start-model`, which `taf-model` is, and its
   presets' and box world's modules, which the `taf` preset mounts.
 - `@sleepymug/tau`: its API, `@sleepymug/tau/api`, `AGENT_NAME` and the
-  protocol's types; `@sleepymug/tau/wire-tar`'s `unpackCall`; and
-  `@sleepymug/tau/rpc`'s `Agents` and `Runs`. For TAF, the runner helpers,
-  `@sleepymug/tau/taf/runner` (`admitTaf`, `initDecision`);
-  `@sleepymug/tau/taf`'s `unpackTaf`, `loadTaf`, `packTaf`, `describeTaf` and
+  protocol's types; and `@sleepymug/tau/rpc`'s `Agents` and `Runs`. For TAF, the runner helpers,
+  `@sleepymug/tau/taf/runner` (`initDecision`); `@sleepymug/tau/taf`'s
+  `unpackTaf`, `loadTaf`, `packTaf`, `describeTaf`, `checkTafCall` and
   a TAF's `expand`; `@sleepymug/tau/taf/rpc`'s `routes`, `routesDescriptors`,
   `Tafs` and `Registry`; and `@sleepymug/tau/fleet`'s `FLEET_TAF_SERVICE`.
 - `@sleepymug/fleet-protocol`'s box API, `Spawn`, the boxes' layout, and its

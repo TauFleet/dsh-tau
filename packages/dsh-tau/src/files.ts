@@ -27,10 +27,11 @@ import {
   type CallFile,
   type Envelope,
   expansion,
+  hasOutput,
   type Json,
   scopeOfCall,
 } from '@sleepymug/tau/api';
-import {type Admitted, admit, placesUnder} from '@sleepymug/tau/backend';
+import {type Admitted, admitCall, placesUnder} from '@sleepymug/tau/backend';
 import {unpackCall} from '@sleepymug/tau/wire-tar';
 import {FileType} from '@sleepymug/fleet-protocol/box';
 import {unpackTree} from '@sleepymug/fleet-protocol/pack';
@@ -59,7 +60,8 @@ export interface AdmittedFiles {
  * `placeOf` gives, knowing every file of the call, which may refuse a file by
  * throwing. A place may lie in another's, as a file in a folder another file
  * is: each goes in after the one it lies in, and a place what that one holds
- * already is refused.
+ * already is refused. A file given as a reference has a place, and nothing laid
+ * out there, since dsh-tau mounts it in the box (./runs/mounts.ts).
  */
 export async function admitFiles(
   call: AsyncIterable<Uint8Array>,
@@ -74,7 +76,7 @@ export async function admitFiles(
   try {
     await unpackCall(call, {
       place(given) {
-        admitted = admit(given, agent);
+        admitted = admitCall(given, agent);
         const {files} = admitted.envelope;
         for (const [name, file] of Object.entries(files)) {
           places[name] = placeOf(name, file, files);
@@ -90,7 +92,7 @@ export async function admitFiles(
       (a, b) => depth(places[a] as string) - depth(places[b] as string),
     );
     for (const name of order) {
-      const {mode, kind} = envelope.files[name] as CallFile;
+      const {mode, kind, ref} = envelope.files[name] as CallFile;
       const place = places[name] as string;
       const at = join(layout, place);
       await mkdir(dirname(at), {recursive: true});
@@ -99,6 +101,7 @@ export async function admitFiles(
           `${name}: its place, ${place}, holds something already, of another file of the call`,
         );
       }
+      if (ref !== undefined) continue;
       if (mode !== 'out') {
         await rename(staged[name] as string, at);
       } else if (kind === 'dir') {
@@ -161,18 +164,19 @@ export interface FetchOptions {
 /**
  * Get each output of a run from its box into `into`, at its place there, as
  * `collect` does by default: what is at each `out` and `replace` file's place
- * in the box, as `options` says.
+ * in the box, but one given as a reference, as `options` says.
  * @returns where each output is, by its file's name.
  */
 export async function fetchOutputs(
   box: CollectBox,
-  files: Readonly<Record<string, Pick<PlacedFile, 'mode' | 'place'>>>,
+  files: Readonly<Record<string, Pick<PlacedFile, 'mode' | 'ref' | 'place'>>>,
   into: string,
   options: FetchOptions = {},
 ): Promise<Outputs> {
   const outputs: Record<string, string> = {};
-  for (const [name, {mode, place}] of Object.entries(files)) {
-    if (mode === 'in') continue;
+  for (const [name, file] of Object.entries(files)) {
+    if (!hasOutput(file)) continue;
+    const {place} = file;
     const at = join(into, place);
     outputs[name] = at;
     if (!(await fetch(box, place, into))) continue;

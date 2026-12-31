@@ -181,6 +181,31 @@ test("a run's prompt lists its files, each with what to do with it, its kind, it
     }),
     'Your working directory is /run/work.\n\nYour files:\n\n- `list`, a file to read, at /run/in/list.txt',
   );
+  // What is mounted is the caller's own, changed as the agent changes it.
+  assert.equal(
+    boxPrompt.runText({
+      cwd: '/run/work',
+      files: {
+        site: {
+          mode: 'replace',
+          kind: 'dir',
+          base: 'site',
+          ref: 'vol:site',
+          place: '/run/work/site',
+        },
+      },
+    }),
+    [
+      'Your working directory is /run/work.',
+      '',
+      'Your files:',
+      '',
+      '- `site`, a directory to change, at /run/work/site',
+      '',
+      'What you change in /run/work/site is changed for your caller as you change it, and stays so if you fail: it is ' +
+        'mounted there, so change what it holds, and do not remove or rename the directory itself.',
+    ].join('\n'),
+  );
   // A run without files has its working directory alone.
   assert.equal(
     boxPrompt.runText({cwd: '/run/work', files: {}}),

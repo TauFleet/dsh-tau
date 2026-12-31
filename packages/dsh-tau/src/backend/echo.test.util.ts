@@ -28,7 +28,7 @@ import {
   resolveCall,
   type Targets,
 } from '@sleepymug/tau/api';
-import {type Admitted, admit} from '@sleepymug/tau/backend';
+import {type Admitted, admitCall} from '@sleepymug/tau/backend';
 import {routes} from '@sleepymug/tau/rpc';
 import {packCall, unpackCall} from '@sleepymug/tau/wire-tar';
 import {SpawnRequestSchema} from '@sleepymug/fleet-protocol/box';
@@ -150,7 +150,7 @@ async function admitted(
   const places: {[name: string]: string} = {};
   const envelope: Envelope = await unpackCall(call, {
     place(given) {
-      checked = admit(given, AGENT);
+      checked = admitCall(given, AGENT);
       for (const [name, {mode, base}] of Object.entries(
         checked.envelope.files,
       )) {
@@ -213,6 +213,10 @@ export function callOf(
   const inputs: Record<string, CallPaths> = {};
   const targets: Record<string, string> = {};
   for (const [name, file] of Object.entries(resolved.files)) {
+    if (file.ref !== undefined) {
+      files[name] = file;
+      continue;
+    }
     const from = resolved.paths[name] as CallPaths;
     if (file.mode !== 'in') targets[name] = from as string;
     if (file.mode === 'out') {

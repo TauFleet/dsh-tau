@@ -66,7 +66,7 @@ alike:
      service's `call`, or `fleet:call`, each its maker's; its image the
      plan's, if it names one. A plan that asks for one the gateway has not
      admitted, `NO_IMAGE`, is refused, `FAILED_PRECONDITION`, saying which,
-     and how to admit one.
+     and how to admit one. It mounts the volumes the call names (below).
   5. It starts the box, and has the harness furnish it from the plan.
   6. It has the gateway grant the caller's line the run's cap
      (docs/dsh-tau/backend.md), and writes the registry entry.
@@ -74,6 +74,23 @@ alike:
   The box then stops once it has been idle for the idle time, unless the run's
   start uses it first, as a submit's does. A failure removes the box and the
   run's folder.
+- **A file given as a reference is mounted** (`mounts.ts`,
+  https://github.com/TauFleet/tau/blob/dev/docs/spec/calls.md#references).
+  dsh-tau knows one scheme, `vol:<volume>`, a volume of fleet's gateway, by its
+  name or its id
+  (https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/volumes.md),
+  and refuses any other, and a volume for what is a `file`,
+  `INVALID_ARGUMENT`. The run's box is made with the volume mounted at the
+  file's place, read-only for an `in`, and so again as it is set up again, with
+  what the agent changed in it. Nothing is laid out there, and nothing is got
+  back from it. The gateway mounts only what the box's maker holds: a client's
+  user, its volumes; a box, those it made, or was granted, and not one it only
+  mounts, which it may copy to a run by its path. A volume that is not there, or
+  not held, `NO_VOLUME`, refuses the run, `FAILED_PRECONDITION`. A volume is
+  not removed while a run's box mounts it, which is kept for its archive grace
+  after the run is released (docs/dsh-tau/backend.md). A harness does nothing
+  for any of this but give each file its place, whatever it is given as: one
+  that puts another file inside such a place leaves it in the volume.
 - **The registry** (`registry.ts`) has one JSON file per run,
   `$DSH_HOME/tau/runs/<session>.json`: the harness's service, whose run it
   is; who submitted the run, its caller, with the box it called from, and
@@ -115,12 +132,12 @@ alike:
   its box, on the host (`result.ts`), into a scratch folder of the run's: by
   its harness's `collect`, which says where each output is there, or else
   `fetchOutputs` of `@sleepymug/dsh-tau/files`: for each `out` and `replace`
-  file, only what is at its place, `Box.Stat`, then `Box.Get`, at the same
+  file, but one given as a reference, only what is at its place, `Box.Stat`, then `Box.Get`, at the same
   path there. tau's `checkOutputs` checks the outputs against the run's
   files, and `packResult` packs them into the run's folder, a symlink packed as
   a symlink, never followed; then the runs read it again, `decodeResult`,
   which checks each output's content as it comes, and checks its report
-  against the run's files, `checkReport`: an output for each `out` and
+  against the run's files, `checkReport`: an output for each such `out` and
   `replace` file, of its kind, and the agent's own text. One that does not
   fit, or that the box cannot give, fails the run, its failure naming the
   box's paths, not the scratch folder's, whatever got it back: a harness says

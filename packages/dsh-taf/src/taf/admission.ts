@@ -1,7 +1,6 @@
 /**
- * Admitting a run of a TAF, as tau's runner helpers do
- * (https://github.com/TauFleet/tau/blob/dev/docs/taf/runner.md), into its
- * plan, dsh-tau's (https://github.com/TauFleet/dsh-tau/blob/dev/docs/dsh-tau/runs.md):
+ * Admitting a run of a TAF into its plan, dsh-tau's
+ * (https://github.com/TauFleet/dsh-tau/blob/dev/docs/dsh-tau/runs.md):
  * its TAF, which its submit brings first, or the registered one, is read into
  * the run's box's layout, in the run's folder, as the box will have it at its
  * root (./layout.ts); the call is checked against it, each file placed there
@@ -17,12 +16,14 @@
 
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {unpackCall} from '@sleepymug/tau/wire-tar';
-import {placedFiles} from '@sleepymug/dsh-tau/files';
+import {type AdmittedFiles, admitFiles} from '@sleepymug/dsh-tau/files';
 import type {Admission, RunFolder} from '@sleepymug/dsh-tau/harness';
-import type {Envelope} from '@sleepymug/tau/api';
-import {type Taf, unpackTaf} from '@sleepymug/tau/taf';
-import {type AdmittedTaf, admitTaf} from '@sleepymug/tau/taf/runner';
+import {
+  checkTafCall,
+  describeTaf,
+  type Taf,
+  unpackTaf,
+} from '@sleepymug/tau/taf';
 import {CALL_CAP, FLEET_SERVICE} from '@sleepymug/fleet-protocol/wire';
 import {PRIMERS, textOf} from '../primers/primers.ts';
 import {messageOf} from '../util/error.ts';
@@ -90,9 +91,6 @@ export async function admit(
   }
 }
 
-/** Where each file of a call is, by its name. */
-type Places = Record<string, string>;
-
 /**
  * Lay a run's box out from its TAF and its call, of the agent `agent`, in
  * `root`, as the box will have it at its root.
@@ -109,10 +107,9 @@ async function layOut(
     await mkdir(at(folder), {recursive: true});
   }
   const taf = await unpackTaf(bytes, at(SELF));
-  const {envelope, places} = await placeCall(call, taf, agent, at);
+  const {envelope, places, files} = await placeCall(call, taf, agent, root);
   // Expanded with where the box has each file, not where it is laid out.
   const run = taf.expand(envelope, places, SELF);
-  await makeOutFolders(envelope, places, at);
   const context = {self: SELF, files: places, args: run.args};
   await writeFile(at(CONTEXT), `${JSON.stringify(context, null, 2)}\n`);
   for (const primer of PRIMERS) {
@@ -122,7 +119,7 @@ async function layOut(
   return {
     run: {
       cwd: FOLDERS.replace,
-      files: placedFiles(envelope, taf.files, places),
+      files,
       prompt: run.prompt,
       init: run.init !== undefined,
       box: {
@@ -139,62 +136,27 @@ async function layOut(
 }
 
 /**
- * Unpack `call`, checked against its TAF, each file at its place where `at`
- * has it, and check the files there.
- * @returns the call, and where the box will have each file.
+ * Lay out `call`, checked against its TAF, in `root`, each file where the box
+ * will have it; a refusal says it is dsh-taf's.
  */
 async function placeCall(
   call: AsyncIterable<Uint8Array>,
   taf: Taf,
   agent: string,
-  at: (path: string) => string,
-): Promise<{envelope: Envelope; places: Places}> {
-  const places: Places = {};
-  let admitted: AdmittedTaf | undefined;
-  await unpackCall(call, {
-    place(given) {
-      admitted = admittedAs(taf, given, agent);
-      const place = placer();
-      for (const [name, file] of Object.entries(admitted.envelope.files)) {
-        places[name] = place(name, file);
-      }
-      return rooted(places, at);
-    },
-  });
-  // Set as the call's envelope came, first in its archive.
-  const placed = admitted as AdmittedTaf;
-  const {envelope} = placed;
-  placed.place(rooted(places, at));
-  return {envelope, places};
-}
-
-/** `given`, checked against its TAF; a refusal says it is dsh-taf's. */
-function admittedAs(taf: Taf, given: Envelope, agent: string): AdmittedTaf {
+  root: string,
+): Promise<AdmittedFiles> {
   try {
-    return admitTaf(taf, given, agent);
+    const admitted = await admitFiles(
+      call,
+      describeTaf(taf, agent),
+      root,
+      placer(),
+    );
+    checkTafCall(admitted.envelope);
+    return admitted;
   } catch (error) {
     throw new Error(`dsh-taf: ${messageOf(error)}`, {cause: error});
   }
-}
-
-/** Make the folder of each `out` file that is one, for the agent to fill. */
-async function makeOutFolders(
-  envelope: Envelope,
-  places: Places,
-  at: (path: string) => string,
-): Promise<void> {
-  for (const [name, {mode, kind}] of Object.entries(envelope.files)) {
-    if (mode === 'out' && kind === 'dir') {
-      await mkdir(at(places[name] as string), {recursive: true});
-    }
-  }
-}
-
-/** Each place, where `at` has it. */
-function rooted(places: Places, at: (path: string) => string): Places {
-  return Object.fromEntries(
-    Object.entries(places).map(([name, place]) => [name, at(place)]),
-  );
 }
 
 /**

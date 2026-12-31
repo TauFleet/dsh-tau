@@ -21,6 +21,15 @@ import type {
 } from '../harness.ts';
 import type {RunEntry} from './registry.ts';
 
+/** A volume of the gateway's, by its name or its id, in a box. */
+export interface BoxMount {
+  volume: string;
+  /** Where it is in the box. */
+  path: string;
+  /** Whether the box only reads it. */
+  readOnly: boolean;
+}
+
 /**
  * What a run's box is made with: the caps every box made for its maker holds,
  * and those `grant` names, as a service's `call`, which brings its client.
@@ -32,6 +41,8 @@ export interface BoxSpec {
   /** The box it is made for, whose caps bound its; its user's for none. */
   maker?: string;
   image?: string;
+  /** The volumes it mounts; its maker holds each. */
+  mounts?: BoxMount[];
 }
 
 /**

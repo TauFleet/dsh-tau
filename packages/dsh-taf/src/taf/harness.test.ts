@@ -205,6 +205,10 @@ function callOf(
   const inputs: Record<string, CallPaths> = {};
   const targets: Record<string, string> = {};
   for (const [name, file] of Object.entries(resolved.files)) {
+    if (file.ref !== undefined) {
+      files[name] = file;
+      continue;
+    }
     const from = resolved.paths[name] as CallPaths;
     if (file.mode !== 'in') targets[name] = from as string;
     if (file.mode === 'out') {
@@ -432,7 +436,7 @@ test('submit refuses a TAF or a call that breaks the spec, or a call that does n
   const whole = await bytesOf(callOf(tafDir, call, work).archive);
   await assert.rejects(
     service.submit(HOST, about, once(taf), once(whole.subarray(0, 1024))),
-    /\[invalid_argument\] the call breaks the spec: /u,
+    /\[invalid_argument\] dsh-taf: the call breaks the spec: /u,
   );
   const unfit = encodeCall(
     {files: {}, args: {style: 'terse'}},

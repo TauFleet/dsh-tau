@@ -1,14 +1,14 @@
 /**
- * box-reset, as a dsh plugin that a harness's agent preset mounts: before
- * each step of a run's session that sends messages, it has the session's box
- * ready, set up again from the run's plan if it is gone, as after the session
- * was archived and unarchived (../runs/runs.ts), so that a failure to set it up
+ * box-reset, as a dsh plugin that a harness's agent preset mounts: before each
+ * step of a run's session that sends messages, it has the session's box ready,
+ * set up again from the run's plan if it is gone, as after the session was
+ * archived and unarchived (../runs/runs.ts), so that a failure to set it up
  * fails the step rather than a tool call; and it tells the model once, with a
  * notice before the step's messages, its harness's, that its box was set up
- * again and what it did there before is gone. The session's log records the
- * notice, so a projection of it knows which setup was told. A session that is
- * not a run's, as one a person gives the preset in the web UI, has no box, so
- * each of its steps fails, saying why.
+ * again and what it did there before is gone, but in what is mounted there. The
+ * session's log records the notice, so a projection of it knows which setup was
+ * told. A session that is not a run's, as one a person gives the preset in the
+ * web UI, has no box, so each of its steps fails, saying why.
  * @module @sleepymug/dsh-tau/preset/reset
  */
 
@@ -20,6 +20,8 @@ import type {} from '@deepseek-ai/dsh-session-projection';
 import {z} from 'zod';
 import type {} from '../services.ts';
 import type {RunBoxes} from '../runs/ports.ts';
+import type {RunEntry} from '../runs/registry.ts';
+import {mountedToChange} from './prompt.ts';
 
 const KIND = 'tau-box';
 
@@ -62,6 +64,16 @@ export const NOT_A_RUN: string =
   'This session is no run of an agent, which this agent preset is for: a run of one makes its session. ' +
   'Start a session with another preset.';
 
+/**
+ * What the model is told of its box set up again: its harness's `notice`, and
+ * which of the run's `files` are as it left them, each mounted there.
+ */
+export function noticeFor(notice: string, files: RunEntry['files']): string {
+  const kept = mountedToChange(Object.values(files));
+  if (kept.length === 0) return notice;
+  return `${notice} But what ${kept.join(' and ')} held as you left it is still there.`;
+}
+
 export async function apply(ctx: Context): Promise<void> {
   const notices = await ctx.sessionProjections.register({
     key: 'tauBox',
@@ -91,7 +103,7 @@ export async function apply(ctx: Context): Promise<void> {
       const sessionId = agent.session.header.id;
       if (runs.runOf(sessionId) === undefined) throw new Error(NOT_A_RUN);
       await runs.boxFor(sessionId, signal);
-      const {resetAt} = await runs.entry(sessionId);
+      const {resetAt, files} = await runs.entry(sessionId);
       if (
         resetAt === undefined ||
         notices.stateOf(agent.session).noticed === resetAt
@@ -109,7 +121,7 @@ export async function apply(ctx: Context): Promise<void> {
         content: [
           {
             type: 'text',
-            text: harness.resetNotice,
+            text: noticeFor(harness.resetNotice, files),
           },
         ],
         source: {

@@ -41,6 +41,8 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {
   type Call,
+  type CallPaths,
+  type GivenFile,
   createClient,
   createTafClient,
   type Result,
@@ -482,9 +484,12 @@ function startTaf(
 
 /** The paths of a call's files. */
 function pathsOf(call: Call): string[] {
-  return Object.values(call.files ?? {}).flatMap(file =>
-    typeof file === 'object' && 'mode' in file ? (file.path ?? []) : file,
-  );
+  return Object.values(call.files ?? {}).flatMap(file => {
+    if (typeof file === 'string' || Array.isArray(file)) {
+      return file as CallPaths;
+    }
+    return (file as GivenFile).path ?? [];
+  });
 }
 
 /** Fails as `dsh`, whose log `logFile` is, exits. */
