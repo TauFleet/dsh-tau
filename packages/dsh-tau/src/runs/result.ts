@@ -16,10 +16,10 @@ import {
   checkReport,
   type Envelope,
   fittingOutputs,
-  hasOutput,
   kindAt,
   type Outcome,
   type Output,
+  outputNames,
 } from '@sleepymug/tau/api';
 import {decodeResult, packResult} from '@sleepymug/tau/wire-tar';
 import {messageOf} from '../util/error.ts';
@@ -126,7 +126,7 @@ function collect(
   const result = checked(outcome, files, at, scratch);
   // Every output of a run that succeeded, and each that fits of one that
   // failed.
-  const given = result.ok ? outputsOf(files) : fittingOutputs({files}, at);
+  const given = result.ok ? outputNames(files) : fittingOutputs({files}, at);
   const outputs: {[name: string]: Output} = {};
   const sources: {[name: string]: string} = {};
   for (const name of given) {
@@ -152,12 +152,6 @@ function checked(
     const failure = inBox(messageOf(error), scratch);
     return {ok: false, text: outcome.text, failure};
   }
-}
-
-/** The names of the files a run gives back. */
-function outputsOf(files: Envelope['files']): string[] {
-  const outputs = Object.entries(files).filter(([, file]) => hasOutput(file));
-  return outputs.map(([name]) => name);
 }
 
 /** A run's box, as its outputs are got from it. */

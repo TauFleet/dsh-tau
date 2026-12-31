@@ -63,13 +63,15 @@ alone (`CallerId`), a run's caller with the box it called from.
 `@sleepymug/dsh-tau/files` has what most harnesses do with a run's files:
 `admitFiles`, a call checked against its agent, as tau's backend helpers
 check it, its files laid out in the run's folder where the harness places each
-in the box, a place in another's too, and its args expanded with the places;
-`placedFiles`, each file of a call with what its agent says it is and its
-place, as a run's plan has it, for a harness that lays the files out itself,
-as dsh-taf does; and `fetchOutputs`, each output what is at its place in the box, less what the
+in the box, a place in another's too, its args expanded with the places, and
+each file with what its agent says it is and its place, as a run's plan has
+it; and `fetchOutputs`, each output what is at its place in the box, less what the
 harness leaves out, and its symlinks repaired, if it asks: one to an absolute
 path in the output made relative, and one that leads to nothing in it left
-out, as tools leave some that tau refuses.
+out, as tools leave some that tau refuses. A file the call gives as a
+reference, a volume, is dsh-tau's to mount at the place the harness gives it
+(docs/dsh-tau/runs.md): neither has anything to do for it, but a file placed in
+it is left in the volume.
 
 A harness's preset's plugins reach a run's harness through
 `ctx.tauRuns.harnessOf(session)`, and its own part of the run's plan through

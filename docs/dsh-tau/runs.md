@@ -82,7 +82,12 @@ alike:
   and refuses any other, and a volume for what is a `file`,
   `INVALID_ARGUMENT`. The run's box is made with the volume mounted at the
   file's place, read-only for an `in`, and so again as it is set up again, with
-  what the agent changed in it. Nothing is laid out there, and nothing is got
+  what the agent changed in it. One given for an `out` must be empty as the run
+  starts, so that all it holds after is the run's, and nothing of an earlier
+  run's is taken for it, nor removed unasked: looked at in the box, started,
+  before it is furnished, one that is not refuses the run,
+  `FAILED_PRECONDITION`. So a run made again, as after one that failed, takes
+  another volume. Nothing is laid out there, and nothing is got
   back from it. The gateway mounts only what the box's maker holds: a client's
   user, its volumes; a box, those it made, or was granted, and not one it only
   mounts, which it may copy to a run by its path. A volume that is not there, or
@@ -209,7 +214,7 @@ alike:
 
 - fleet's gateway, through `@sleepymug/fleet`: `create`, `list`, `caps`'s
   `create` and `destroy`, and of each `FleetBox`, `api`, `watch`, `start`,
-  `stop`, `remove`, `put` and `get`, with `reasonOf`; the box API's `Stat`;
+  `stop`, `remove`, `put` and `get`, with `reasonOf`; the box API's `Stat` and `ListDir`;
   `@sleepymug/fleet-protocol`'s box API and failures, and
   `@sleepymug/fleet-protocol/pack`'s trees, for what is got from a box.
 - `@sleepymug/tau/api`: `checkOutputs`, `checkReport` and `kindAt`, and the

@@ -1,13 +1,13 @@
 /**
  * A fake box's API, `fleet.box.v1.Box`, for tests, served from a folder in the
  * test's own process, as far as the runs, the box world and a harness use it:
- * trees put and got, what is at a path, programs spawned, as the test says
- * each ends, and terminals.
+ * trees put and got, what is at a path, what a folder holds, programs spawned,
+ * as the test says each ends, and terminals.
  * @module @sleepymug/dsh-tau/testing/box-api
  */
 
 import type {Stats} from 'node:fs';
-import {lstat, readlink, stat} from 'node:fs/promises';
+import {lstat, readdir, readlink, stat} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {create, type MessageInitShape} from '@bufbuild/protobuf';
 import {timestampFromDate} from '@bufbuild/protobuf/wkt';
@@ -70,6 +70,11 @@ export class FakeBoxApi {
       put: requests => this.put(requests),
       get: request => this.get(request),
       stat: request => this.stat(request),
+      listDir: async ({path}) => {
+        this.box.reached();
+        const names = await readdir(this.box.at(path));
+        return {entries: names.map(name => ({name}))};
+      },
       spawn: (requests, {signal}) => this.spawn(requests, signal),
       terminal: requests => this.terminal(requests),
     });

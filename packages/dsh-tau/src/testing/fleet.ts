@@ -155,6 +155,11 @@ export class FakeFleet implements FleetPort {
    * it writes: by default at once, with 0, writing nothing.
    */
   spawn: Spawn = async () => ({code: 0, signal: null});
+  /**
+   * The volumes that are not there, or that hold a file already, by the name a
+   * box mounts each by; any other is there, and empty.
+   */
+  readonly volumes: Map<string, 'missing' | 'full'> = new Map();
   private boxCount = 0;
 
   constructor(
@@ -181,6 +186,11 @@ export class FakeFleet implements FleetPort {
   }
 
   async create(spec: BoxSpec): Promise<string> {
+    const {mounts = []} = spec;
+    for (const {volume} of mounts) {
+      if (this.volumes.get(volume) !== 'missing') continue;
+      throw failed(`fleet: no volume ${volume}`, Reason.NO_VOLUME);
+    }
     const id = `box-${(++this.boxCount).toString(16).padStart(16, '0')}`;
     this.record('create', `create ${id}`);
     this.kept.made(id, spec.maker);
@@ -191,6 +201,12 @@ export class FakeFleet implements FleetPort {
       watchers: new Set(),
     });
     await mkdir(this.root(id), {recursive: true});
+    for (const {volume, path} of mounts) {
+      const at = join(this.root(id), path);
+      await mkdir(at, {recursive: true});
+      const isFull = this.volumes.get(volume) === 'full';
+      if (isFull) await writeFile(join(at, 'old.md'), 'old\n');
+    }
     return id;
   }
 

@@ -71,7 +71,7 @@ export const NOT_A_RUN: string =
 export function noticeFor(notice: string, files: RunEntry['files']): string {
   const kept = mountedToChange(Object.values(files));
   if (kept.length === 0) return notice;
-  return `${notice} But what ${kept.join(' and ')} held as you left it is still there.`;
+  return `${notice} But what you left in ${kept.join(' and ')} is still there: it is mounted.`;
 }
 
 export async function apply(ctx: Context): Promise<void> {
@@ -128,7 +128,7 @@ export async function apply(ctx: Context): Promise<void> {
           kind: KIND,
           form: 'notice',
           summary: boundContextSummary(
-            "This session's box was set up again; what earlier turns did in it is gone.",
+            "This session's box was set up again, as it was when its run began.",
           ),
           resetAt,
         },

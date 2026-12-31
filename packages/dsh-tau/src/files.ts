@@ -2,9 +2,7 @@
  * A run's files, the way in and the way out, for a harness's `admit` and
  * `collect` (../harness.ts): `admitFiles`, a call checked against its agent,
  * and its files laid out in the run's folder where the box has them, as the
- * harness places each; `placedFiles`, each file of a call with what its agent
- * says it is and its place, as a run's plan has it, for a harness that lays
- * the files out itself; and `fetchOutputs`, what the run gives back, got from
+ * harness places each; and `fetchOutputs`, what the run gives back, got from
  * the box, each output what is at its place, less what the harness leaves
  * out, with its symlinks repaired, if the harness asks.
  * @module @sleepymug/dsh-tau/files
@@ -27,6 +25,7 @@ import {
   type CallFile,
   type Envelope,
   expansion,
+  hasInput,
   hasOutput,
   type Json,
   scopeOfCall,
@@ -87,27 +86,7 @@ export async function admitFiles(
     });
     const placed = (admitted as Admitted).place(staged);
     const {envelope} = placed;
-    // Each place after any it lies in.
-    const order = Object.keys(places).sort(
-      (a, b) => depth(places[a] as string) - depth(places[b] as string),
-    );
-    for (const name of order) {
-      const {mode, kind, ref} = envelope.files[name] as CallFile;
-      const place = places[name] as string;
-      const at = join(layout, place);
-      await mkdir(dirname(at), {recursive: true});
-      if (await exists(at)) {
-        throw new Error(
-          `${name}: its place, ${place}, holds something already, of another file of the call`,
-        );
-      }
-      if (ref !== undefined) continue;
-      if (mode !== 'out') {
-        await rename(staged[name] as string, at);
-      } else if (kind === 'dir') {
-        await mkdir(at);
-      }
-    }
+    await layOut(envelope, staged, places, layout);
     const {args} = expansion(
       envelope.args,
       scopeOfCall(agent, envelope),
@@ -121,11 +100,44 @@ export async function admitFiles(
 }
 
 /**
+ * Lay the files of a call out in `layout`, each at its place there: what is
+ * `staged` of it, by its name, for a file whose content came, and an empty
+ * folder for an `out` that is one. One place may lie in another's, so each goes
+ * in after any it lies in.
+ */
+async function layOut(
+  {files}: Envelope,
+  staged: Readonly<Record<string, string>>,
+  places: Readonly<Record<string, string>>,
+  layout: string,
+): Promise<void> {
+  const outerFirst = Object.entries(places).sort(
+    ([, a], [, b]) => depth(a) - depth(b),
+  );
+  for (const [name, place] of outerFirst) {
+    const file = files[name] as CallFile;
+    const at = join(layout, place);
+    await mkdir(dirname(at), {recursive: true});
+    if (await exists(at)) {
+      throw new Error(
+        `${name}: its place, ${place}, holds something already, of another file of the call`,
+      );
+    }
+    // Nothing for a file given as a reference, which the box mounts.
+    if (hasInput(file)) {
+      await rename(staged[name] as string, at);
+    } else if (hasOutput(file) && file.kind === 'dir') {
+      await mkdir(at);
+    }
+  }
+}
+
+/**
  * Each file of a call, as `envelope` has it, with what its agent's
  * declaration, in `declared`, says it is, and its place in the box, in
  * `places`, as a run's plan has it.
  */
-export function placedFiles(
+function placedFiles(
   envelope: Envelope,
   declared: {readonly [name: string]: {readonly description?: string}},
   places: Readonly<Record<string, string>>,

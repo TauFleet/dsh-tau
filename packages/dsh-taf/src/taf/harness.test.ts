@@ -16,11 +16,9 @@ import {test} from 'node:test';
 import {promisify} from 'node:util';
 import {
   type Call,
-  type CallFile,
-  type CallPaths,
   checkInputs,
-  kindAt,
   type Outcome as Result,
+  jobOf,
   resolveCall,
   type Targets,
 } from '@sleepymug/tau/api';
@@ -201,34 +199,11 @@ function callOf(
   const resolved = resolveCall(agent, call, cwd);
   checkTafCall(resolved);
   checkInputs(resolved);
-  const files: Record<string, CallFile> = {};
-  const inputs: Record<string, CallPaths> = {};
-  const targets: Record<string, string> = {};
-  for (const [name, file] of Object.entries(resolved.files)) {
-    if (file.ref !== undefined) {
-      files[name] = file;
-      continue;
-    }
-    const from = resolved.paths[name] as CallPaths;
-    if (file.mode !== 'in') targets[name] = from as string;
-    if (file.mode === 'out') {
-      files[name] = file;
-      continue;
-    }
-    files[name] = {
-      ...file,
-      kind: typeof from === 'string' ? kindAt(from) : 'dir',
-    };
-    inputs[name] = from;
-  }
+  const {job, targets} = jobOf(agent, resolved);
   return {
     about: {agent: agent.name, project: cwd},
     taf: packTaf(taf),
-    archive: packCall({
-      agent: agent.name,
-      envelope: {files, args: resolved.args},
-      inputs,
-    }),
+    archive: packCall(job),
     targets,
   };
 }

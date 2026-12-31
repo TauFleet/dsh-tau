@@ -52,7 +52,7 @@ import {
   type Started,
 } from './ports.ts';
 import type {Registry, RunEntry} from './registry.ts';
-import {mountsOf} from './mounts.ts';
+import {mountsOf, needEmptyOuts} from './mounts.ts';
 import {packIn} from './result.ts';
 import {removed, SessionBox} from './session-box.ts';
 import {removeTree} from '../util/remove.ts';
@@ -278,6 +278,7 @@ export class Runs implements RunBoxes, RunLifecycle {
     try {
       await this.registry.noteBox(id);
       await box.start();
+      await needEmptyOuts(entry.files, box, signal);
       await harness.furnish(this.plannedOf(entry), furnishing(box), signal);
       // Its submitter's line reaches it from now on.
       await this.fleet.createCap(cap, holderOf(entry.caller));
@@ -790,8 +791,8 @@ async function admitted(
 /**
  * Why a run's box was not made, as its submitter is told it: `error`, the
  * gateway's, or, for what the gateway has not, `image` or a volume, what to do
- * about it. A run is not submitted for want of either, so neither is
- * `not_found`, which tau has for an agent that is not there.
+ * about it. Both are `failed_precondition`, not the gateway's `not_found`,
+ * which in tau says there is no such agent.
  */
 function unmade(error: unknown, image: string | undefined): unknown {
   const reason = reasonOf(error);
@@ -804,7 +805,8 @@ function unmade(error: unknown, image: string | undefined): unknown {
   }
   if (reason === Reason.NO_VOLUME) {
     return lacking(
-      `${(error as ConnectError).rawMessage}, or none its caller holds; \`fleet volume list\` lists those it does`,
+      `${ConnectError.from(error).rawMessage} that the run's caller holds; \`fleet volume list\` lists those it does, ` +
+        'and a box gives one it only mounts by its path there',
       error,
     );
   }

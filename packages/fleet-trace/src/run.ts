@@ -41,14 +41,13 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {
   type Call,
-  type CallPaths,
-  type GivenFile,
   createClient,
   createTafClient,
   type Result,
   type TauClient,
   type TauRun,
 } from '@sleepymug/tau';
+import {isPaths} from '@sleepymug/tau/api';
 import {serviceTransport} from '@sleepymug/fleet-service-client';
 import {
   createFleetAdaptor,
@@ -485,10 +484,7 @@ function startTaf(
 /** The paths of a call's files. */
 function pathsOf(call: Call): string[] {
   return Object.values(call.files ?? {}).flatMap(file => {
-    if (typeof file === 'string' || Array.isArray(file)) {
-      return file as CallPaths;
-    }
-    return (file as GivenFile).path ?? [];
+    return isPaths(file) ? file : (file.path ?? []);
   });
 }
 

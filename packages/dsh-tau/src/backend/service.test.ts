@@ -1324,11 +1324,11 @@ test('a run is refused, and no box made, for a reference that is no volume, or a
   for (const [files, why] of [
     [
       {site: {ref: 'git:site'}},
-      /site: git:site is no reference dsh-tau knows/u,
+      /site: dsh-tau cannot find git:site: it takes only vol:<volume>/u,
     ],
     [
       {notes: {ref: 'vol:n'}},
-      /notes: vol:n is a directory, where a file goes/u,
+      /notes: vol:n is a volume, a directory, where a file goes/u,
     ],
   ] as const) {
     const asked = {...call, files: {...call.files, ...files}};
@@ -1341,6 +1341,50 @@ test('a run is refused, and no box made, for a reference that is no volume, or a
     );
   }
   assert.deepEqual(boxes.calls, []);
+});
+
+test('a run is refused, its box removed, for a volume its caller does not hold, or one given for an `out` that holds something already', async t => {
+  const {work, call} = await fixture(t);
+  const boxes = new FakeFleet(work, LEFT);
+  const service = await make(work, () => {}, new FakeSessions(), boxes);
+  boxes.volumes.set('gone', 'missing');
+  boxes.volumes.set('used', 'full');
+  const refusals: Array<[Call['files'], RegExp]> = [
+    [
+      {site: {ref: 'vol:gone'}},
+      /no volume gone that the run's caller holds; `fleet volume list`/u,
+    ],
+    [
+      {pages: {ref: 'vol:used'}},
+      /pages: vol:used holds something already, .* takes an empty volume/u,
+    ],
+  ];
+  for (const [files, why] of refusals) {
+    const asked = {...call, files: {...call.files, ...files}};
+    await assert.rejects(
+      startIn(service, HOST, asked, work),
+      (error: unknown) =>
+        error instanceof ConnectError &&
+        error.code === Code.FailedPrecondition &&
+        why.test(error.message),
+    );
+  }
+  assert.equal(boxes.made.size, 0);
+  assert.deepEqual(await leftIn(work), []);
+
+  // One to change may hold something, and an empty one is an `out`'s, though
+  // not empty once the run's box is set up again.
+  const files: Call['files'] = {
+    ...call.files,
+    site: {ref: 'vol:used'},
+    pages: {ref: 'vol:new'},
+  };
+  const run = await startIn(service, HOST, {...call, files}, work);
+  await service.runs.stop(run.sessionId);
+  boxes.lose(run.box);
+  boxes.volumes.set('new', 'full');
+  const again = await service.runs.boxFor(run.sessionId);
+  assert.equal(boxes.made.has(again?.id ?? ''), true);
 });
 
 test("a run's box is granted the caps its plan asks for too, as the gateway's fleet:call", async t => {

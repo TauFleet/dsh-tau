@@ -25,7 +25,7 @@ a tau backend, as to any other.
 - **On dsh-tau, through its harness interface.** The TAF runner
   (`taf/harness.ts`) is a `Harness` of `@sleepymug/dsh-tau/harness`, which
   `taf-backend` hands `ctx.tauBackend`; it imports nothing of dsh-tau's but
-  that interface, `placedFiles` of its files, its platform, its start model
+  that interface, `admitFiles` of its files, its platform, its start model
   and its services' declarations, and, in its tests, `@sleepymug/dsh-tau/testing` and
   `@sleepymug/dsh-tau/testing/gateway`.
 - **TAFs by tau's runner helpers.** A run's TAF and call are admitted, placed

@@ -11,6 +11,6 @@ test('the notice of a box set up again is its harness’s, and says which files,
       site: {...site, ref: 'vol:site'},
       cache: {...cache, ref: 'vol:cache'},
     }),
-    'Your box is new. But what /work/site held as you left it is still there.',
+    'Your box is new. But what you left in /work/site is still there: it is mounted.',
   );
 });

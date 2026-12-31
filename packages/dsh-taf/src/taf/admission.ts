@@ -145,15 +145,17 @@ async function placeCall(
   agent: string,
   root: string,
 ): Promise<AdmittedFiles> {
+  const place = placer();
   try {
-    const admitted = await admitFiles(
+    return await admitFiles(
       call,
       describeTaf(taf, agent),
       root,
-      placer(),
+      (name, file, files) => {
+        checkTafCall({files});
+        return place(name, file);
+      },
     );
-    checkTafCall(admitted.envelope);
-    return admitted;
   } catch (error) {
     throw new Error(`dsh-taf: ${messageOf(error)}`, {cause: error});
   }
