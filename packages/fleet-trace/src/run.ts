@@ -375,8 +375,6 @@ class ScenarioRun {
   private async startGateway(log: WriteStream): Promise<void> {
     const {fleetHome, gateway, env} = this.scratch;
     const argv = [binOf('@sleepymug/fleet-gateway', 'fleet-gateway')];
-    // Its port is for the gateway this machine's user runs.
-    argv.push('--listen', 'none');
     if (IMAGE !== undefined) argv.push('--image', IMAGE);
     const fleet = startNode(argv, fleetHome, env);
     this.fleet = fleet;
